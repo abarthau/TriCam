@@ -1,0 +1,30 @@
+# Crée ou met à jour les étiquettes utilisées par les modèles de tickets.
+name: Étiquettes
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/labels.yml]
+permissions:
+  issues: write
+jobs:
+  labels:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          while IFS='|' read -r name color desc; do
+            [ -n "$name" ] || continue
+            gh label create "$name" --color "$color" --description "$desc" --force
+          done <<'EOF'
+          bug|d73a4a|Quelque chose ne fonctionne pas · Something is not working
+          detection|e99695|Sujet manqué ou faux positif · Missed subject or false positive
+          enhancement|a2eeef|Idée ou amélioration · Idea or improvement
+          installation|0e8a16|Docker, Portainer, mise à jour · Docker, Portainer, update
+          documentation|0075ca|Documentation · Documentation
+          security|b60205|Sécurité, hors faille privée · Security, not private vulnerabilities
+          needs-info|fbca04|Précisions demandées · More information needed
+          EOF

@@ -1,0 +1,29 @@
+# Cherche les vulnérabilités connues dans l'image Docker. Résultats : onglet Security > Code scanning. Ne bloque rien.
+name: Analyse de l'image
+on:
+  push:
+    branches: [main]
+    paths: [Dockerfile, requirements.txt, .github/workflows/trivy.yml]
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trivy:
+    runs-on: ubuntu-latest
+    permissions: {contents: read, security-events: write}
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t tricam:scan .
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: tricam:scan
+          format: sarif
+          output: trivy.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '0'
+      - uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy.sarif

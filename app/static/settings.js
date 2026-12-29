@@ -1,3 +1,4 @@
+'use strict'
 // Réglages, répartis en onglets.
 const form = $('form'), panes = [...form.querySelectorAll('.pane')], TEXT_FIELDS = ['model', 'theme', 'thumb_size', 'engine']
 const sTabs = panes.map((p, i) => {
@@ -17,7 +18,7 @@ function openPane(n) {
 // Aperçu de chaque skin, dessiné avec ses propres couleurs.
 $('skins').append(...Object.entries(SKINS).map(([k, [name]]) => {
   const input = el('input', {type: 'radio', name: 'theme', value: k})
-  const mini = svg(`<rect width="130" height="62" style="fill:var(--bg)"/><rect x="10" y="9" width="46" height="6" rx="3" style="fill:var(--accent)"/><rect x="10" y="22" width="70" height="31" rx="5" style="fill:var(--card);stroke:var(--line)"/><rect x="17" y="29" width="38" height="4" rx="2" style="fill:var(--ink)"/><rect x="17" y="38" width="52" height="4" rx="2" style="fill:var(--dim)"/><rect x="90" y="36" width="8" height="17" rx="2" style="fill:var(--c-false)"/><rect x="101" y="28" width="8" height="25" rx="2" style="fill:var(--c-review)"/><rect x="112" y="22" width="8" height="31" rx="2" style="fill:var(--c-keep)"/>`, '0 0 130 62', '')
+  const mini = svg(`<rect width="130" height="62" class="p-bg"/><rect x="10" y="9" width="46" height="6" rx="3" class="p-accent"/><rect x="10" y="22" width="70" height="31" rx="5" class="p-card"/><rect x="17" y="29" width="38" height="4" rx="2" class="p-ink"/><rect x="17" y="38" width="52" height="4" rx="2" class="p-dim"/><rect x="90" y="36" width="8" height="17" rx="2" class="p-false"/><rect x="101" y="28" width="8" height="25" rx="2" class="p-review"/><rect x="112" y="22" width="8" height="31" rx="2" class="p-keep"/>`, '0 0 130 62', '')
   mini.dataset.skin = k; mini.dataset.mode = skinMode(k)
   return el('label', {className: 'skin'}, input, mini, el('span', {textContent: name}))
 }))

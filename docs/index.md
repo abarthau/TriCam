@@ -2,19 +2,26 @@
 title: TriCam
 ---
 
-<img src="logo.svg" alt="" width="96">
+<img src="logo.svg" alt="Logo de TriCam" width="96">
+
+**Français** · [English](en.md)
 
 TriCam trie les photos et vidéos envoyées par FTP par des caméras de surveillance, et écarte les faux positifs : pluie, feuillage, insectes, reflets.
 
-- Il cherche une personne, un véhicule ou un animal dans chaque image.
+![Mettre les faux positifs à la corbeille](images/trier.gif)
+
+- Il cherche une personne, un véhicule ou un animal dans chaque fichier.
 - L'analyse se fait sur votre machine, sans carte graphique. Aucune image n'est envoyée sur Internet.
-- Les images écartées vont dans une corbeille et restent restaurables tant que vous ne la videz pas.
+- Les fichiers écartés vont dans une corbeille et restent restaurables tant que vous ne la videz pas.
 - L'interface web s'installe avec Docker ou Portainer.
+
+*Les scènes sont dessinées et les résultats fictifs.*
 
 ## Liens
 
-- [Installer et configurer TriCam](https://github.com/abarthau/TriCam#installer-avec-portainer)
-- [Mettre à jour](https://github.com/abarthau/TriCam#mettre-à-jour)
+- [Installer TriCam](INSTALL.fr.md)
+- [Guide d'utilisation](GUIDE.fr.md)
+- [Grille ANSSI](GRILLE-ANSSI.md)
 - [Code source](https://github.com/abarthau/TriCam)
-- [Signaler un problème](https://github.com/abarthau/TriCam/issues)
+- [Signaler un problème](https://github.com/abarthau/TriCam/issues/new/choose)
 - [Faire un don](https://paypal.me/ThankYouCaVino)

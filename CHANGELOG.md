@@ -1,0 +1,36 @@
+**English** · [Français](CHANGELOG.fr.md)
+
+# Changelog
+
+## 1.4.1
+
+- New documentation, in French and English, with screenshots and GIFs.
+- Security: strict security policy and other browser protection headers, slower password attempts, ANSSI grid.
+- Videos named with a four-digit year followed by start and end times now get the right date and camera.
+
+## 1.4.0 - 2026-12-30
+
+- Videos: analysis and playback in the interface, including the `.264` and `.265` formats specific to some cameras.
+- Near-identical photos from a burst processed together.
+- Time slots for the analysis.
+- Cameras can be renamed, and are separated by the name printed in the image.
+- Extra folders, each with its own trash.
+- Alerts to Jeedom, ntfy or another service.
+- Experimental `:intel` image for the graphics unit.
+
+## 1.3.0
+
+- Illustrated dashboard, choice of look and tabbed settings.
+- Fast display of catalogues with more than 100,000 images.
+
+## 1.2.0
+
+- Log, click selection and space freed.
+
+## 1.1.0 - 2026-12-29
+
+- Dashboard, logo, version number and update check.
+
+## 1.0.0 - 2026-12-29
+
+- First version.

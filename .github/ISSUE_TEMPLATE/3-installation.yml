@@ -1,0 +1,41 @@
+name: "📦 Installation et mise à jour · Install and update"
+description: "Docker, Portainer, partage réseau · Docker, Portainer, network share"
+labels: ["installation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Voir d'abord le [dépannage](https://github.com/abarthau/TriCam/blob/main/docs/INSTALL.fr.md#dépannage). · See [troubleshooting](https://github.com/abarthau/TriCam/blob/main/docs/INSTALL.md#troubleshooting) first.
+
+        ⚠️ Ce ticket est **public** : ni mot de passe, ni clé d'API, ni adresse privée, ni image montrant des personnes, une plaque ou votre domicile. · This issue is **public**: no password, API key or private address, and no image showing people, a number plate or your home.
+  - type: dropdown
+    id: file
+    attributes:
+      label: "Fichier utilisé · File used"
+      options:
+        - "docker-compose.yml (dossier local · local folder)"
+        - "docker-compose.smb.yml (partage réseau · network share)"
+        - "Autre · Other"
+    validations:
+      required: true
+  - type: input
+    id: machine
+    attributes:
+      label: "Machine et versions · Machine and versions"
+      placeholder: "Synology DS920+, Portainer 2.x, TriCam 1.4.1"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: "Que se passe-t-il ? · What happens?"
+      description: "Étape qui bloque et message d'erreur exact. · Failing step and exact error message."
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: "Confidentialité · Privacy"
+      options:
+        - label: "Ce ticket ne contient ni mot de passe, ni clé, ni image privée. · This issue contains no password, key or private image."
+          required: true

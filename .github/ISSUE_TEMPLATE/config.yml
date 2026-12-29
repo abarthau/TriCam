@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "🔒 Faille de sécurité · Security vulnerability"
+    url: https://github.com/abarthau/TriCam/security/advisories/new
+    about: "Signalement privé, à ne pas décrire dans un ticket. · Private report, not to be described in an issue."
+  - name: "❓ Question · Question"
+    url: https://github.com/abarthau/TriCam/discussions
+    about: "Comment faire quelque chose avec TriCam ? · How do I do something with TriCam?"
+  - name: "📖 Guide · Guide"
+    url: https://abarthau.github.io/TriCam/
+    about: "Installation et utilisation, en français et en anglais. · Installation and use, in French and English."

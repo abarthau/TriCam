@@ -1,0 +1,88 @@
+<p align="center"><img src="docs/logo.svg" alt="Logo de TriCam" width="112" height="112"></p>
+
+<h1 align="center">TriCam</h1>
+
+<p align="center">
+  <b>Le tri des photos et vidéos de vos caméras de surveillance, chez vous.</b><br>
+  <a href="README.md">English</a> · <b>Français</b> · <a href="docs/INSTALL.fr.md">Installation</a> · <a href="docs/GUIDE.fr.md">Guide</a> · <a href="SECURITY.fr.md">Sécurité</a> · <a href="CHANGELOG.fr.md">Versions</a>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="Licence MIT" src="https://img.shields.io/badge/licence-MIT-1f6f5c"></a>
+  <a href="https://github.com/abarthau/TriCam/actions/workflows/docker.yml"><img alt="Tests et image Docker" src="https://github.com/abarthau/TriCam/actions/workflows/docker.yml/badge.svg"></a>
+  <a href="https://github.com/abarthau/TriCam/pkgs/container/tricam"><img alt="Docker amd64 et arm64" src="https://img.shields.io/badge/docker-amd64%20%7C%20arm64-2496ed"></a>
+  <a href="https://paypal.me/ThankYouCaVino"><img alt="Faire un don" src="https://img.shields.io/badge/don-PayPal-ffc24b"></a>
+</p>
+
+Une caméra qui détecte les mouvements se déclenche aussi pour la pluie, les feuilles, les insectes et les reflets. **TriCam** cherche une personne, un véhicule ou un animal dans chaque fichier qu'elle envoie par FTP, et met de côté ceux qui ne montrent rien.
+
+**Vos images restent chez vous.** L'analyse se fait sur votre machine, sans carte graphique ni compte en ligne.
+
+![Mettre les faux positifs à la corbeille](docs/images/trier.gif)
+
+## Ce qu'il fait
+
+- **Trier** : chaque photo ou vidéo est classée en faux positif, à vérifier ou à conserver.
+- **Nettoyer sans risque** : les fichiers écartés vont dans une corbeille, d'où ils peuvent être restaurés. Par défaut, rien n'est déplacé ni supprimé sans votre action.
+- **Lire les vidéos**, y compris les `.264` et `.265` propres à certaines caméras.
+- **Aller vite** : les photos quasi identiques d'une rafale sont traitées ensemble, et l'analyse peut se limiter à certaines heures.
+- **Prévenir** Jeedom, ntfy ou un autre service quand une personne, un animal ou un véhicule est détecté.
+- **Suivre** : espace libéré, heures de passage, statistiques par caméra et journal.
+
+![Tableau de bord](docs/images/accueil.png)
+
+### En images
+
+**Sélectionner** d'un clic, ou une série avec Maj + clic, puis agrandir :
+
+![Sélection de photos et visionneuse](docs/images/selection.gif)
+
+**Lire une vidéo** sans quitter la page :
+
+![Lecture d'une vidéo](docs/images/videos.gif)
+
+**Choisir une apparence**, claire ou sombre :
+
+![Choix d'un skin](docs/images/skins.gif)
+
+<p align="center">
+  <img src="docs/images/mobile-tableau-de-bord.png" alt="Tableau de bord sur téléphone" width="240">
+  <img src="docs/images/mobile-a-conserver.png" alt="Photos à conserver sur téléphone" width="240">
+</p>
+
+*Les scènes sont dessinées et les résultats fictifs : ces images montrent l'interface, pas la précision de la détection.*
+
+## Installation
+
+Il faut Docker, sur un NAS, un mini-PC ou un serveur (amd64 ou arm64).
+
+| Vos images sont… | Fichier à coller dans Portainer |
+|---|---|
+| dans un dossier de la machine Docker | [`docker-compose.yml`](docker-compose.yml) |
+| sur un partage réseau (box, NAS…) | [`docker-compose.smb.yml`](docker-compose.smb.yml) |
+
+Le pas à pas, les variables et le dépannage sont dans le [guide d'installation](docs/INSTALL.fr.md). <a id="mettre-à-jour"></a>Pour [mettre à jour](docs/INSTALL.fr.md#mettre-à-jour), il suffit de télécharger à nouveau l'image.
+
+## Limites
+
+- La détection n'est pas infaillible : une personne floue, lointaine ou en partie cachée peut être manquée. Parcourez les premiers résultats avant d'activer la mise à la corbeille automatique.
+- TriCam trie des fichiers déjà enregistrés. Ce n'est ni un système d'alarme ni un enregistreur.
+- L'interface est en français uniquement.
+
+## Vie privée et sécurité
+
+TriCam ne contacte l'extérieur que pour chercher une mise à jour sur GitHub, ce qui se désactive, et pour envoyer les alertes que vous configurez. Une alerte contient le nom de la caméra, le sujet et l'heure, jamais l'image.
+
+L'interface est protégée par un mot de passe, mais en HTTP : ne l'exposez pas directement sur Internet. Les protections du navigateur sont comparées aux recommandations de l'ANSSI dans une [grille](docs/GRILLE-ANSSI.md), écarts compris. C'est une auto-évaluation, pas une certification. Voir [Sécurité](SECURITY.fr.md).
+
+Si vos caméras filment autre chose que votre propriété, d'autres règles s'appliquent : voir la [page de la CNIL](https://www.cnil.fr/fr/la-videosurveillance-videoprotection-chez-soi).
+
+## Contribuer, soutenir
+
+[Signaler un problème ou proposer une idée](https://github.com/abarthau/TriCam/issues/new/choose) · [Contribuer](CONTRIBUTING.fr.md) · [Signaler une faille](SECURITY.fr.md#signaler-une-faille)
+
+TriCam est gratuit. Un don est bienvenu, jamais obligatoire : [paypal.me/ThankYouCaVino](https://paypal.me/ThankYouCaVino).
+
+## Licences
+
+Code sous [licence MIT](LICENSE). Modèles [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) sous licence Apache 2.0. Lecture des vidéos avec PyAV (BSD) et FFmpeg.

@@ -1,3 +1,4 @@
+'use strict'
 // Tableau de bord, version et liens. Utilise les fonctions de app.js, chargé juste après.
 const $ = id => document.getElementById(id)
 const DONATE = 'https://paypal.me/ThankYouCaVino'
@@ -196,9 +197,9 @@ async function loadDashboard() {
 }
 
 // ---------- version ----------
-const link = (text, href, cls = '') => el('a', {textContent: text, href, target: '_blank', rel: 'noopener', className: cls})
+const link = (text, href, cls = '') => el('a', {textContent: text, href, target: '_blank', rel: 'noopener noreferrer', className: cls})
 function showVersion(v) {
-  $('version').replaceChildren(el('span', {textContent: `v${v.current}`}), ...(v.update ? [link(`Version ${v.latest} disponible`, `${v.repo}#mettre-à-jour`, 'update')] : []))
+  $('version').replaceChildren(el('span', {textContent: `v${v.current}`}), ...(v.update ? [link(`Version ${v.latest} disponible`, `${v.repo}/blob/main/docs/INSTALL.fr.md#mettre-à-jour`, 'update')] : []))
   const status = v.update ? `Version ${v.latest} disponible.` : v.error ? 'Vérification des mises à jour impossible.' : v.latest ? 'À jour.' : ''
   $('sVersion').textContent = `Version installée : ${v.current}. ${status}`
   $('footer').replaceChildren(el('span', {textContent: `TriCam ${v.current}. ${status}`}),

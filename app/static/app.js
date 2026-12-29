@@ -1,3 +1,4 @@
+'use strict'
 
 const TABS = [
   ['dashboard', 'Tableau de bord', ''],

@@ -1,0 +1,58 @@
+"""Recommandations de l'ANSSI vérifiables dans le code ; voir docs/GRILLE-ANSSI.md."""
+import importlib
+import re
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+STATIC = Path(__file__).parent.parent / "app" / "static"
+SCRIPTS = "\n".join(p.read_text("utf8") for p in STATIC.glob("*.js"))
+HTML = (STATIC / "index.html").read_text("utf8")
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("TRICAM_IMAGES", str(tmp_path))
+    monkeypatch.setenv("TRICAM_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("TRICAM_PASSWORD", "essai")
+    import app.main as main
+    main = importlib.reload(main)
+
+    async def no_wait(_):
+        waits.append(1)
+    waits = []
+    monkeypatch.setattr(main.asyncio, "sleep", no_wait)
+    c = TestClient(main.app)
+    c.waits = waits
+    yield c
+    monkeypatch.undo()
+    importlib.reload(main)
+
+
+def test_headers_on_every_answer(client):
+    for path, auth, code in (("/", ("admin", "essai"), 200), ("/", None, 401), ("/api/thumb/9", ("admin", "essai"), 404)):
+        r = client.get(path, auth=auth)
+        assert r.status_code == code
+        csp = r.headers["content-security-policy"]
+        assert csp.startswith("default-src 'none'") and "unsafe" not in csp and "http" not in csp
+        assert "frame-ancestors 'none'" in csp and r.headers["x-content-type-options"] == "nosniff"
+        assert r.headers["referrer-policy"] == "no-referrer"
+        assert "set-cookie" not in r.headers and "access-control-allow-origin" not in r.headers
+
+
+def test_wrong_password_is_slowed_down(client):
+    assert client.get("/", auth=("admin", "faux")).status_code == 401 and len(client.waits) == 1
+
+
+def test_forged_requests_are_refused(client):
+    assert client.post("/api/scan", auth=("admin", "essai")).status_code == 403
+
+
+def test_page_code():
+    assert not re.search(r"<style|\sstyle=|\son\w+=|<script(?![^>]*\ssrc=)|https?://", HTML)
+    assert not re.search(r"\beval\(|new Function|document\.write|document\.domain|openDatabase|document\.cookie|postMessage|<iframe", SCRIPTS)
+    assert SCRIPTS.count("innerHTML") == 1  # svg(), appelée seulement avec des dessins fixes
+    assert SCRIPTS.count("target: '_blank'") == SCRIPTS.count("rel: 'noopener noreferrer'") == 1
+    assert set(re.findall(r"localStorage\.\w+\('([^']+)'", SCRIPTS)) == {"tricam-look"}
+    assert all(p.read_text("utf8").startswith("'use strict'") for p in STATIC.glob("*.js"))

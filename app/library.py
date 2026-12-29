@@ -105,7 +105,7 @@ CREATE INDEX IF NOT EXISTS by_source ON images(source, title);
 def parse_name(name: str, mtime: float):
     """Extrait (préfixe caméra, horodatage) du nom ; à défaut, utilise la date du fichier."""
     for pattern, fmt in ((r"(?<!\d)20\d{12}", "%Y%m%d%H%M%S"), (r"(?<!\d)\d{12}", "%y%m%d%H%M%S"),
-                         (r"(?<!\d)\d{6}_\d{6}(?!\d)", "%y%m%d_%H%M%S"), (r"(?<!\d)20\d{6}_\d{6}(?!\d)", "%Y%m%d_%H%M%S")):
+                         (r"(?<!\d)20\d{6}_\d{6}(?!\d)", "%Y%m%d_%H%M%S"), (r"(?<!\d)\d{6}_\d{6}(?!\d)", "%y%m%d_%H%M%S")):
         m = re.search(pattern, name)
         if m:
             try:

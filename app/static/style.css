@@ -130,3 +130,5 @@ input[type=text],input[type=url],input[type=password],input[type=time]{font:inhe
 .alert{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:0 0 12px}.alert summary{color:var(--ink);font-weight:600}.alert[open] summary{margin-bottom:10px}
 .inline{display:inline-block;margin:4px 16px 4px 0}.row2{display:grid;grid-template-columns:170px 1fr;gap:10px;align-items:center;margin:9px 0}
 @media(max-width:640px){.row2{grid-template-columns:1fr;gap:3px}.cam{grid-template-columns:84px 1fr}.cam img{width:84px}}
+/* Aperçu des skins */
+.p-bg{fill:var(--bg)}.p-accent{fill:var(--accent)}.p-card{fill:var(--card);stroke:var(--line)}.p-ink{fill:var(--ink)}.p-dim{fill:var(--dim)}.p-false{fill:var(--c-false)}.p-review{fill:var(--c-review)}.p-keep{fill:var(--c-keep)}

@@ -1,0 +1,15 @@
+name: "💡 Idée · Idea"
+description: "Proposer une amélioration ou une correction de la documentation · Suggest an improvement or a documentation fix"
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: "Votre idée · Your idea"
+      description: "Ce que vous aimeriez pouvoir faire, et dans quelle situation. · What you would like to do, and in which situation."
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: "Ce que vous faites aujourd'hui (facultatif) · What you do today (optional)"

@@ -81,11 +81,34 @@ async def lifespan(_):
 app = FastAPI(title="TriCam", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 
+# Recommandations de l'ANSSI côté navigateur : tout est interdit, sauf les fichiers de TriCam lui-même.
+SECURITY_HEADERS = {
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; "
+                               "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+}
+
+
 @app.middleware("http")
+async def protect(request: Request, call_next):
+    response = await guard(request, call_next)
+    response.headers.update(SECURITY_HEADERS)
+    return response
+
+
 async def guard(request: Request, call_next):
     if PASSWORD and request.url.path != "/health":
         expected = "Basic " + base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode()
-        if not secrets.compare_digest(request.headers.get("authorization", "").encode(), expected.encode()):
+        given = request.headers.get("authorization", "")
+        if not secrets.compare_digest(given.encode(), expected.encode()):
+            if given:  # mauvais mot de passe : on ralentit les essais
+                logging.getLogger("tricam").warning("Connexion refusée depuis %s", request.client.host if request.client else "?")
+                await asyncio.sleep(1)
             return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="TriCam", charset="UTF-8"'})
     # Empêche un autre site ouvert dans le navigateur de déclencher une action.
     if request.method not in ("GET", "HEAD") and request.headers.get("x-tricam") != "1":

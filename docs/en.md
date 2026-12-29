@@ -1,0 +1,28 @@
+---
+title: TriCam
+lang: en
+---
+
+<img src="logo.svg" alt="TriCam logo" width="96">
+
+[Français](index.md) · **English**
+
+TriCam sorts the photos and videos that security cameras upload over FTP, and sets aside false positives: rain, foliage, insects, reflections.
+
+![Moving false positives to the trash](images/trier.gif)
+
+- It looks for a person, a vehicle or an animal in each file.
+- The analysis runs on your own machine, with no graphics card. No image is sent to the internet.
+- Discarded files go to a trash folder and can be restored until you empty it.
+- The web interface, in French only, installs with Docker or Portainer.
+
+*The scenes are drawn and the results are made up.*
+
+## Links
+
+- [Install TriCam](INSTALL.md)
+- [User guide](GUIDE.md)
+- [ANSSI grid](ANSSI-GRID.md)
+- [Source code](https://github.com/abarthau/TriCam)
+- [Report a problem](https://github.com/abarthau/TriCam/issues/new/choose)
+- [Donate](https://paypal.me/ThankYouCaVino)

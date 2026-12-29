@@ -1,0 +1,47 @@
+name: "🎯 Détection · Detection"
+description: "Un sujet manqué, ou un faux positif gardé · A missed subject, or a false positive that was kept"
+labels: ["detection"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Décrivez l'image plutôt que de la joindre. · Describe the image rather than attaching it.
+
+        ⚠️ Ce ticket est **public** : ni mot de passe, ni clé d'API, ni adresse privée, ni image montrant des personnes, une plaque ou votre domicile. · This issue is **public**: no password, API key or private address, and no image showing people, a number plate or your home.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: "Erreur · Error"
+      options:
+        - "Sujet manqué · Missed subject"
+        - "Faux positif gardé · False positive kept"
+        - "Sujet mal reconnu · Wrong subject"
+    validations:
+      required: true
+  - type: textarea
+    id: scene
+    attributes:
+      label: "Que montre l'image ? · What does the image show?"
+      description: "Sujet, distance, jour ou nuit, pluie, reflet, partie cachée… Photo ou vidéo. · Subject, distance, day or night, rain, reflection, hidden part… Photo or video."
+    validations:
+      required: true
+  - type: input
+    id: settings
+    attributes:
+      label: "Réglages · Settings"
+      description: "Modèle, analyse approfondie, seuils. · Model, deep analysis, thresholds."
+      placeholder: "Précis, analyse approfondie activée, 20 % et 50 %"
+  - type: input
+    id: version
+    attributes:
+      label: "Version de TriCam · TriCam version"
+      placeholder: "1.4.1"
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: "Confidentialité · Privacy"
+      options:
+        - label: "Ce ticket ne contient ni mot de passe, ni clé, ni image privée. · This issue contains no password, key or private image."
+          required: true

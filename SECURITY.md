@@ -1,0 +1,47 @@
+**English** · [Français](SECURITY.fr.md)
+
+# Security
+
+TriCam is designed for a trusted home network. Do not expose it directly to the internet: use a VPN, or an HTTPS reverse proxy.
+
+## Report a vulnerability
+
+Do not open a public issue. In the repository's **Security** tab, choose **Report a vulnerability**: the report stays private.
+
+Only the latest published version receives fixes.
+
+## What leaves your home
+
+| Destination | When | Content |
+|---|---|---|
+| GitHub | Twice a day, unless you turn it off | Reads the latest version number. GitHub sees your IP address. |
+| Your alert service | When an alert you created is triggered | Camera name, subject, date and time. Never the image. |
+
+There are no usage statistics, no account and no resource loaded from another site.
+
+## ANSSI recommendations (self-assessment)
+
+ANSSI is the French national cybersecurity agency. **TriCam has not been audited, certified or qualified by ANSSI.** This table is maintained by the project and also lists the gaps. The [ANSSI grid](docs/ANSSI-GRID.md) covers browser-side protections in detail.
+
+| Topic | Status | What TriCam does |
+|---|---|---|
+| Mandatory password | Done with the files provided | The stack refuses to start without `TRICAM_PASSWORD`. Started another way without a password, TriCam is open to everyone. |
+| Password strength | **Up to you** | TriCam does not check its length. Choose a long phrase. |
+| Password storage | **Partial** | It is read from the stack configuration, where it stays in clear text. It is never written to the log. |
+| Limiting attempts | **Partial** | Each wrong password waits one second and is noted in the container logs. There is no lockout after repeated failures. |
+| Multi-factor authentication | **Not available** | Single account. For more, put TriCam behind a proxy or VPN that provides it. |
+| HTTPS | **Up to you** | TriCam serves HTTP. Without an HTTPS proxy, the password travels unencrypted on your network. |
+| Requests from another site | Done | Every action requires a header that another site cannot add. |
+| Browser protections | Done | Strict security policy, no external resource, display in a frame forbidden. |
+| Alert keys | **Partial** | Never sent back to the interface or written to the log, but stored in clear text in the `tricam-data` volume. |
+| Least privilege | Done | The container does not run as administrator. It only sees the folders you give it. |
+| Deletion | Done | By default, nothing is deleted without an action. The trash lets you go back until it is emptied. |
+| Logging | Done | Analyses, deletions, settings and alerts are in the **Journal** tab. |
+| Components | Done | Models checked by SHA-256 fingerprint. Dependabot, CodeQL and Trivy watch the dependencies, the code and the image. |
+
+## Protect your installation
+
+1. Choose a long password that you use nowhere else.
+2. Do not open TriCam's port on your router.
+3. Give `SMB_USER` an account limited to the camera folder.
+4. Restrict access to the `tricam-data` volume: it holds thumbnails of your images and your alert keys.

@@ -1,3 +1,4 @@
+'use strict'
 // Journal des évènements. Utilise les fonctions de app.js et dashboard.js.
 const KINDS = {scan: 'Analyse', trash: 'Corbeille', restore: 'Restauration', purge: 'Suppression', classify: 'Classement', settings: 'Réglages', system: 'Système', alert: 'Alerte'}
 const LEVELS = {warning: 'Attention', error: 'Erreur'}

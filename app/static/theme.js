@@ -1,3 +1,4 @@
+'use strict'
 // Chargé avant l'affichage : applique le skin enregistré, sans flash de couleurs.
 const SKINS = {
   auto: ['Automatique', 'Suit votre appareil'], clair: ['Clair', 'light'], sombre: ['Sombre', 'dark'], sable: ['Sable', 'light'],

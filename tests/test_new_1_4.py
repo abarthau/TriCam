@@ -376,3 +376,11 @@ def test_crashing_driver_falls_back(monkeypatch):
         returncode, stdout = -11, ""
     monkeypatch.setattr(accel.subprocess, "run", lambda *a, **k: Dead())
     assert not accel.try_intel("m.onnx")["ok"]
+
+
+def test_four_digit_year_wins_over_end_time():
+    # Sans priorité à l'année complète, « 180531_180536 » serait lu comme le 31 mai 2018.
+    from datetime import datetime
+    from app.library import parse_name
+    assert parse_name("CAM2-20261228_180531_180536.mp4", 0) == ("CAM2", datetime(2026, 12, 28, 18, 5, 31).timestamp())
+    assert parse_name("A260105_080109_080122.264", 0) == ("A", datetime(2026, 1, 5, 8, 1, 9).timestamp())
