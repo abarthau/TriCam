@@ -4,6 +4,7 @@
 
 ## 1.5.1
 
+- Licence : TriCam passe de MIT à GPL-3.0.
 - Image Docker : `pip` est retiré, avec les failles connues de ses composants.
 - Les messages d'erreur sont en français et ne montrent plus les chemins internes du conteneur.
 - Chaque nouvelle version est publiée sur GitHub avec ses notes.
