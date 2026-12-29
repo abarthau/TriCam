@@ -26,8 +26,7 @@ def client(tmp_path, monkeypatch):
     c = TestClient(main.app)
     c.waits = waits
     yield c
-    monkeypatch.undo()
-    importlib.reload(main)
+    main.library.db.close()
 
 
 def test_headers_on_every_answer(client):
