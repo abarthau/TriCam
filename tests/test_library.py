@@ -155,6 +155,7 @@ def test_api(tmp_path, monkeypatch):
     assert c.get("/api/stats").status_code == 401 and c.get("/").status_code == 401
     c.auth = ("admin", "test")
     assert c.get("/").status_code == 200
+    assert c.get("/api/events", params={"kind": "scan"}).json()["count"] == 1
     for days in (7, 365, 0):
         assert c.get("/api/dashboard", params={"days": days}).status_code == 200
     assert c.get("/api/version").json()["current"] and c.get("/logo.svg").status_code == 200
@@ -196,3 +197,57 @@ def test_updates(monkeypatch):
     assert not U.check()["update"]
     monkeypatch.setattr(U, "_download", lambda: "")
     assert U.check()["error"] and not U.info()["update"]
+
+
+def test_events_and_freed_space(lib):
+    a, b = add(lib, "A26010508000010.jpg", 0), add(lib, "A26010509000010.jpg", 0)
+    total = a.stat().st_size + b.stat().st_size
+    lib.scan()
+    n = lib.events()["count"]
+    lib.scan()
+    assert lib.events()["count"] == n  # analyse sans nouveauté : rien au journal
+    scan = lib.events("scan")["items"][0]
+    assert scan["count"] == 2 and "2 faux positif(s)" in scan["detail"]
+    ids = lib.select_ids("false")
+    lib.trash(ids[:1])
+    lib.trash(ids[1:])
+    trash = lib.events("trash")
+    assert trash["count"] == 1  # actions rapprochées regroupées
+    assert (trash["items"][0]["count"], trash["items"][0]["bytes"]) == (2, total)
+    assert sum(f["freed"] for f in lib.dashboard(7)["freed"]) == 0  # la corbeille ne libère rien
+    lib.purge(ids)
+    d = lib.dashboard(7)
+    assert (d["freed"][-1]["freed"], d["freed"][-1]["count"], len(d["freed"])) == (total, 2, 7)
+    assert sum(f["freed"] for f in lib.dashboard(0, "autre")["freed"]) == 0
+    assert sum(f["freed"] for f in lib.dashboard(0)["freed"]) == total
+    lib.db.execute("UPDATE freed SET at=at-10*86400")
+    assert sum(f["freed"] for f in lib.dashboard(7)["freed"]) == 0
+    assert sum(f["freed"] for f in lib.dashboard(30)["freed"]) == total
+
+
+def test_purge_of_missing_file_frees_nothing(lib):
+    add(lib, "A26010508000010.jpg", 0)
+    lib.scan()
+    ids = lib.select_ids("false")
+    lib.trash(ids)
+    (lib.root / L.TRASH / "A26010508000010.jpg").unlink()
+    assert lib.purge(ids)["done"] == 1
+    assert sum(f["freed"] for f in lib.dashboard(7)["freed"]) == 0
+
+
+def test_event_details(lib, monkeypatch):
+    lib.save_settings({"low": 0.3})
+    assert "0.2 → 0.3" in lib.events("settings")["items"][0]["detail"]
+    lib.save_settings({"low": 0.3})
+    assert lib.events("settings")["count"] == 1
+    add(lib, "A26010508000010.jpg", 0)
+    lib.scan()
+    lib.trash(lib.select_ids("false"))
+    add(lib, "A26010508000010.jpg", 0)
+    lib.restore(lib.select_ids("trash"))
+    event = lib.events("restore")["items"][0]
+    assert event["level"] == "warning" and event["count"] == 0
+    monkeypatch.setattr(L, "MAX_EVENTS", 3)
+    for i in range(6):
+        lib.log_event("system", f"e{i}")
+    assert lib.events()["count"] == 3

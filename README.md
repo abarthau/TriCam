@@ -12,11 +12,12 @@ Un modèle de détection d'objets (YOLOX) cherche une personne, un véhicule ou 
 
 | Onglet | Contenu |
 |---|---|
-| Tableau de bord | Statistiques par jour, par heure et par caméra |
+| Tableau de bord | Espace libéré et statistiques par jour, par heure et par caméra |
 | Faux positifs | Aucun sujet détecté |
 | À vérifier | Détection incertaine, ou image prise à quelques secondes d'une image à conserver |
 | À conserver | Sujet détecté |
 | Corbeille | Images écartées, restaurables |
+| Journal | Analyses, mises à la corbeille, suppressions, réglages modifiés… |
 
 - Par défaut, rien n'est déplacé ni supprimé sans action de votre part.
 - La corbeille est le dossier `.tricam-corbeille` du partage. L'arborescence d'origine y est conservée. **L'espace disque n'est libéré que lorsqu'elle est vidée.**

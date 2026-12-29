@@ -20,6 +20,14 @@ TRASH = ".tricam-corbeille"
 SKIP_DIRS = {TRASH, "@eaDir", "#recycle", "$RECYCLE.BIN", ".git"}
 EXTENSIONS = (".jpg", ".jpeg", ".png")
 MIN_AGE = 60  # secondes : ne pas lire un fichier encore en cours d'envoi FTP
+MAX_EVENTS = 5000
+MERGE_SECONDS = 300  # des actions identiques et rapprochées forment une seule ligne du journal
+SETTING_NAMES = {
+    "model": "modèle", "deep": "analyse approfondie", "low": "seuil « à vérifier »", "high": "seuil « à conserver »",
+    "person": "personnes", "vehicle": "véhicules", "animal": "animaux", "neighbour_seconds": "images voisines (s)",
+    "scan_minutes": "intervalle d'analyse (min)", "auto_trash": "corbeille automatique",
+    "retention_days": "suppression automatique (jours)", "update_check": "vérification des mises à jour",
+}
 GROUP_COLUMNS = ("person", "vehicle", "animal")
 
 DEFAULTS = {
@@ -46,6 +54,10 @@ CREATE TABLE IF NOT EXISTS images(
   override TEXT, trashed_at REAL, trash_path TEXT);
 CREATE INDEX IF NOT EXISTS by_verdict ON images(trashed_at, verdict, taken);
 CREATE INDEX IF NOT EXISTS by_camera ON images(camera, taken);
+CREATE TABLE IF NOT EXISTS events(
+  id INTEGER PRIMARY KEY, at REAL NOT NULL, kind TEXT NOT NULL, level TEXT NOT NULL, label TEXT NOT NULL,
+  count INTEGER, bytes INTEGER, detail TEXT);
+CREATE TABLE IF NOT EXISTS freed(at REAL NOT NULL, camera TEXT NOT NULL, count INTEGER NOT NULL, bytes INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
@@ -76,6 +88,40 @@ class Library:
         self.state = {"running": False, "phase": "", "done": 0, "total": 0, "message": "", "finished_at": None}
         self._detector = None
 
+    # ---------- journal ----------
+    def log_event(self, kind, label, count=None, size=None, detail=None, level="info"):
+        now = time.time()
+        with self.lock, self.db:
+            last = self.db.execute("SELECT * FROM events ORDER BY id DESC LIMIT 1").fetchone()
+            if (
+                count is not None and kind != "scan" and not detail and last and not last["detail"]
+                and (last["kind"], last["label"], last["level"]) == (kind, label, level)
+                and 0 <= now - last["at"] <= MERGE_SECONDS
+            ):
+                self.db.execute("UPDATE events SET at=?,count=count+?,bytes=COALESCE(bytes,0)+? WHERE id=?",
+                                (now, count, size or 0, last["id"]))
+                return
+            new = self.db.execute("INSERT INTO events(at,kind,level,label,count,bytes,detail) VALUES(?,?,?,?,?,?,?)",
+                                  (now, kind, level, label, count, size, detail)).lastrowid
+            self.db.execute("DELETE FROM events WHERE id<=?", (new - MAX_EVENTS,))
+
+    def events(self, kind=None, offset=0, limit=100):
+        where, args = ("kind=?", [kind]) if kind else ("1", [])
+        with self.lock:
+            total = self.db.execute(f"SELECT COUNT(*) FROM events WHERE {where}", args).fetchone()[0]
+            rows = self.db.execute(f"SELECT * FROM events WHERE {where} ORDER BY id DESC LIMIT ? OFFSET ?",
+                                   (*args, limit, offset)).fetchall()
+        return {"count": total, "items": [dict(r) for r in rows]}
+
+    def has_event(self, label):
+        with self.lock:
+            return self.db.execute("SELECT 1 FROM events WHERE label=? LIMIT 1", (label,)).fetchone() is not None
+
+    def _log_action(self, kind, label, done, size, errors):
+        if done or errors:
+            detail = f"{len(errors)} en échec. " + " ; ".join(errors[:3]) if errors else None
+            self.log_event(kind, label, done, size, detail, "warning" if errors else "info")
+
     # ---------- réglages ----------
     def settings(self):
         with self.lock:
@@ -83,7 +129,8 @@ class Library:
         return {**DEFAULTS, **{k: v for k, v in stored.items() if k in DEFAULTS}}
 
     def save_settings(self, new: dict):
-        merged = {**self.settings(), **new}
+        old = self.settings()
+        merged = {**old, **new}
         if merged["low"] > merged["high"]:
             raise ValueError("Le seuil bas doit être inférieur ou égal au seuil haut.")
         if merged["model"] not in MODELS:
@@ -96,6 +143,10 @@ class Library:
                 [(k, json.dumps(v)) for k, v in merged.items()],
             )
         self.classify()
+        show = lambda v: ("non", "oui")[v] if isinstance(v, bool) else v
+        changes = [f"{SETTING_NAMES[k]} : {show(old[k])} → {show(merged[k])}" for k in DEFAULTS if old[k] != merged[k]]
+        if changes:
+            self.log_event("settings", "Réglages modifiés", detail=" ; ".join(changes))
         return merged
 
     # ---------- classement ----------
@@ -189,6 +240,7 @@ class Library:
             ).fetchone()[0]
         if thumb:
             thumb.save(self.thumbs / f"{image_id}.jpg", quality=72)
+        return image_id
 
     def scan(self):
         """Analyse les nouvelles images. Renvoie False si une analyse tourne déjà."""
@@ -201,6 +253,7 @@ class Library:
         except Exception as exc:
             log.exception("Analyse interrompue")
             self.state["message"] = f"Analyse interrompue : {exc}"
+            self.log_event("scan", "Analyse interrompue", detail=str(exc), level="error")
         finally:
             self.state.update(running=False, phase="", finished_at=time.time())
             self.scan_lock.release()
@@ -230,6 +283,7 @@ class Library:
             present = {f[0] for f in files}
             self._forget([r["id"] for p, r in known.items() if p not in present])
         self.state.update(phase="analysing", total=len(todo), done=0)
+        stored = set()
         if todo:
             if self._detector is None or self._detector[0] != cfg["model"]:
                 self._detector = (cfg["model"], Detector(self.models, cfg["model"]))
@@ -242,9 +296,9 @@ class Library:
                         if im is not None:
                             scores, boxes = detector.analyse(im, cfg["deep"])
                             im.thumbnail((400, 300))
-                            self._store(item, engine, full, scores, boxes, None, im)
+                            stored.add(self._store(item, engine, full, scores, boxes, None, im))
                         elif error:
-                            self._store(item, engine, None, {}, [], error, None)
+                            stored.add(self._store(item, engine, None, {}, [], error, None))
                         elif error is None:
                             unread += 1
                         self.state["done"] += 1
@@ -255,14 +309,27 @@ class Library:
                 complete = False
                 self.state["message"] = f"{unread} image(s) illisible(s), nouvel essai à la prochaine analyse."
         self.classify()
-        if self.stop_event.is_set():
+        stopped = self.stop_event.is_set()
+        if stored or stopped or self.state["message"]:  # pas de ligne pour une analyse sans nouveauté
+            with self.lock:
+                verdicts = [r["v"] for r in self.db.execute("SELECT id,COALESCE(override,verdict) v FROM images")
+                            if r["id"] in stored]
+            parts = [f"{verdicts.count(v)} {name}" for v, name in (
+                ("false", "faux positif(s)"), ("review", "à vérifier"), ("keep", "à conserver"),
+                ("error", "illisible(s)")) if v in verdicts]
+            detail = ", ".join(parts)
+            if self.state["message"]:
+                detail = f"{detail}. {self.state['message']}" if detail else self.state["message"]
+            self.log_event("scan", "Analyse arrêtée" if stopped else "Analyse terminée", len(stored), None, detail or None,
+                           "warning" if self.state["message"] else "info")
+        if stopped:
             self.state["message"] = "Analyse arrêtée."
             return
         cfg = self.settings()
         if complete and cfg["auto_trash"]:
-            self.trash(self.select_ids("false"))
+            self.trash(self.select_ids("false"), auto=True)
         if cfg["retention_days"] > 0:
-            self.purge(older_than=time.time() - cfg["retention_days"] * 86400)
+            self.purge(older_than=time.time() - cfg["retention_days"] * 86400, auto=True)
 
     def _forget(self, ids):
         with self.lock, self.db:
@@ -336,6 +403,9 @@ class Library:
             periods = query(f"strftime('{key}',taken,'unixepoch','localtime')")
             hours = query("CAST(strftime('%H',taken,'unixepoch','localtime') AS INTEGER)")
             cameras = query("camera")
+            freed_rows = self.db.execute(
+                f"""SELECT strftime('{key}',at,'unixepoch','localtime') k, SUM(count) n, SUM(bytes) b FROM freed
+                WHERE {where.replace('taken', 'at')} GROUP BY k""", args).fetchall()
         empty = lambda k: {"key": k, "false": 0, "review": 0, "keep": 0, "bytes": 0, "false_bytes": 0}
 
         def pivot(rows, keys):
@@ -358,6 +428,9 @@ class Library:
                     y, m = (y, m + 1) if m < 12 else (y + 1, 1)
         else:
             keys = [(start + timedelta(days=i)).isoformat() for i in range(days)]
+        freed = {k: {"key": k, "count": 0, "freed": 0} for k in keys}
+        for r in freed_rows:
+            freed[r["k"]] = {"key": r["k"], "count": r["n"], "freed": r["b"]}
         try:
             disk = shutil.disk_usage(self.root)
             disk = {"free": disk.free, "total": disk.total}
@@ -365,7 +438,7 @@ class Library:
             disk = None
         return {"monthly": monthly, "periods": pivot(periods, keys), "hours": pivot(hours, range(24)),
                 "cameras": sorted(pivot(cameras, []), key=lambda c: -(c["false"] + c["review"] + c["keep"])),
-                "disk": disk}
+                "freed": [freed[k] for k in sorted(freed)], "disk": disk}
 
     def get(self, image_id):
         with self.lock:
@@ -378,6 +451,9 @@ class Library:
     def set_override(self, ids, value):
         with self.lock, self.db:
             self.db.executemany("UPDATE images SET override=? WHERE id=?", [(value, i) for i in ids])
+        label = {"keep": "Classement en « à conserver »", "false": "Classement en « faux positif »"}
+        if ids:
+            self.log_event("classify", label.get(value, "Classement automatique rétabli"), len(ids))
 
     def _free_name(self, rel, image_id):
         target = self.root / TRASH / rel
@@ -387,9 +463,9 @@ class Library:
             raise FileExistsError("nom déjà pris dans la corbeille")
         return target
 
-    def trash(self, ids):
+    def trash(self, ids, auto=False):
         """Déplace des images dans la corbeille, sur le même partage."""
-        done, errors = 0, []
+        done, size, errors = 0, 0, []
         for i in ids:
             with self.lock:
                 r = self.get(i)
@@ -407,13 +483,15 @@ class Library:
                         self.db.execute("UPDATE images SET trashed_at=?,trash_path=? WHERE id=?",
                                         (time.time(), target.relative_to(self.root).as_posix(), i))
                     done += 1
+                    size += r["size"]
                 except OSError as exc:
                     errors.append(f"{r['path']} : {exc}")
+        self._log_action("trash", "Mise à la corbeille" + (" automatique" if auto else ""), done, size, errors)
         return {"done": done, "errors": errors[:20], "failed": len(errors)}
 
     def restore(self, ids):
         """Remet des images à leur place et les protège d'une nouvelle mise en corbeille automatique."""
-        done, errors = 0, []
+        done, size, errors = 0, 0, []
         for i in ids:
             with self.lock:
                 r = self.get(i)
@@ -428,17 +506,19 @@ class Library:
                     with self.db:
                         self.db.execute("UPDATE images SET trashed_at=NULL,trash_path=NULL,override='keep' WHERE id=?", (i,))
                     done += 1
+                    size += r["size"]
                 except OSError as exc:
                     errors.append(f"{r['path']} : {exc}")
+        self._log_action("restore", "Restauration", done, size, errors)
         self._prune_trash()
         return {"done": done, "errors": errors[:20], "failed": len(errors)}
 
-    def purge(self, ids=None, older_than=None):
+    def purge(self, ids=None, older_than=None, auto=False):
         """Supprime définitivement des images qui sont déjà dans la corbeille."""
         with self.lock:
             rows = self.db.execute("SELECT id,trash_path,trashed_at FROM images WHERE trashed_at IS NOT NULL").fetchall()
         wanted = None if ids is None else set(ids)
-        done, errors = [], []
+        done, errors, freed = 0, [], {}
         for r in rows:
             if (wanted is not None and r["id"] not in wanted) or (older_than and r["trashed_at"] > older_than):
                 continue
@@ -450,13 +530,25 @@ class Library:
                     # Un partage démonté ne doit pas passer pour une suppression réussie.
                     if not (self.root / TRASH).is_dir():
                         raise OSError("corbeille inaccessible")
-                    (self.root / current["trash_path"]).unlink(missing_ok=True)
+                    try:
+                        (self.root / current["trash_path"]).unlink()
+                        size = current["size"]
+                    except FileNotFoundError:  # déjà effacé hors de TriCam : aucun espace libéré ici
+                        size = 0
                     self._forget([r["id"]])
-                    done.append(r["id"])
+                    done += 1
+                    if size:
+                        n, b = freed.get(current["camera"], (0, 0))
+                        freed[current["camera"]] = (n + 1, b + size)
                 except OSError as exc:
                     errors.append(f"{r['trash_path']} : {exc}")
+        with self.lock, self.db:
+            self.db.executemany("INSERT INTO freed VALUES(?,?,?,?)",
+                                [(time.time(), camera, n, b) for camera, (n, b) in freed.items()])
+        self._log_action("purge", "Suppression définitive" + (" automatique" if auto else ""), done,
+                         sum(b for _, b in freed.values()), errors)
         self._prune_trash()
-        return {"done": len(done), "errors": errors[:20], "failed": len(errors)}
+        return {"done": done, "errors": errors[:20], "failed": len(errors)}
 
     def _prune_trash(self):
         with self.lock:

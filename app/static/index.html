@@ -25,6 +25,15 @@
   </div>
   <div id="dBody"></div>
 </section>
+<section id="journal" hidden>
+  <div class="filters"><label>Type <select id="jKind">
+    <option value="">Tous</option><option value="scan">Analyses</option><option value="trash">Mises à la corbeille</option>
+    <option value="restore">Restaurations</option><option value="purge">Suppressions définitives</option>
+    <option value="classify">Classements</option><option value="settings">Réglages</option><option value="system">Système</option>
+  </select></label></div>
+  <div id="jBody" class="panel"></div>
+  <div id="jMore"></div>
+</section>
 <div id="gallery">
 <section id="bar">
   <label>Caméra <select id="camera"></select></label>
@@ -76,6 +85,7 @@
   <div class="row"><button value="no">Annuler</button><button id="cOk" value="yes"></button></div></form></dialog>
 <div id="toast" role="status"></div>
 <script src="dashboard.js"></script>
+<script src="journal.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

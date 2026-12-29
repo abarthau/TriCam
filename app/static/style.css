@@ -75,3 +75,13 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 footer{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:16px 20px;border-top:1px solid var(--line);color:var(--dim);font-size:14px}
 footer a{color:inherit}footer .donate{color:var(--accent);font-weight:600}
 @media(max-width:640px){.x.wide{display:none}}
+/* Espace libéré, journal, sélection par clic */
+:root{--c-freed:#6a4ce2}@media(prefers-color-scheme:dark){:root{--c-freed:#9887ef}}.s-freed{background:var(--c-freed)}
+#journal{padding:0 20px 20px}#jMore{text-align:center;padding:12px}
+.events{list-style:none;margin:0;padding:0}
+.events li{display:grid;grid-template-columns:130px 110px 1fr;gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--grid)}.events li:last-child{border:0}
+.events time,.kind,.detail{color:var(--dim)}.events time{font-variant-numeric:tabular-nums}.detail{font-size:13px;overflow-wrap:anywhere}
+.level.warning{color:var(--review)}.level.error{color:var(--danger)}
+@media(max-width:640px){.events li{grid-template-columns:auto 1fr}.events li>div{grid-column:1/-1}}
+.card .zoom{position:absolute;top:6px;right:6px;padding:3px 9px;font-size:13px}
+.gridline span{white-space:nowrap}.tileNote+.plot{margin-top:26px}

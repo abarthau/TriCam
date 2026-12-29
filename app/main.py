@@ -26,6 +26,14 @@ library = Library(os.getenv("TRICAM_IMAGES", "/images"), os.getenv("TRICAM_DATA"
 Tab = Literal["false", "review", "keep", "error", "trash"]
 
 
+def check_updates():
+    result = updates.check()
+    label = f"Version {result['latest']} disponible"
+    if result["update"] and not library.has_event(label):
+        library.log_event("system", label)
+    return result
+
+
 def start_scan():
     if library.state["running"]:
         return False
@@ -37,7 +45,7 @@ async def scheduler():
     while True:
         cfg = await asyncio.to_thread(library.settings)
         if cfg["update_check"] and updates.due():
-            asyncio.create_task(asyncio.to_thread(updates.check))
+            asyncio.create_task(asyncio.to_thread(check_updates))
             updates.state["checked_at"] = time.time()  # évite un second lancement en parallèle
         minutes = cfg["scan_minutes"]
         last = library.state["finished_at"]
@@ -48,6 +56,7 @@ async def scheduler():
 
 @asynccontextmanager
 async def lifespan(_):
+    library.log_event("system", "TriCam démarré", detail=f"Version {updates.__version__}")
     task = asyncio.create_task(scheduler())
     yield
     task.cancel()
@@ -126,6 +135,12 @@ def dashboard(days: int = Query(30, ge=0, le=3660), camera: str | None = None):
     return library.dashboard(days, camera)
 
 
+@app.get("/api/events")
+def events(kind: Literal["scan", "trash", "restore", "purge", "classify", "settings", "system"] | None = None,
+           offset: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500)):
+    return library.events(kind, offset, limit)
+
+
 @app.get("/api/version")
 def version():
     return updates.info()
@@ -133,7 +148,7 @@ def version():
 
 @app.post("/api/version/check")
 def version_check():
-    return updates.check()
+    return check_updates()
 
 
 @app.get("/api/images")

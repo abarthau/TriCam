@@ -3,8 +3,9 @@ const TABS = [
   ['dashboard', 'Tableau de bord', ''],
   ['false', 'Faux positifs', "Aucun sujet détecté. Parcourez la liste, puis mettez-la à la corbeille."],
   ['review', 'À vérifier', "Détection incertaine, ou image prise juste avant ou après une image à conserver."],
-  ['keep', 'À conserver', "Un sujet a été détecté. Ces images ne sont jamais supprimées automatiquement."],
+  ['keep', 'À conserver', "Un sujet a été détecté. Cliquez sur les photos pour les sélectionner (Maj + clic pour une série), ou sur « Agrandir » pour les voir en grand."],
   ['trash', 'Corbeille', "Les fichiers sont dans le dossier .tricam-corbeille du partage. L'espace est libéré quand vous la videz."],
+  ['journal', 'Journal', ''],
   ['error', 'Illisibles', "Fichiers corrompus ou incomplets. TriCam n'y touche pas."],
 ]
 const NAMES = {person: 'personne', vehicle: 'véhicule', animal: 'animal'}
@@ -46,11 +47,12 @@ function ask(title, text, ok, danger) {
 const filters = () => ({...($('camera').value && {camera: $('camera').value}), ...($('folder').value !== '*' && {folder: $('folder').value})})
 
 async function load(append = false) {
-  $('dash').hidden = tab !== 'dashboard'; $('gallery').hidden = tab === 'dashboard'
-  if (tab === 'dashboard') { items = []; selected.clear(); total = 0; return loadDashboard() }
+  const page = {dashboard: loadDashboard, journal: loadJournal}[tab]
+  $('dash').hidden = tab !== 'dashboard'; $('journal').hidden = tab !== 'journal'; $('gallery').hidden = !!page
+  if (page) { items = []; selected.clear(); total = 0; return page() }
   const mine = ++request
   const r = await api('images?' + new URLSearchParams({tab, offset: append ? items.length : 0, limit: PAGE, ...filters()}))
-  if (mine !== request || tab === 'dashboard') return
+  if (mine !== request || $('gallery').hidden) return
   if (!append) { items = []; selected.clear(); lastPick = null }
   const known = new Set(items.map(i => i.id))
   items.push(...r.items.filter(i => !known.has(i.id)))
@@ -69,20 +71,25 @@ function why(i) {
 const when = i => new Date(i.taken * 1000).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'medium'})
 
 function render() {
-  const g = $('grid'); g.replaceChildren()
+  const g = $('grid'), clickSelects = tab === 'keep'; g.replaceChildren()
   items.forEach((it, n) => {
     const box = el('input', {type: 'checkbox', checked: selected.has(it.id)})
     box.setAttribute('aria-label', `Sélectionner ${it.path}`)
-    box.onclick = e => {
-      const range = e.shiftKey && lastPick !== null ? [Math.min(lastPick, n), Math.max(lastPick, n)] : [n, n]
+    const pick = (on, shift) => {
+      const range = shift && lastPick !== null ? [Math.min(lastPick, n), Math.max(lastPick, n)] : [n, n]
       for (let k = range[0]; k <= range[1]; k++) {
-        box.checked ? selected.add(items[k].id) : selected.delete(items[k].id)
-        g.children[k].classList.toggle('sel', box.checked); g.children[k].querySelector('input').checked = box.checked
+        on ? selected.add(items[k].id) : selected.delete(items[k].id)
+        const c = g.children[k]
+        c.classList.toggle('sel', on); c.querySelector('input').checked = on
+        if (clickSelects) c.querySelector('.open').setAttribute('aria-pressed', on)
       }
       lastPick = n; renderActions()
     }
-    const open = el('button', {className: 'open', onclick: () => show(n)}, el('img', {src: `api/thumb/${it.id}`, loading: 'lazy', alt: it.error ? 'Aperçu impossible' : `Image du ${when(it)}`}))
+    box.onclick = e => pick(box.checked, e.shiftKey)
+    const open = el('button', {className: 'open', onclick: e => clickSelects ? pick(!selected.has(it.id), e.shiftKey) : show(n)}, el('img', {src: `api/thumb/${it.id}`, loading: 'lazy', alt: it.error ? 'Aperçu impossible' : `Image du ${when(it)}`}))
+    if (clickSelects) open.setAttribute('aria-pressed', selected.has(it.id))
     g.append(el('div', {className: 'card' + (selected.has(it.id) ? ' sel' : ''), title: it.path}, open, el('label', {className: 'pick'}, box),
+      ...(clickSelects ? [el('button', {className: 'zoom', textContent: 'Agrandir', onclick: () => show(n)})] : []),
       el('div', {className: 'meta'}, el('div', {textContent: when(it)}), el('div', {className: 'why', textContent: why(it)}))))
   })
   if (!items.length) g.append(el('p', {className: 'empty', textContent: stats?.scan.running ? "Analyse en cours : les images arrivent ici au fur et à mesure." : 'Aucune image ici.'}))
@@ -135,7 +142,7 @@ async function go(k) { tab = k; $('hint').textContent = TABS.find(t => t[0] === 
 async function refresh() {
   stats = await api('stats')
   $('tabs').replaceChildren(...TABS.filter(([k]) => k !== 'error' || stats.tabs.error || tab === 'error').map(([k, name]) => {
-    const b = el('button', {onclick: guard(() => go(k))}, name, ...(k === 'dashboard' ? [] : [el('small', {textContent: nf.format(stats.tabs[k]?.count || 0)})]))
+    const b = el('button', {onclick: guard(() => go(k))}, name, ...(k === 'dashboard' || k === 'journal' ? [] : [el('small', {textContent: nf.format(stats.tabs[k]?.count || 0)})]))
     b.setAttribute('aria-current', k === tab); return b
   }))
   options($('camera'), '', stats.cameras)
@@ -197,7 +204,13 @@ $('viewer').onkeydown = guard(async e => {
   else if (e.key.toLowerCase() === 'g' && tab !== 'error') await decide(tab === 'trash' ? 'restore' : 'keep')
   else if (e.key === 'Delete' && tab !== 'trash' && tab !== 'error') await decide('trash')
 })
-$('viewer').onclose = () => load().catch(e => toast(e.message))
+// Recharge la liste après la visionneuse, sans perdre la sélection en cours.
+$('viewer').onclose = guard(async () => {
+  const kept = new Set(selected)
+  await load()
+  for (const i of items) if (kept.has(i.id)) selected.add(i.id)
+  if (selected.size) render()
+})
 addEventListener('resize', () => $('viewer').open && fit())
 
 // ---------- réglages ----------
