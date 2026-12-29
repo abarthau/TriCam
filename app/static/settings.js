@@ -25,6 +25,18 @@ $('skins').append(...Object.entries(SKINS).map(([k, [name]]) => {
 const showLevels = () => { for (const k of ['low', 'high']) $(k + 'Out').textContent = Math.round(form[k].value * 100) + ' %' }
 form.low.oninput = () => { if (+form.high.value < +form.low.value) form.high.value = form.low.value; showLevels() }
 form.high.oninput = () => { if (+form.low.value > +form.high.value) form.low.value = form.high.value; showLevels() }
+const GROUPS = {person: 'Personne', vehicle: 'Véhicule', animal: 'Animal'}
+function showLearned(c) {
+  const pc = v => `${Math.round(v * 100)} %`, n = c.rejected + c.confirmed
+  const changed = Object.keys(GROUPS).filter(g => c.limits[g].join() !== c.base.join())
+  $('learned').replaceChildren(
+    el('p', {className: 'help', textContent: n ? `Corrections retenues : ${nf.format(c.rejected)} faux positif${c.rejected > 1 ? 's' : ''}, ${nf.format(c.confirmed)} sujet${c.confirmed > 1 ? 's' : ''} confirmé${c.confirmed > 1 ? 's' : ''}.${changed.length ? '' : ` Un seuil change à partir de ${c.minimum} corrections pour un même sujet, si cela réduit les erreurs.`}` : `Aucune correction pour l'instant. Il en faut ${c.minimum} pour un même sujet.`}),
+    ...changed.map(g => el('div', {className: 'line'}, el('b', {textContent: GROUPS[g]}), el('span', {textContent: `à vérifier dès ${pc(c.limits[g][0])}, à conserver dès ${pc(c.limits[g][1])}`}))),
+    ...(n ? [smallButton('Oublier mes corrections', async () => {
+      if (!await ask('Oublier vos corrections ?', 'Les seuils des réglages seront rétablis et les images reclassées.', 'Oublier', true)) return
+      showLearned(await api('corrections', 'DELETE')); await refresh(); await load()
+    })] : []))
+}
 // Aperçu immédiat de l'apparence ; Annuler ou Échap revient au choix enregistré.
 const previewLook = () => showLook({theme: form.theme.value, thumb_size: form.thumb_size.value})
 $('skins').onchange = form.thumb_size.onchange = previewLook
@@ -32,6 +44,7 @@ $('sCancel').onclick = () => { showLook(currentLook); $('settings').close() }
 $('settings').oncancel = () => showLook(currentLook)
 $('settingsBtn').onclick = guard(async () => {
   const [cfg, cams] = await Promise.all([api('settings'), api('cameras')])
+  showLearned(await api('corrections'))
   for (const [k, v] of Object.entries(cfg)) if (form[k]) form[k].type === 'checkbox' ? form[k].checked = v : form[k].value = v
   draft = {scan_hours: cfg.scan_hours, folders: cfg.folders, alerts: cfg.alerts}
   $('engineInfo').textContent = stats.scan.engine ? `Utilisé en ce moment : ${stats.scan.engine}.` : "Le moteur choisi s'affichera ici après la prochaine analyse."
@@ -91,7 +104,7 @@ function showFolders() {
 }
 async function browse(path) {
   const r = await api('folders?' + new URLSearchParams({path})), box = $('browser')
-  if (!r.available) return box.replaceChildren(el('p', {className: 'help', textContent: "Pour ajouter un répertoire, montez-le d'abord dans la stack sous /sources, par exemple « /volume1/cameras:/sources/cameras ». La marche à suivre est dans le README."}))
+  if (!r.available) return box.replaceChildren(el('p', {className: 'help', textContent: "Pour ajouter un répertoire, montez-le d'abord dans la stack sous /sources, par exemple « /volume1/cameras:/sources/cameras ». La marche à suivre est dans le guide d'installation."}))
   const up = path.split('/').slice(0, -1).join('/'), join = n => path ? `${path}/${n}` : n
   const covered = p => draft.folders.some(f => `${p}/`.startsWith(`${f}/`) || `${f}/`.startsWith(`${p}/`))
   box.replaceChildren(el('fieldset', {}, el('legend', {textContent: `Répertoires disponibles${path ? ` dans ${path}` : ''}`}),

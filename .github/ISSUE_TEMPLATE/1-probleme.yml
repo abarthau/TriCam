@@ -34,7 +34,7 @@ body:
     attributes:
       label: "Versions de TriCam et du navigateur · TriCam and browser versions"
       description: "La version de TriCam est affichée en haut de la page. · The TriCam version is shown at the top of the page."
-      placeholder: "TriCam 1.4.1, Firefox 146"
+      placeholder: "TriCam 1.5.0, Firefox 146"
     validations:
       required: true
   - type: textarea

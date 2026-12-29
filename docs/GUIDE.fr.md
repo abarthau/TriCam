@@ -36,6 +36,15 @@ Un clic sur une image la sélectionne. Maj + clic sélectionne une série. **Agr
 | Suppr | Mettre à la corbeille |
 | Espace | Lire la vidéo |
 
+## Filtrer par sujet
+
+Dans chaque liste, **Sujet** affiche seulement les images où TriCam voit un humain, un animal, un véhicule, ou rien.
+
+![Filtre par sujet](images/filtre.gif)
+
+- **Rien** : aucun sujet n'atteint 5 %. Dans *Faux positifs* et *À vérifier*, **Tout mettre à la corbeille** n'écarte que les images affichées par le filtre.
+- Dans *Faux positifs*, **Humain** et **Animal** montrent les détections faibles : c'est là qu'un sujet manqué a le plus de chances de se trouver.
+
 ## La corbeille
 
 La corbeille est le dossier `.tricam-corbeille`, sur le même partage que les images. L'arborescence d'origine y est conservée. **L'espace disque n'est libéré que lorsqu'elle est vidée**, et cette suppression est définitive.
@@ -51,6 +60,22 @@ Pour automatiser, ouvrez *Réglages > Nettoyage* : mise à la corbeille des faux
 - à partir du second (50 % par défaut), elle est à conserver.
 
 Trop de sujets manqués ? Baissez le premier seuil.
+
+### Seuils ajustés selon vos corrections
+
+![Réglages, onglet Détection](images/reglages-detection.png)
+
+TriCam retient vos corrections :
+
+- mettre à la corbeille une image *à conserver* ou *à vérifier* la compte comme un faux positif ;
+- la marquer *à conserver* confirme le sujet ;
+- la restaurer depuis la corbeille annule la correction.
+
+À partir de dix corrections pour un même sujet, TriCam cherche les seuils qui auraient fait le moins d'erreurs, séparément pour les personnes, les véhicules et les animaux. Les images que vous laissez dans *À conserver* comptent comme justes. Le premier seuil ne dépasse jamais un sujet que vous avez confirmé, ni le second seuil choisi dans les réglages.
+
+Chaque changement est annoncé et noté dans le **Journal**. Les alertes suivent les nouveaux seuils.
+
+**Pour faire de la place, n'écartez pas en masse de vraies détections** : elles passeraient pour des faux positifs. Décochez d'abord **Ajuster ces seuils selon mes corrections**, ou cliquez ensuite sur **Oublier mes corrections**.
 
 ## Régler l'analyse
 

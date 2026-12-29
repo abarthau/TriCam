@@ -41,6 +41,7 @@
   <label>Caméra <select id="camera"></select></label>
   <label>Dossier <select id="folder"></select></label>
   <label>Type <select id="media"><option value="">Tous</option><option value="image">Photos</option><option value="video">Vidéos</option></select></label>
+  <label>Sujet <select id="subject"><option value="">Tous</option><option value="person">Humain</option><option value="animal">Animal</option><option value="vehicle">Véhicule</option><option value="none">Rien</option></select></label>
   <span id="summary"></span>
   <span class="grow"></span>
   <span id="actions"></span>
@@ -71,6 +72,9 @@
       <label>À vérifier à partir de <output id="lowOut"></output><input type="range" name="low" min="0.05" max="0.95" step="0.01"></label>
       <label>À conserver à partir de <output id="highOut"></output><input type="range" name="high" min="0.05" max="0.95" step="0.01"></label>
       <p class="help">Sous le premier seuil, l'image est classée faux positif. Baissez-le pour être plus prudent.</p>
+      <label class="check"><input type="checkbox" name="learn"> Ajuster ces seuils selon mes corrections</label>
+      <p class="help">Mettre à la corbeille une image « à conserver » ou « à vérifier » compte comme un faux positif. « À conserver » confirme un sujet.</p>
+      <div id="learned"></div>
       <label>Vérifier aussi les images prises à moins de <span><input type="number" name="neighbour_seconds" min="0" max="600" required> s d'une image à conserver</span></label>
     </div>
     <div class="pane" data-name="Analyse">

@@ -24,6 +24,7 @@ library = Library(os.getenv("TRICAM_IMAGES", "/images"), os.getenv("TRICAM_DATA"
                   os.getenv("TRICAM_MODELS", "/models"), os.getenv("TRICAM_SOURCES", "/sources"))
 
 Tab = Literal["false", "review", "keep", "error", "trash"]
+Subject = Literal["person", "vehicle", "animal", "none"]
 
 
 def check_updates():
@@ -125,6 +126,7 @@ class Selection(BaseModel):
     camera: str | None = None
     folder: str | None = None
     media: Literal["image", "video"] | None = None
+    subject: Subject | None = None
     expected: int | None = None
 
 
@@ -181,6 +183,7 @@ class Settings(BaseModel):
     folders: list[str] = Field([], max_length=20)
     watch_minutes: int = Field(2, ge=0, le=60)
     alerts: list[Alert] = Field([], max_length=20)
+    learn: bool = True
 
 
 def resolve(sel: Selection, tabs):
@@ -188,7 +191,7 @@ def resolve(sel: Selection, tabs):
         return sel.ids
     if sel.tab not in tabs:
         raise HTTPException(400, "Sélection invalide")
-    ids = library.select_ids(sel.tab, sel.camera, sel.folder, sel.media)
+    ids = library.select_ids(sel.tab, sel.camera, sel.folder, sel.media, sel.subject)
     if sel.expected != len(ids):
         raise HTTPException(409, "La liste a changé entre-temps. Vérifiez-la puis recommencez.")
     return ids
@@ -227,8 +230,8 @@ def version_check():
 
 @app.get("/api/images")
 def images(tab: Tab, camera: str | None = None, folder: str | None = None, offset: int = 0, limit: int = 100,
-           media: Literal["image", "video"] | None = None):
-    return library.list(tab, camera, folder, max(0, offset), min(max(1, limit), 500), media)
+           media: Literal["image", "video"] | None = None, subject: Subject | None = None):
+    return library.list(tab, camera, folder, max(0, offset), min(max(1, limit), 500), media, subject)
 
 
 @app.get("/api/thumb/{image_id}")
@@ -306,8 +309,7 @@ def stop():
 
 @app.post("/api/override")
 def override(body: Override):
-    library.set_override(body.ids, body.value)
-    return {"done": len(body.ids)}
+    return {"done": len(body.ids), "adjusted": library.set_override(body.ids, body.value)}
 
 
 @app.post("/api/trash")
@@ -328,6 +330,17 @@ def purge(sel: Selection):
 def public(cfg):
     """Réglages sans les clés secrètes ; « keep_key » signale qu'une clé est enregistrée."""
     return {**cfg, "alerts": [{**a, "key": "", "keep_key": bool(a["key"])} for a in cfg["alerts"]]}
+
+
+@app.get("/api/corrections")
+def corrections():
+    return library.corrections()
+
+
+@app.delete("/api/corrections")
+def forget_corrections():
+    library.forget_corrections()
+    return library.corrections()
 
 
 @app.get("/api/settings")

@@ -2,8 +2,10 @@
 
 # Changelog
 
-## 1.4.1
+## 1.5.0
 
+- Filter by subject in every list: person, animal, vehicle or nothing.
+- Thresholds adjusted from your corrections, separately for each subject. This setting is on by default.
 - New documentation, in French and English, with screenshots and GIFs.
 - Security: strict security policy and other browser protection headers, slower password attempts, ANSSI grid.
 - Videos named with a four-digit year followed by start and end times now get the right date and camera.

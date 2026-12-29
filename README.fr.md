@@ -23,6 +23,8 @@ Une caméra qui détecte les mouvements se déclenche aussi pour la pluie, les f
 ## Ce qu'il fait
 
 - **Trier** : chaque photo ou vidéo est classée en faux positif, à vérifier ou à conserver.
+- **Filtrer** par caméra, dossier et sujet : humain, animal, véhicule ou rien.
+- **Apprendre de vos corrections** : les seuils s'ajustent quand vous écartez une image gardée à tort.
 - **Nettoyer sans risque** : les fichiers écartés vont dans une corbeille, d'où ils peuvent être restaurés. Par défaut, rien n'est déplacé ni supprimé sans votre action.
 - **Lire les vidéos**, y compris les `.264` et `.265` propres à certaines caméras.
 - **Aller vite** : les photos quasi identiques d'une rafale sont traitées ensemble, et l'analyse peut se limiter à certaines heures.
@@ -36,6 +38,10 @@ Une caméra qui détecte les mouvements se déclenche aussi pour la pluie, les f
 **Sélectionner** d'un clic, ou une série avec Maj + clic, puis agrandir :
 
 ![Sélection de photos et visionneuse](docs/images/selection.gif)
+
+**Filtrer** les images où rien n'est détecté et les écarter d'un coup :
+
+![Filtre par sujet](docs/images/filtre.gif)
 
 **Lire une vidéo** sans quitter la page :
 

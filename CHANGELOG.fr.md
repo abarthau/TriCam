@@ -2,8 +2,10 @@
 
 # Versions
 
-## 1.4.1
+## 1.5.0
 
+- Filtre par sujet dans toutes les listes : humain, animal, véhicule ou rien.
+- Seuils ajustés selon vos corrections, séparément pour chaque sujet. Ce réglage est activé par défaut.
 - Documentation refaite, en français et en anglais, avec captures et GIF.
 - Sécurité : politique de sécurité stricte et autres en-têtes de protection du navigateur, essais de mot de passe ralentis, grille ANSSI.
 - Les vidéos nommées avec une année sur quatre chiffres suivie des heures de début et de fin ont maintenant la bonne date et la bonne caméra.

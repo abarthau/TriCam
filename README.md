@@ -25,6 +25,8 @@ A motion-detecting camera also triggers on rain, leaves, insects and reflections
 ## What it does
 
 - **Sort**: each photo or video is filed as a false positive, to check, or to keep.
+- **Filter** by camera, folder and subject: person, animal, vehicle or nothing.
+- **Learn from your corrections**: the thresholds adjust when you discard an image that was kept by mistake.
 - **Clean up safely**: discarded files go to a trash folder and can be restored. By default, nothing is moved or deleted unless you ask.
 - **Read videos**, including the `.264` and `.265` formats specific to some cameras.
 - **Work fast**: near-identical photos from a burst are processed together, and the analysis can be limited to certain hours.
@@ -38,6 +40,10 @@ A motion-detecting camera also triggers on rain, leaves, insects and reflections
 **Select** with a click, or a range with Shift + click, then enlarge:
 
 ![Selecting photos and using the viewer](docs/images/selection.gif)
+
+**Filter** the images where nothing is detected and discard them at once:
+
+![Filter by subject](docs/images/filtre.gif)
 
 **Play a video** without leaving the page:
 

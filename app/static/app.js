@@ -46,7 +46,7 @@ function ask(title, text, ok, danger) {
   return new Promise(res => { d.querySelector('form').onsubmit = e => res(e.submitter?.value === 'yes'); d.oncancel = () => res(false) })
 }
 
-const filters = () => ({...($('camera').value && {camera: $('camera').value}), ...($('folder').value !== '*' && {folder: $('folder').value}), ...($('media').value && {media: $('media').value})})
+const filters = () => ({...($('camera').value && {camera: $('camera').value}), ...($('folder').value !== '*' && {folder: $('folder').value}), ...($('media').value && {media: $('media').value}), ...($('subject').value && {subject: $('subject').value})})
 
 async function load(append = false) {
   const page = {dashboard: loadDashboard, journal: loadJournal}[tab]
@@ -100,14 +100,15 @@ function render() {
   renderActions()
 }
 
+const adjusted = r => r.adjusted?.length ? ` Seuils ajustés : ${r.adjusted.join(' ; ')}.` : ''
 async function run(url, body, verb) {
   const watch = setInterval(() => refresh().catch(() => {}), 1500) // avancement des grosses sélections
   let r
   try { r = await api(url, 'POST', body) } finally { clearInterval(watch) }
-  toast(`${verb} : ${plural(r.done)}${r.failed ? `, ${r.failed} en échec : ${r.errors[0]}` : '.'}`)
+  toast(`${verb} : ${plural(r.done)}${r.failed ? `, ${r.failed} en échec : ${r.errors[0]}` : '.'}${adjusted(r)}`)
   await refresh(); await load()
 }
-const mark = async (ids, value) => { await api('override', 'POST', {ids, value}); toast(value === 'keep' ? 'Classement : à conserver.' : 'Classement : faux positif.'); await refresh(); await load() }
+const mark = async (ids, value) => { const r = await api('override', 'POST', {ids, value}); toast((value === 'keep' ? 'Classement : à conserver.' : 'Classement : faux positif.') + adjusted(r)); await refresh(); await load() }
 const PURGE_TEXT = 'Les fichiers seront supprimés définitivement. Cette action est irréversible.'
 
 function renderActions() {
@@ -206,8 +207,9 @@ async function decide(action) {
   deciding = true
   try {
     const it = items[current]
-    if (action === 'keep') await api('override', 'POST', {ids: [it.id], value: 'keep'})
-    else { const r = await api(action, 'POST', {ids: [it.id]}); if (r.failed) throw new Error(r.errors[0]) }
+    const r = action === 'keep' ? await api('override', 'POST', {ids: [it.id], value: 'keep'}) : await api(action, 'POST', {ids: [it.id]})
+    if (r.failed) throw new Error(r.errors[0])
+    if (r.adjusted?.length) toast(adjusted(r).trim())
     if (action === 'keep' && tab === 'keep') return step(1)
     items.splice(current, 1); selected.delete(it.id); total--
     if (!items.length && total) await load()
@@ -237,7 +239,7 @@ $('viewer').onclose = guard(async () => {
 addEventListener('resize', () => $('viewer').open && fit())
 
 $('scanBtn').onclick = guard(async () => { await api(stats.scan.running ? 'scan/stop' : 'scan', 'POST'); await refresh() })
-$('camera').onchange = $('folder').onchange = $('media').onchange = guard(() => load())
+$('camera').onchange = $('folder').onchange = $('media').onchange = $('subject').onchange = guard(() => load())
 async function tick() {
   try {
     await refresh()

@@ -35,7 +35,7 @@ body:
     id: version
     attributes:
       label: "Version de TriCam · TriCam version"
-      placeholder: "1.4.1"
+      placeholder: "1.5.0"
     validations:
       required: true
   - type: checkboxes

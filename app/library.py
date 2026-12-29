@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import notify, similar, video
+from . import learning, notify, similar, video
 from .detector import MODELS, Detector, load_image
 
 log = logging.getLogger("tricam")
@@ -38,6 +38,7 @@ SETTING_NAMES = {
     "scan_minutes": "intervalle d'analyse (min)", "auto_trash": "corbeille automatique",
     "retention_days": "suppression automatique (jours)", "update_check": "vérification des mises à jour",
     "theme": "skin", "thumb_size": "taille des vignettes",
+    "learn": "seuils ajustés selon les corrections",
 }
 GROUP_COLUMNS = ("person", "vehicle", "animal")
 
@@ -65,6 +66,7 @@ DEFAULTS = {
     "folders": [],
     "watch_minutes": 2,
     "alerts": [],
+    "learn": True,
 }
 
 SCHEMA = """
@@ -80,12 +82,19 @@ CREATE TABLE IF NOT EXISTS events(
 CREATE TABLE IF NOT EXISTS freed(at REAL NOT NULL, camera TEXT NOT NULL, count INTEGER NOT NULL, bytes INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS titles(id INTEGER PRIMARY KEY, base TEXT NOT NULL, sig BLOB NOT NULL, source TEXT);
 CREATE TABLE IF NOT EXISTS names(source TEXT PRIMARY KEY, name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS feedback(
+  path TEXT PRIMARY KEY, at REAL NOT NULL, wanted INTEGER NOT NULL, model TEXT NOT NULL,
+  person REAL, vehicle REAL, animal REAL);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
 # Colonnes calculées et index qui contiennent tout ce que lisent les listes et les statistiques.
 DERIVED = {"kind": "TEXT GENERATED ALWAYS AS (COALESCE(override,verdict)) VIRTUAL",
-           "trashed": "INTEGER GENERATED ALWAYS AS (trashed_at IS NOT NULL) VIRTUAL"}
+           "trashed": "INTEGER GENERATED ALWAYS AS (trashed_at IS NOT NULL) VIRTUAL",
+           # 1 : personne, 2 : véhicule, 4 : animal ; 0 : rien, comme le texte « Rien détecté ».
+           "subjects": "INTEGER GENERATED ALWAYS AS ((COALESCE(person,0)>=0.05)+2*(COALESCE(vehicle,0)>=0.05)"
+                       "+4*(COALESCE(animal,0)>=0.05)) VIRTUAL"}
+SUBJECT_BITS = {"person": 1, "vehicle": 2, "animal": 4}
 # source : caméra reconnue d'après le nom du fichier, la taille de l'image et le nom incrusté.
 # camera : nom affiché ; plusieurs sources peuvent porter le même.
 ADDED = {"source": "TEXT", "title": "INTEGER", "same_as": "INTEGER", "media": "TEXT NOT NULL DEFAULT 'image'",
@@ -94,7 +103,8 @@ INDEXES = """
 DROP INDEX IF EXISTS by_list;
 DROP INDEX IF EXISTS by_verdict;
 DROP INDEX IF EXISTS by_camera;
-CREATE INDEX IF NOT EXISTS by_listing ON images(trashed, kind, taken, id, camera, folder, media, size);
+DROP INDEX IF EXISTS by_listing;
+CREATE INDEX IF NOT EXISTS by_page ON images(trashed, kind, taken, id, camera, folder, media, subjects, size);
 CREATE INDEX IF NOT EXISTS by_time ON images(taken, kind, camera, size);
 CREATE INDEX IF NOT EXISTS by_camera_time ON images(camera, taken);
 CREATE INDEX IF NOT EXISTS by_folder ON images(folder);
@@ -418,7 +428,9 @@ class Library:
             with self.lock:
                 self._forget([r["id"] for r in self.db.execute("SELECT id,path FROM images WHERE trashed=0")
                               if r["path"].partition("/")[0] in removed])
+        self.learn(log=False)
         self.classify()
+
         def show(k, v):
             if k == "alerts":  # contient des clés secrètes
                 return ", ".join(a["name"] for a in v) or "aucune"
@@ -454,7 +466,8 @@ class Library:
     def _alert(self, camera, taken, scores, is_video, cfg):
         if not 0 <= time.time() - taken + 300 <= notify.MAX_AGE + 300:
             return
-        subjects = [g for g in GROUP_COLUMNS if scores.get(g, 0) >= cfg["high"]]
+        limits = self.limits(cfg)
+        subjects = [g for g in GROUP_COLUMNS if scores.get(g, 0) >= limits[g][1]]
         for a in cfg["alerts"]:
             found, slot = notify.matches(a, camera, taken, subjects), (a["id"], camera)
             if not found or abs(taken - self._alerted.get(slot, 0)) < a["pause"] * 60:
@@ -470,6 +483,75 @@ class Library:
         except ValueError as exc:
             self.log_event("alert", f"Alerte « {alert['name']} » non envoyée", detail=f"{camera} : {what}. {exc}", level="error")
 
+    # ---------- seuils et corrections ----------
+    def limits(self, cfg=None):
+        """Seuils en vigueur, par sujet : {"person": (bas, haut), …}."""
+        cfg = cfg or self.settings()
+        with self.lock:
+            row = self.db.execute("SELECT value FROM settings WHERE key='learned'").fetchone()
+        learned = json.loads(row[0]) if row and cfg["learn"] else {}
+        return {g: tuple(learned.get(g) or (cfg["low"], cfg["high"])) for g in GROUP_COLUMNS}
+
+    def _remember(self, row, wanted):
+        """Note une correction ; à appeler dans une transaction. wanted=None l'oublie."""
+        if wanted is None:
+            self.db.execute("DELETE FROM feedback WHERE path=?", (row["path"],))
+        elif not row["error"] and row["subjects"]:
+            self.db.execute("INSERT OR REPLACE INTO feedback VALUES(?,?,?,?,?,?,?)",
+                            (row["path"], time.time(), wanted, row["model"], row["person"], row["vehicle"], row["animal"]))
+
+    def learn(self, log=True):
+        """Recalcule les seuils d'après les corrections. Renvoie les changements, en clair."""
+        cfg = self.settings()
+        before, learned, summary = self.limits(cfg), {}, []
+        with self.lock:
+            # Des scores issus d'un autre modèle ne se comparent pas.
+            last = self.db.execute("SELECT model FROM feedback ORDER BY at DESC LIMIT 1").fetchone()
+            rows = self.db.execute("SELECT * FROM feedback WHERE model=? ORDER BY at DESC LIMIT 2000",
+                                   (last["model"],)).fetchall() if last else []
+            for g in GROUP_COLUMNS if cfg["learn"] and rows else ():
+                floor = max(0.05, cfg["low"] - 0.10)
+                rejected = [r[g] for r in rows if not r["wanted"] and (r[g] or 0) >= cfg["low"]]
+                confirmed = [r[g] for r in rows if r["wanted"] and (r[g] or 0) >= floor]
+                if len(rejected) + len(confirmed) < learning.MINIMUM:
+                    continue
+                # Images laissées en place au moment de la dernière correction : supposées justes.
+                kept = [r[0] for r in self.db.execute(
+                    f"""SELECT {g} FROM images WHERE trashed=0 AND kind IN ('keep','review') AND override IS NULL AND {g}>=? AND taken<=?
+                    AND path NOT IN (SELECT path FROM feedback) ORDER BY taken DESC LIMIT 2000""", (cfg["high"], rows[0]["at"]))]
+                learned[g] = learning.adjust(cfg["low"], cfg["high"], rejected, confirmed, kept)
+            with self.db:
+                self._write_settings({"learned": learned})
+        after = self.limits(cfg)
+        percent = lambda pair: f"{pair[0] * 100:.0f} et {pair[1] * 100:.0f} %"
+        for g in GROUP_COLUMNS:
+            if before[g] != after[g]:
+                summary.append(f"{SETTING_NAMES[g]} : {percent(before[g])} → {percent(after[g])}")
+        if summary and log:
+            self.log_event("classify", "Seuils ajustés selon vos corrections", detail=" ; ".join(summary))
+        return summary
+
+    def _corrected(self):
+        """À appeler après des corrections : ajuste les seuils et reclasse si besoin."""
+        changes = self.learn()
+        if changes:
+            self.classify()
+        return changes
+
+    def corrections(self):
+        cfg = self.settings()
+        with self.lock:
+            counts = self.db.execute("SELECT COALESCE(SUM(wanted=0),0), COALESCE(SUM(wanted=1),0) FROM feedback").fetchone()
+        return {"rejected": counts[0], "confirmed": counts[1], "minimum": learning.MINIMUM, "limits": self.limits(cfg),
+                "base": (cfg["low"], cfg["high"])}
+
+    def forget_corrections(self):
+        with self.lock, self.db:
+            self.db.execute("DELETE FROM feedback")
+        self.learn(log=False)
+        self.classify()
+        self.log_event("classify", "Corrections oubliées, seuils des réglages rétablis")
+
     # ---------- classement ----------
     def classify(self, span=None):
         """Recalcule les verdicts à partir des scores enregistrés.
@@ -477,7 +559,7 @@ class Library:
         span=(début, fin) limite le calcul aux images de cette période et à leurs voisines.
         """
         cfg = self.settings()
-        groups = [g for g in GROUP_COLUMNS if cfg[g]]
+        limits = {g: v for g, v in self.limits(cfg).items() if cfg[g]}
         window = cfg["neighbour_seconds"]
         margin = max(window, cfg["similar_seconds"])
         where, args = "1", ()
@@ -492,8 +574,8 @@ class Library:
                 if r["error"]:
                     result.append("error")
                     continue
-                score = max(r[g] or 0 for g in groups)
-                result.append("keep" if score >= cfg["high"] else "review" if score >= cfg["low"] else "false")
+                result.append("keep" if any((r[g] or 0) >= high for g, (_, high) in limits.items()) else
+                              "review" if any((r[g] or 0) >= low for g, (low, _) in limits.items()) else "false")
             near = [0] * len(rows)
             if window > 0:
                 for order in (range(len(rows)), range(len(rows) - 1, -1, -1)):
@@ -656,7 +738,7 @@ class Library:
                 moving.append(((area[2] - area[0]) * (area[3] - area[1]) if area else 0, at, im))
                 if self.stop_event.is_set():
                     return {**got, "error": None}
-                if best[0] >= max(0.7, cfg["high"]):  # sujet certain : inutile de lire la suite
+                if best[0] >= max(0.7, *(high for _, high in self.limits(cfg).values())):  # sujet certain : inutile de lire la suite
                     break
             # Rien de sûr : zoom sur les trois moments où l'image change le plus.
             if best and cfg["deep"] and best[0] < 0.5:
@@ -873,7 +955,7 @@ class Library:
 
     # ---------- consultation ----------
     @staticmethod
-    def _where(tab, camera=None, folder=None, media=None):
+    def _where(tab, camera=None, folder=None, media=None, subject=None):
         clauses, args = ["trashed=1" if tab == "trash" else "trashed=0"], []
         if tab != "trash":
             clauses.append("kind=?")
@@ -887,15 +969,17 @@ class Library:
         if media:
             clauses.append("media=?")
             args.append(media)
+        if subject:
+            clauses.append("subjects=0" if subject == "none" else f"subjects&{SUBJECT_BITS[subject]}")
         return " AND ".join(clauses), args
 
-    def select_ids(self, tab, camera=None, folder=None, media=None):
-        where, args = self._where(tab, camera, folder, media)
+    def select_ids(self, tab, camera=None, folder=None, media=None, subject=None):
+        where, args = self._where(tab, camera, folder, media, subject)
         with self.lock:
             return [r[0] for r in self.db.execute(f"SELECT id FROM images WHERE {where}", args)]
 
-    def list(self, tab, camera=None, folder=None, offset=0, limit=100, media=None):
-        where, args = self._where(tab, camera, folder, media)
+    def list(self, tab, camera=None, folder=None, offset=0, limit=100, media=None, subject=None):
+        where, args = self._where(tab, camera, folder, media, subject)
         with self.lock:
             count, size = self.db.execute(f"SELECT COUNT(*),COALESCE(SUM(size),0) FROM images WHERE {where}", args).fetchone()
             rows = self.db.execute(
@@ -956,8 +1040,9 @@ class Library:
                 WHERE {where} AND kind IN ('false','review','keep') GROUP BY slot,kind,camera""", args).fetchall()
             # Une image peut montrer plusieurs sujets : elle compte alors dans chacun.
             groups = [g for g in GROUP_COLUMNS if cfg[g]]
+            limits = self.limits(cfg)
             counts = self.db.execute(f"SELECT {','.join(f'COALESCE(SUM({g}>=?),0)' for g in groups)} FROM images "
-                                     f"WHERE {kept}", (*[cfg["high"]] * len(groups), *args)).fetchone()
+                                     f"WHERE {kept}", (*(limits[g][1] for g in groups), *args)).fetchone()
             subjects = dict(zip(groups, counts))
             latest = [dict(r) for r in self.db.execute(
                 f"""SELECT id,path,taken,media FROM images WHERE {kept} AND trashed=0
@@ -1036,9 +1121,14 @@ class Library:
     def set_override(self, ids, value):
         with self.lock, self.db:
             self.db.executemany("UPDATE images SET override=? WHERE id=?", [(value, i) for i in ids])
+            for i in ids:
+                row = self.get(i)
+                if row:
+                    self._remember(row, None if value is None else value == "keep")
         label = {"keep": "Classement en « à conserver »", "false": "Classement en « faux positif »"}
         if ids:
             self.log_event("classify", label.get(value, "Classement automatique rétabli"), len(ids))
+        return self._corrected()
 
     def _free_name(self, rel, image_id):
         base, rel = self._locate(rel)
@@ -1068,6 +1158,8 @@ class Library:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     os.rename(source, target)
                     with self.db:
+                        if not auto and r["kind"] in ("keep", "review"):
+                            self._remember(r, False)
                         self.db.execute("UPDATE images SET trashed_at=?,trash_path=? WHERE id=?",
                                         (time.time(), prefix + target.relative_to(base).as_posix(), i))
                     done += 1
@@ -1075,7 +1167,7 @@ class Library:
                 except OSError as exc:
                     errors.append(f"{r['path']} : {exc}")
         self._log_action("trash", "Mise à la corbeille" + (" automatique" if auto else ""), done, size, errors)
-        return {"done": done, "errors": errors[:20], "failed": len(errors)}
+        return {"done": done, "errors": errors[:20], "failed": len(errors), "adjusted": [] if auto else self._corrected()}
 
     def restore(self, ids):
         """Remet des images à leur place et les protège d'une nouvelle mise en corbeille automatique."""
@@ -1092,6 +1184,7 @@ class Library:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     os.rename(self._file(r["trash_path"]), target)
                     with self.db:
+                        self._remember(r, None)  # la restauration annule la correction
                         self.db.execute("UPDATE images SET trashed_at=NULL,trash_path=NULL,override='keep' WHERE id=?", (i,))
                     done += 1
                     size += r["size"]
@@ -1099,7 +1192,7 @@ class Library:
                     errors.append(f"{r['path']} : {exc}")
         self._log_action("restore", "Restauration", done, size, errors)
         self._prune_trash()
-        return {"done": done, "errors": errors[:20], "failed": len(errors)}
+        return {"done": done, "errors": errors[:20], "failed": len(errors), "adjusted": self._corrected()}
 
     def purge(self, ids=None, older_than=None, auto=False):
         """Supprime définitivement des images qui sont déjà dans la corbeille."""

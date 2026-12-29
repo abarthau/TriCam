@@ -38,6 +38,15 @@ Clicking an image selects it. Shift + click selects a range. **Agrandir** (enlar
 | Delete | Move to the trash |
 | Space | Play the video |
 
+## Filter by subject
+
+In each list, **Sujet** (subject) shows only the images where TriCam sees a person (*Humain*), an animal (*Animal*), a vehicle (*Véhicule*) or nothing (*Rien*).
+
+![Filter by subject](images/filtre.gif)
+
+- **Rien**: no subject reaches 5%. In *Faux positifs* and *À vérifier*, **Tout mettre à la corbeille** only discards the images shown by the filter.
+- In *Faux positifs*, **Humain** and **Animal** show the weak detections: this is where a missed subject is most likely to be.
+
 ## The trash
 
 The trash is the `.tricam-corbeille` folder, on the same share as the images. The original folder tree is kept inside. **Disk space is only freed when it is emptied**, and that deletion is permanent.
@@ -53,6 +62,22 @@ To automate, open *Réglages > Nettoyage* (settings, clean-up): move false posit
 - from the second (50% by default), it is to keep.
 
 Too many missed subjects? Lower the first threshold.
+
+### Thresholds adjusted from your corrections
+
+![Settings, detection tab](images/reglages-detection.png)
+
+TriCam remembers your corrections:
+
+- moving an image from *to keep* or *to check* to the trash counts it as a false positive;
+- marking it as *to keep* confirms the subject;
+- restoring it from the trash cancels the correction.
+
+From ten corrections for the same subject, TriCam looks for the thresholds that would have made the fewest mistakes, separately for people, vehicles and animals. Images you leave in *À conserver* count as correct. The first threshold never goes above a subject you confirmed, nor above the second threshold chosen in the settings.
+
+Each change is announced and recorded in the **Journal**. Alerts follow the new thresholds.
+
+**Do not discard real detections in bulk to free space**: they would count as false positives. First untick **Ajuster ces seuils selon mes corrections** (adjust these thresholds from my corrections), or afterwards click **Oublier mes corrections** (forget my corrections).
 
 ## Tune the analysis
 
