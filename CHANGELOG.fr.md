@@ -2,7 +2,13 @@
 
 # Versions
 
-## 1.5.0
+## 1.5.1
+
+- Image Docker : `pip` est retiré, avec les failles connues de ses composants.
+- Les messages d'erreur sont en français et ne montrent plus les chemins internes du conteneur.
+- Chaque nouvelle version est publiée sur GitHub avec ses notes.
+
+## 1.5.0 - 2026-12-30
 
 - Filtre par sujet dans toutes les listes : humain, animal, véhicule ou rien.
 - Seuils ajustés selon vos corrections, séparément pour chaque sujet. Ce réglage est activé par défaut.

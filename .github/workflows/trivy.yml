@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     paths: [Dockerfile, requirements.txt, .github/workflows/trivy.yml]
+  pull_request:
+    paths: [Dockerfile, requirements.txt, .github/workflows/trivy.yml]
   schedule:
     - cron: '23 5 * * 1'
   workflow_dispatch:

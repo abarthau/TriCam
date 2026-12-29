@@ -2,7 +2,13 @@
 
 # Changelog
 
-## 1.5.0
+## 1.5.1
+
+- Docker image: `pip` is removed, along with the known vulnerabilities of its components.
+- Error messages are in French and no longer show the container's internal paths.
+- Each new version is published on GitHub with its notes.
+
+## 1.5.0 - 2026-12-30
 
 - Filter by subject in every list: person, animal, vehicle or nothing.
 - Thresholds adjusted from your corrections, separately for each subject. This setting is on by default.

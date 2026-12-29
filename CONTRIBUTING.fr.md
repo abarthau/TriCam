@@ -27,6 +27,6 @@ Pour lancer l'application hors Docker, placez `yolox_m.onnx` et `yolox_s.onnx` (
 
 À chaque envoi sur `main`, le workflow « Image Docker » lance les tests, puis publie `ghcr.io/abarthau/tricam:latest` (amd64 et arm64) et `:intel` (amd64).
 
-Augmentez le numéro dans `app/__init__.py` et complétez le [journal des versions](CHANGELOG.fr.md) : ce numéro déclenche l'annonce de mise à jour dans TriCam.
+Augmentez le numéro dans `app/__init__.py` et complétez le [journal des versions](CHANGELOG.fr.md) : ce numéro déclenche l'annonce de mise à jour dans TriCam. Une fois les images publiées, le workflow crée la version GitHub avec les notes des deux journaux. Il échoue si l'un d'eux ne décrit pas la version.
 
 Dans une copie (*fork*), l'image est publiée sous le nom du propriétaire de la copie. Adaptez la ligne `image:` des fichiers `docker-compose`.

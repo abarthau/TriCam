@@ -1,4 +1,5 @@
 """Catalogue des images : analyse, classement, corbeille."""
+import errno
 import io
 import json
 import logging
@@ -94,6 +95,11 @@ DERIVED = {"kind": "TEXT GENERATED ALWAYS AS (COALESCE(override,verdict)) VIRTUA
            # 1 : personne, 2 : véhicule, 4 : animal ; 0 : rien, comme le texte « Rien détecté ».
            "subjects": "INTEGER GENERATED ALWAYS AS ((COALESCE(person,0)>=0.05)+2*(COALESCE(vehicle,0)>=0.05)"
                        "+4*(COALESCE(animal,0)>=0.05)) VIRTUAL"}
+# Messages montrés dans l'interface. Le détail technique, avec ses chemins, reste dans les journaux.
+REASONS = {errno.EACCES: "accès refusé", errno.EPERM: "accès refusé", errno.EROFS: "partage en lecture seule",
+           errno.ENOENT: "fichier introuvable", errno.ENOSPC: "disque plein",
+           errno.EEXIST: "un fichier du même nom existe déjà", errno.ESTALE: "fichier modifié depuis son analyse",
+           errno.ENOTDIR: "corbeille inaccessible"}
 SUBJECT_BITS = {"person": 1, "vehicle": 2, "animal": 4}
 # source : caméra reconnue d'après le nom du fichier, la taille de l'image et le nom incrusté.
 # camera : nom affiché ; plusieurs sources peuvent porter le même.
@@ -110,6 +116,11 @@ CREATE INDEX IF NOT EXISTS by_camera_time ON images(camera, taken);
 CREATE INDEX IF NOT EXISTS by_folder ON images(folder);
 CREATE INDEX IF NOT EXISTS by_source ON images(source, title);
 """
+
+
+def failure(path, exc):
+    log.warning("Échec pour %s : %s", path, exc)
+    return f"{path} : {REASONS.get(exc.errno, 'erreur du partage')}"
 
 
 def parse_name(name: str, mtime: float):
@@ -194,8 +205,9 @@ class Library:
         """Répertoires que l'on peut ajouter, sous le dossier prévu à cet effet."""
         if not self.sources or not self.sources.is_dir():
             return {"available": False, "folders": []}
-        base = (self.sources / path).resolve()
-        if not base.is_relative_to(self.sources.resolve()) or not base.is_dir():
+        root = os.path.realpath(self.sources)
+        base = os.path.realpath(os.path.join(root, path))
+        if base != root and not base.startswith(root + os.sep) or not os.path.isdir(base):
             raise ValueError("Répertoire introuvable.")
         try:
             names = sorted(e.name for e in os.scandir(base) if e.is_dir(follow_symlinks=False)
@@ -1136,7 +1148,7 @@ class Library:
         if os.path.lexists(target):
             target = target.with_name(f"{target.stem}~{image_id}{target.suffix}")
         if os.path.lexists(target):
-            raise FileExistsError("nom déjà pris dans la corbeille")
+            raise FileExistsError(errno.EEXIST, "nom déjà pris dans la corbeille")
         return target
 
     def trash(self, ids, auto=False):
@@ -1152,8 +1164,8 @@ class Library:
                 try:
                     st = source.stat()
                     if st.st_size != r["size"] or abs(st.st_mtime - r["mtime"]) >= 2:
-                        raise OSError("fichier modifié depuis son analyse")
-                    target = self._free_name(r["path"], i)
+                        raise OSError(errno.ESTALE, "fichier modifié depuis son analyse")
+                    target = self._free_name(r["path"], r["id"])
                     prefix = r["path"].partition("/")[0] + "/" if r["path"].startswith(EXTRA) else ""
                     target.parent.mkdir(parents=True, exist_ok=True)
                     os.rename(source, target)
@@ -1165,7 +1177,7 @@ class Library:
                     done += 1
                     size += r["size"]
                 except OSError as exc:
-                    errors.append(f"{r['path']} : {exc}")
+                    errors.append(failure(r["path"], exc))
         self._log_action("trash", "Mise à la corbeille" + (" automatique" if auto else ""), done, size, errors)
         return {"done": done, "errors": errors[:20], "failed": len(errors), "adjusted": [] if auto else self._corrected()}
 
@@ -1180,7 +1192,7 @@ class Library:
                 target = self._file(r["path"])
                 try:
                     if os.path.lexists(target):
-                        raise FileExistsError("un fichier du même nom existe déjà")
+                        raise FileExistsError(errno.EEXIST, "un fichier du même nom existe déjà")
                     target.parent.mkdir(parents=True, exist_ok=True)
                     os.rename(self._file(r["trash_path"]), target)
                     with self.db:
@@ -1189,7 +1201,7 @@ class Library:
                     done += 1
                     size += r["size"]
                 except OSError as exc:
-                    errors.append(f"{r['path']} : {exc}")
+                    errors.append(failure(r["path"], exc))
         self._log_action("restore", "Restauration", done, size, errors)
         self._prune_trash()
         return {"done": done, "errors": errors[:20], "failed": len(errors), "adjusted": self._corrected()}
@@ -1210,7 +1222,7 @@ class Library:
                 try:
                     # Un partage démonté ne doit pas passer pour une suppression réussie.
                     if not (self._locate(current["trash_path"])[0] / TRASH).is_dir():
-                        raise OSError("corbeille inaccessible")
+                        raise OSError(errno.ENOTDIR, "corbeille inaccessible")
                     try:
                         self._file(current["trash_path"]).unlink()
                         size = current["size"]
@@ -1223,7 +1235,7 @@ class Library:
                         n, b = freed.get(who, (0, 0))
                         freed[who] = (n + 1, b + size)
                 except OSError as exc:
-                    errors.append(f"{r['trash_path']} : {exc}")
+                    errors.append(failure(r["trash_path"], exc))
         with self.lock, self.db:
             self.db.executemany("INSERT INTO freed(at,camera,source,count,bytes) VALUES(?,?,?,?,?)",
                                 [(time.time(), *who, n, b) for who, (n, b) in freed.items()])
