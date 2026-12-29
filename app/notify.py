@@ -1,0 +1,73 @@
+"""Alertes : prévient Jeedom, ntfy ou un autre service quand un sujet est détecté."""
+import json
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime
+
+NAMES = {"person": "personne", "animal": "animal", "vehicle": "véhicule"}
+KINDS = ("jeedom_scenario", "jeedom_cmd", "ntfy", "webhook")
+MAX_AGE = 3600  # une photo plus ancienne ne déclenche pas d'alerte
+
+
+def in_hours(slots, now=None):
+    """Vrai si l'heure est dans une des plages [{"from": "22:00", "to": "06:00"}] ; toujours vrai sans plage."""
+    now = (now or datetime.now()).strftime("%H:%M")
+    return not slots or any(
+        s["from"] <= now < s["to"] if s["from"] < s["to"] else now >= s["from"] or now < s["to"] for s in slots)
+
+
+def next_start(slots, now=None):
+    now = (now or datetime.now()).strftime("%H:%M")
+    starts = sorted(s["from"] for s in slots)
+    return next((s for s in starts if s > now), starts[0]) if starts else None
+
+
+def matches(alert, camera, taken, subjects):
+    """Sujets de l'image qui concernent cette alerte."""
+    if not alert["enabled"] or (alert["cameras"] and camera not in alert["cameras"]):
+        return []
+    if not in_hours([alert] if alert["from"] != alert["to"] else [], datetime.fromtimestamp(taken)):
+        return []
+    return [s for s in subjects if s in alert["subjects"]]
+
+
+def request_for(alert, camera, taken, subjects, video=False):
+    what = " et ".join(NAMES[s] for s in subjects)
+    at = datetime.fromtimestamp(taken)
+    title = f"{what[:1].upper()}{what[1:]} : {camera}"
+    text = f"{title}, {'vidéo' if video else 'photo'} du {at:%d/%m/%Y à %H:%M:%S}"
+    url = alert["url"].strip().rstrip("/")
+    if alert["kind"].startswith("jeedom"):
+        if not url.endswith("jeeApi.php"):
+            url += "/core/api/jeeApi.php"
+        query = {"apikey": alert["key"], "id": alert["target"]}
+        if alert["kind"] == "jeedom_scenario":
+            clean = camera.replace('"', "'")
+            query |= {"type": "scenario", "action": "start",
+                      "tags": f'camera="{clean}" sujet="{what}" date="{at:%d/%m/%Y}" heure="{at:%H:%M:%S}"'}
+        else:  # « value » sert aux commandes info, « title » et « message » aux commandes action
+            query |= {"type": "cmd", "title": "TriCam", "message": text, "value": text}
+        # Dans le corps de la requête, la clé n'apparaît pas dans les journaux du serveur web.
+        return urllib.request.Request(url, urllib.parse.urlencode(query).encode())
+    headers = {"Authorization": f"Bearer {alert['key']}"} if alert["key"] else {}
+    if alert["kind"] == "ntfy":
+        return urllib.request.Request(url, text.encode(), {**headers, "Title": "TriCam", "Tags": "camera"})
+    body = {"camera": camera, "subjects": subjects, "text": text, "taken": at.astimezone().isoformat(),
+            "media": "video" if video else "image"}
+    return urllib.request.Request(url, json.dumps(body).encode(), {**headers, "Content-Type": "application/json"})
+
+
+def send(alert, camera, taken, subjects, video=False):
+    """Envoie l'alerte. Lève ValueError avec un message sans donnée secrète."""
+    try:
+        with urllib.request.urlopen(request_for(alert, camera, taken, subjects, video), timeout=10) as r:
+            answer = r.read(500).decode("utf-8", "replace").strip()
+    except urllib.error.HTTPError as exc:
+        raise ValueError(f"réponse {exc.code} du service") from None
+    except Exception as exc:
+        reason = getattr(exc, "reason", None) or type(exc).__name__
+        raise ValueError(f"service injoignable ({reason})") from None
+    # Jeedom répond parfois 200 avec un texte d'erreur.
+    if alert["kind"].startswith("jeedom") and any(w in answer.lower() for w in ("autoris", "authorized", "aucun", "erreur", "error")):
+        raise ValueError(f"réponse de Jeedom : {answer[:120].replace(alert['key'] or chr(0), '***')}")

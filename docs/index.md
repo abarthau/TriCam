@@ -4,7 +4,7 @@ title: TriCam
 
 <img src="logo.svg" alt="" width="96">
 
-TriCam trie les photos envoyées par FTP par des caméras de surveillance, et écarte les faux positifs : pluie, feuillage, insectes, reflets.
+TriCam trie les photos et vidéos envoyées par FTP par des caméras de surveillance, et écarte les faux positifs : pluie, feuillage, insectes, reflets.
 
 - Il cherche une personne, un véhicule ou un animal dans chaque image.
 - L'analyse se fait sur votre machine, sans carte graphique. Aucune image n'est envoyée sur Internet.

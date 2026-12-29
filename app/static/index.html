@@ -31,7 +31,7 @@
   <div class="filters"><label>Type <select id="jKind">
     <option value="">Tous</option><option value="scan">Analyses</option><option value="trash">Mises à la corbeille</option>
     <option value="restore">Restaurations</option><option value="purge">Suppressions définitives</option>
-    <option value="classify">Classements</option><option value="settings">Réglages</option><option value="system">Système</option>
+    <option value="classify">Classements</option><option value="settings">Réglages</option><option value="alert">Alertes</option><option value="system">Système</option>
   </select></label></div>
   <div id="jBody" class="panel"></div>
   <div id="jMore"></div>
@@ -40,6 +40,7 @@
 <section id="bar">
   <label>Caméra <select id="camera"></select></label>
   <label>Dossier <select id="folder"></select></label>
+  <label>Type <select id="media"><option value="">Tous</option><option value="image">Photos</option><option value="video">Vidéos</option></select></label>
   <span id="summary"></span>
   <span class="grow"></span>
   <span id="actions"></span>
@@ -53,7 +54,7 @@
 
 <dialog id="viewer">
   <div class="viewerTop"><span id="vTitle"></span><button data-v="close" aria-label="Fermer">Fermer</button></div>
-  <div id="stage"><div id="frame"><img id="vImg" alt=""><div id="boxes"></div></div></div>
+  <div id="stage"><div id="frame"><img id="vImg" alt=""><div id="boxes"></div></div><video id="vVideo" controls hidden></video></div>
   <div class="viewerBar"><button data-v="prev">← Précédente</button><span id="vActions"></span><button data-v="next">Suivante →</button></div>
 </dialog>
 
@@ -74,15 +75,42 @@
     </div>
     <div class="pane" data-name="Analyse">
       <label>Analyser toutes les <span><input type="number" name="scan_minutes" min="0" max="10080" required> min (0 : jamais)</span></label>
+      <fieldset><legend>Plages horaires de l'analyse automatique</legend>
+        <div id="hours"></div>
+        <button type="button" id="addHours">Ajouter une plage</button>
+        <p class="help" id="hoursHelp"></p>
+      </fieldset>
+      <label class="check"><input type="checkbox" name="similar"> Traiter ensemble les photos quasi identiques prises à moins de <input type="number" name="similar_seconds" min="1" max="60" required> s</label>
+      <p class="help">Si une petite zone seulement a changé, TriCam n'analyse que cette zone. Au moindre doute, il analyse toute la photo.</p>
+      <label class="check"><input type="checkbox" name="videos"> Analyser aussi les vidéos (.264, .265, .avi, .mp4, .mkv, .mov), après les photos</label>
+      <p class="help" id="videoInfo" hidden>Votre image Docker est trop ancienne pour lire les vidéos : mettez-la à jour.</p>
       <label>Modèle <select name="model"><option value="yolox_m">Précis (recommandé)</option><option value="yolox_s">Rapide (2 fois plus rapide)</option></select></label>
       <label class="check"><input type="checkbox" name="deep"> Analyse approfondie : zoome sur les images sans détection sûre (jusqu'à 3 fois plus long)</label>
       <label>Cœurs du processeur utilisés <span><input type="number" name="threads" min="0" max="64" required> (0 : valeur de la stack)</span></label>
+      <label>Moteur de calcul <select name="engine"><option value="auto">Automatique (le plus rapide)</option><option value="cpu">Processeur</option><option value="intel">Circuit graphique Intel</option></select></label>
+      <p class="help" id="engineInfo"></p>
       <p class="help">Plus de cœurs accélère l'analyse, mais ralentit les autres services de la machine. Changer le modèle ou l'analyse approfondie relance l'analyse de toutes les images.</p>
     </div>
     <div class="pane" data-name="Nettoyage">
       <label class="check"><input type="checkbox" name="auto_trash"> Mettre les faux positifs à la corbeille après chaque analyse</label>
       <label>Supprimer définitivement de la corbeille après <span><input type="number" name="retention_days" min="0" max="3650" required> jours (0 : jamais)</span></label>
       <p class="help">La suppression définitive est irréversible. Les images « à vérifier » et « à conserver » ne sont jamais mises à la corbeille automatiquement.</p>
+    </div>
+    <div class="pane" data-name="Caméras">
+      <p class="help">Donnez un nom à chaque caméra. Deux lignes de même nom sont réunies, par exemple les photos et les vidéos d'une même caméra. Un champ vide rétablit le nom d'origine.</p>
+      <div id="cams"></div>
+    </div>
+    <div class="pane" data-name="Répertoires">
+      <p class="help">Le répertoire principal est toujours analysé. Vous pouvez en ajouter d'autres ; chacun garde sa propre corbeille.</p>
+      <div id="folderList"></div>
+      <div id="browser"></div>
+    </div>
+    <div class="pane" data-name="Alertes">
+      <p class="help">Prévenez Jeedom ou un autre service quand un sujet est détecté sur une photo ou une vidéo de moins d'une heure.</p>
+      <div id="alertList"></div>
+      <button type="button" id="addAlert">Ajouter une alerte</button>
+      <label class="spaced">Chercher les nouveaux fichiers toutes les <span><input type="number" name="watch_minutes" min="0" max="60" required> min (0 : seulement à chaque analyse)</span></label>
+      <p class="help">Quand une alerte est active, les nouveaux fichiers sont analysés à toute heure, même hors des plages de l'onglet Analyse.</p>
     </div>
     <div class="pane" data-name="Apparence">
       <fieldset><legend>Skin</legend><div class="skins" id="skins"></div></fieldset>

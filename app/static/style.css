@@ -117,3 +117,16 @@ footer a{color:inherit}footer .donate{color:var(--accent);font-weight:600}
 .skin:has(:checked){outline:3px solid var(--accent)}.skin:has(:focus-visible){outline:3px dashed var(--accent)}
 .skin span{display:block;padding:6px 9px;font-size:13px}.skin svg{display:block;width:100%}
 .card{content-visibility:auto;contain-intrinsic-size:auto 230px}
+/* Vidéos */
+#vVideo{max-width:100%;max-height:100%}
+.badge{position:absolute;top:8px;right:8px;background:#000b;color:#fff;border-radius:4px;padding:1px 7px;font-size:12px;pointer-events:none}.card .zoom~.badge{top:42px}
+/* Listes des réglages */
+#settings{width:min(780px,94vw)}#sTabs{flex-wrap:wrap}#sTabs button{padding:8px 10px}
+input[type=text],input[type=url],input[type=password],input[type=time]{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 10px;min-width:0}
+.line{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--grid);overflow-wrap:anywhere}.line>:last-child{flex:none}.pane fieldset .help{margin:10px 0 0}
+#browser{margin-top:16px}.spaced{margin-top:18px!important}
+.cam{display:grid;grid-template-columns:120px 1fr;gap:14px;align-items:center;padding:9px 0;border-bottom:1px solid var(--grid)}.cam img{width:120px;aspect-ratio:4/3;object-fit:contain;background:#000;border-radius:6px}
+.cam input{width:100%}.cam small{display:block;color:var(--dim);margin-top:5px}
+.alert{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:0 0 12px}.alert summary{color:var(--ink);font-weight:600}.alert[open] summary{margin-bottom:10px}
+.inline{display:inline-block;margin:4px 16px 4px 0}.row2{display:grid;grid-template-columns:170px 1fr;gap:10px;align-items:center;margin:9px 0}
+@media(max-width:640px){.row2{grid-template-columns:1fr;gap:3px}.cam{grid-template-columns:84px 1fr}.cam img{width:84px}}

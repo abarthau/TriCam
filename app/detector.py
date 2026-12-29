@@ -1,11 +1,14 @@
-"""Détection d'objets avec YOLOX (ONNX Runtime, CPU)."""
+"""Détection d'objets avec YOLOX, sur le processeur (ONNX Runtime) ou un circuit graphique Intel."""
 import io
 import os
+import time
 from pathlib import Path
 
 import numpy as np
 import onnxruntime as ort
 from PIL import Image
+
+from . import accel
 
 MODELS = ("yolox_m", "yolox_s")
 SIZE = 640
@@ -49,13 +52,17 @@ def _nms(boxes, scores, limit=0.5):
 
 
 class Detector:
-    def __init__(self, model_dir: Path, model: str, threads: int = 0):
+    def __init__(self, model_dir: Path, model: str, threads: int = 0, engine: str = "cpu"):
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = threads or int(os.getenv("TRICAM_THREADS", "0"))
         self.session = ort.InferenceSession(
             str(Path(model_dir) / f"{model}.onnx"), opts, providers=["CPUExecutionProvider"]
         )
         self.input = self.session.get_inputs()[0].name
+        self.run = lambda x: self.session.run(None, {self.input: x})[0]
+        self.info = "Processeur"
+        if engine != "cpu":
+            self._accelerate(Path(model_dir) / f"{model}.onnx", engine)
         cells, strides = [], []
         for s in (8, 16, 32):
             n = SIZE // s
@@ -63,6 +70,24 @@ class Detector:
             cells.append(np.stack([x, y], -1).reshape(-1, 2))
             strides.append(np.full((n * n, 1), s))
         self.cells, self.strides = np.concatenate(cells), np.concatenate(strides)
+
+    def _accelerate(self, path, engine):
+        """Passe au circuit graphique s'il fonctionne et, en mode automatique, s'il est plus rapide."""
+        trial = accel.try_intel(path)
+        if not trial["ok"]:
+            self.info = f"Processeur ({trial['reason']})"
+            return
+        x = np.full((1, 3, SIZE, SIZE), 114, np.float32)
+        self.run(x)
+        start = time.time()
+        for _ in range(3):
+            self.run(x)
+        cpu = round((time.time() - start) / 3 * 1000)
+        if engine == "auto" and cpu <= trial["ms"]:
+            self.info = f"Processeur ({cpu} ms, contre {trial['ms']} ms pour {trial['name']})"
+            return
+        self.run = accel.Intel(path).run
+        self.info = f"{trial['name']} ({trial['ms']} ms, contre {cpu} ms pour le processeur)"
 
     def analyse(self, im: Image.Image, deep=True):
         """Analyse l'image entière puis, si rien n'est sûr, ses moitiés agrandies.
@@ -89,9 +114,27 @@ class Detector:
                         (area[0] + x2 * crop.width) / w, (area[1] + y2 * crop.height) / h))])
         return scores, sorted(boxes, key=lambda b: -b[1])[:12]
 
+    def analyse_change(self, im, area, before):
+        """Analyse seulement la zone `area` (0..1) qui a changé depuis une image déjà analysée.
+
+        `before` contient (scores, boîtes) de cette image. Renvoie None s'il faut une analyse complète :
+        zone trop grande, ou quelque chose y est visible.
+        """
+        x1, y1, x2, y2 = area
+        # Marge autour du changement, et zone d'au moins 40 % pour garder le contexte.
+        w, h = min(1, max(0.4, x2 - x1 + 0.1)), min(1, max(0.4, y2 - y1 + 0.1))
+        if w * h > 0.55:
+            return None
+        x, y = (min(max(0, (a + b - s) / 2), 1 - s) for a, b, s in ((x1, x2, w), (y1, y2, h)))
+        if any(b[1] >= 0.1 and b[2] < x2 and b[4] > x1 and b[3] < y2 and b[5] > y1 for b in before[1]):
+            return None  # le changement touche un sujet déjà vu
+        crop = im.crop((int(x * im.width), int(y * im.height), int((x + w) * im.width), int((y + h) * im.height)))
+        scores, _ = self.detect(preprocess(crop), crop.size)
+        return None if max(scores.values()) >= 0.1 else before
+
     def detect(self, tensor: np.ndarray, size):
         """Renvoie ({groupe: score max}, [[groupe, score, x1, y1, x2, y2]…]), boîtes en 0..1."""
-        p = self.session.run(None, {self.input: tensor})[0][0]
+        p = self.run(tensor)[0]
         centre = (p[:, :2] + self.cells) * self.strides
         half = np.exp(p[:, 2:4]) * self.strides / 2
         r = min(SIZE / size[0], SIZE / size[1])

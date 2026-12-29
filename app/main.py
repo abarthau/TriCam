@@ -14,14 +14,14 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import updates
+from . import notify, updates
 from .library import Library
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 BASE = Path(__file__).parent
 USER, PASSWORD = os.getenv("TRICAM_USER", "admin"), os.getenv("TRICAM_PASSWORD", "")
 library = Library(os.getenv("TRICAM_IMAGES", "/images"), os.getenv("TRICAM_DATA", "/data"),
-                  os.getenv("TRICAM_MODELS", "/models"))
+                  os.getenv("TRICAM_MODELS", "/models"), os.getenv("TRICAM_SOURCES", "/sources"))
 
 Tab = Literal["false", "review", "keep", "error", "trash"]
 
@@ -34,23 +34,38 @@ def check_updates():
     return result
 
 
-def start_scan():
-    if library.state["running"]:
+def start_scan(quick=False, forced=False):
+    if library.state["running"] and (quick or not library.state["quick"]):
         return False
-    threading.Thread(target=library.scan, daemon=True).start()
+
+    def work():
+        # Une recherche rapide en cours se termine d'elle-même : on attend son tour.
+        while not library.scan(quick, forced) and not quick and library.state["quick"]:
+            time.sleep(1)
+
+    threading.Thread(target=work, daemon=True).start()
     return True
 
 
 async def scheduler():
+    watched = 0
     while True:
         cfg = await asyncio.to_thread(library.settings)
         if cfg["update_check"] and updates.due():
             asyncio.create_task(asyncio.to_thread(check_updates))
             updates.state["checked_at"] = time.time()  # évite un second lancement en parallèle
         minutes = cfg["scan_minutes"]
-        last = library.state["finished_at"]
-        if minutes > 0 and (last is None or time.time() - last >= minutes * 60):
+        state, now = library.state, time.time()
+        last = state["finished_at"]
+        if state["running"]:
+            pass
+        elif minutes > 0 and notify.in_hours(cfg["scan_hours"]) and (
+                last is None or state["paused"] or now - last >= minutes * 60):
             start_scan()
+        elif cfg["watch_minutes"] and now - watched >= cfg["watch_minutes"] * 60 and any(a["enabled"] for a in cfg["alerts"]):
+            # Les alertes demandent de voir vite les nouveaux fichiers, même hors des plages d'analyse.
+            watched = now
+            start_scan(quick=True)
         await asyncio.sleep(20)
 
 
@@ -86,12 +101,37 @@ class Selection(BaseModel):
     tab: Tab | None = None
     camera: str | None = None
     folder: str | None = None
+    media: Literal["image", "video"] | None = None
     expected: int | None = None
 
 
 class Override(BaseModel):
     ids: list[int]
     value: Literal["keep", "false"] | None
+
+
+HOUR = r"^([01]\d|2[0-3]):[0-5]\d$"
+
+
+class Slot(BaseModel):
+    start: str = Field(alias="from", pattern=HOUR)
+    to: str = Field(pattern=HOUR)
+
+
+class Alert(BaseModel):
+    id: str = Field(pattern=r"^[a-z0-9]{1,20}$")
+    name: str = Field(min_length=1, max_length=40)
+    enabled: bool = True
+    kind: Literal["jeedom_scenario", "jeedom_cmd", "ntfy", "webhook"]
+    url: str = Field(pattern=r"^https?://[^\s]+$", max_length=500)
+    key: str = Field("", max_length=300)
+    keep_key: bool = False
+    target: str = Field("", pattern=r"^\d*$", max_length=10)
+    subjects: list[Literal["person", "animal", "vehicle"]] = Field(min_length=1)
+    cameras: list[str] = []
+    start: str = Field("00:00", alias="from", pattern=HOUR)
+    to: str = Field("00:00", pattern=HOUR)
+    pause: int = Field(5, ge=0, le=1440)
 
 
 class Settings(BaseModel):
@@ -110,6 +150,14 @@ class Settings(BaseModel):
     update_check: bool = True
     theme: Literal["auto", "clair", "sombre", "sable", "lavande", "ocean", "braise", "contraste"] = "auto"
     thumb_size: Literal["small", "normal", "large"] = "normal"
+    similar: bool = True
+    similar_seconds: int = Field(10, ge=1, le=60)
+    scan_hours: list[Slot] = Field([], max_length=6)
+    engine: Literal["auto", "cpu", "intel"] = "auto"
+    videos: bool = True
+    folders: list[str] = Field([], max_length=20)
+    watch_minutes: int = Field(2, ge=0, le=60)
+    alerts: list[Alert] = Field([], max_length=20)
 
 
 def resolve(sel: Selection, tabs):
@@ -117,7 +165,7 @@ def resolve(sel: Selection, tabs):
         return sel.ids
     if sel.tab not in tabs:
         raise HTTPException(400, "Sélection invalide")
-    ids = library.select_ids(sel.tab, sel.camera, sel.folder)
+    ids = library.select_ids(sel.tab, sel.camera, sel.folder, sel.media)
     if sel.expected != len(ids):
         raise HTTPException(409, "La liste a changé entre-temps. Vérifiez-la puis recommencez.")
     return ids
@@ -139,7 +187,7 @@ def dashboard(days: int = Query(30, ge=0, le=3660), camera: str | None = None):
 
 
 @app.get("/api/events")
-def events(kind: Literal["scan", "trash", "restore", "purge", "classify", "settings", "system"] | None = None,
+def events(kind: Literal["scan", "trash", "restore", "purge", "classify", "settings", "system", "alert"] | None = None,
            offset: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500)):
     return library.events(kind, offset, limit)
 
@@ -155,8 +203,9 @@ def version_check():
 
 
 @app.get("/api/images")
-def images(tab: Tab, camera: str | None = None, folder: str | None = None, offset: int = 0, limit: int = 100):
-    return library.list(tab, camera, folder, max(0, offset), min(max(1, limit), 500))
+def images(tab: Tab, camera: str | None = None, folder: str | None = None, offset: int = 0, limit: int = 100,
+           media: Literal["image", "video"] | None = None):
+    return library.list(tab, camera, folder, max(0, offset), min(max(1, limit), 500), media)
 
 
 @app.get("/api/thumb/{image_id}")
@@ -173,12 +222,57 @@ def image(image_id: int):
     row = library.get(image_id)
     if not row or not library.file_of(row).is_file():
         raise HTTPException(404, "Fichier introuvable")
+    if row["media"] == "video":
+        try:
+            return Response(library.poster(row), media_type="image/jpeg")
+        except (OSError, ValueError):
+            raise HTTPException(404, "Vidéo illisible")
     return FileResponse(library.file_of(row))
+
+
+@app.get("/api/video/{image_id}")
+def play(image_id: int):
+    row = library.get(image_id)
+    if not row or row["media"] != "video" or not library.file_of(row).is_file():
+        raise HTTPException(404, "Fichier introuvable")
+    try:
+        path = library.playable(row)
+    except (OSError, ValueError):
+        raise HTTPException(422, "Vidéo illisible")
+    return FileResponse(path, media_type="video/mp4", filename=f"{Path(row['path']).stem}.mp4", content_disposition_type="inline")
+
+
+@app.get("/api/cameras")
+def cameras():
+    return library.cameras()
+
+
+@app.put("/api/cameras")
+def rename_cameras(names: dict[str, str]):
+    return library.rename_cameras(names)
+
+
+@app.get("/api/folders")
+def folders(path: str = ""):
+    try:
+        return library.subfolders(path)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.post("/api/alerts/test")
+def test_alert(body: Alert):
+    try:
+        alert = library.with_key(body.model_dump(by_alias=True))
+        notify.send(alert, "Essai TriCam", time.time(), alert["subjects"])
+    except ValueError as exc:
+        raise HTTPException(400, f"Échec : {exc}")
+    return {"ok": True}
 
 
 @app.post("/api/scan")
 def scan():
-    return {"started": start_scan()}
+    return {"started": start_scan(forced=True)}
 
 
 @app.post("/api/scan/stop")
@@ -208,15 +302,20 @@ def purge(sel: Selection):
     return library.purge(ids=resolve(sel, ("trash",)))
 
 
+def public(cfg):
+    """Réglages sans les clés secrètes ; « keep_key » signale qu'une clé est enregistrée."""
+    return {**cfg, "alerts": [{**a, "key": "", "keep_key": bool(a["key"])} for a in cfg["alerts"]]}
+
+
 @app.get("/api/settings")
 def get_settings():
-    return library.settings()
+    return public(library.settings())
 
 
 @app.put("/api/settings")
 def put_settings(body: Settings):
     try:
-        return library.save_settings(body.model_dump())
+        return public(library.save_settings(body.model_dump(by_alias=True)))
     except ValueError as exc:
         raise HTTPException(400, str(exc))
 

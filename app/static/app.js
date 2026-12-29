@@ -45,7 +45,7 @@ function ask(title, text, ok, danger) {
   return new Promise(res => { d.querySelector('form').onsubmit = e => res(e.submitter?.value === 'yes'); d.oncancel = () => res(false) })
 }
 
-const filters = () => ({...($('camera').value && {camera: $('camera').value}), ...($('folder').value !== '*' && {folder: $('folder').value})})
+const filters = () => ({...($('camera').value && {camera: $('camera').value}), ...($('folder').value !== '*' && {folder: $('folder').value}), ...($('media').value && {media: $('media').value})})
 
 async function load(append = false) {
   const page = {dashboard: loadDashboard, journal: loadJournal}[tab]
@@ -91,6 +91,7 @@ function render() {
     if (clickSelects) open.setAttribute('aria-pressed', selected.has(it.id))
     g.append(el('div', {className: 'card' + (selected.has(it.id) ? ' sel' : ''), title: it.path}, open, el('label', {className: 'pick'}, box),
       ...(clickSelects ? [el('button', {className: 'zoom', textContent: 'Agrandir', onclick: () => show(n)})] : []),
+      ...(it.media === 'video' ? [el('span', {className: 'badge', textContent: `▶ ${Math.max(1, Math.round(it.duration || 0))} s`})] : []),
       el('div', {className: 'meta'}, el('div', {textContent: when(it)}), el('div', {className: 'why', textContent: why(it)}))))
   })
   if (!items.length) g.append(el('p', {className: 'empty', textContent: stats?.scan.running ? "Analyse en cours : les images arrivent ici au fur et à mesure." : 'Aucune image ici.'}))
@@ -155,8 +156,9 @@ async function refresh() {
   $('scanBtn').textContent = s.running ? "Arrêter l'analyse" : 'Analyser maintenant'
   const t = stats.task
   if (t) $('scan').replaceChildren(el('progress', {max: Math.max(1, t.total), value: t.done}), ` ${t.label} : ${nf.format(t.done)} / ${nf.format(t.total)}`)
+  else if (s.phase === 'cameras') $('scan').textContent = `Identification des caméras : ${nf.format(s.done)} / ${nf.format(s.total)}`
   else if (s.running && s.phase === 'analysing') $('scan').replaceChildren(el('progress', {max: Math.max(1, s.total), value: s.done}), ` ${nf.format(s.done)} / ${nf.format(s.total)} analysées${s.eta > 60 ? `, reste ${duration(s.eta)}` : ''}`)
-  else $('scan').textContent = s.running ? `Lecture des dossiers : ${plural(s.total)}…` : s.message || (s.finished_at ? `Dernière analyse à ${new Date(s.finished_at * 1000).toLocaleTimeString('fr-FR', {timeStyle: 'short'})}` : '')
+  else $('scan').textContent = s.running ? `Lecture des dossiers : ${plural(s.total)}…` : s.message || (s.resumes && (s.paused || !s.finished_at) ? `En pause, reprise à ${s.resumes}` : '') || (s.finished_at ? `Dernière analyse à ${new Date(s.finished_at * 1000).toLocaleTimeString('fr-FR', {timeStyle: 'short'})}` : '')
 }
 
 // ---------- visionneuse ----------
@@ -164,17 +166,30 @@ function show(n) {
   current = n
   const it = items[n], img = $('vImg')
   $('vTitle').textContent = `${when(it)} · ${it.camera} · ${why(it)} · ${it.path}`
-  $('boxes').replaceChildren(); $('frame').style.visibility = 'hidden'
+  stopVideo(); $('boxes').replaceChildren(); $('frame').style.visibility = 'hidden'
   img.onload = () => { $('frame').style.visibility = ''; fit(); $('boxes').replaceChildren(...it.boxes.filter(b => b[1] >= .15).map(([k, s, x1, y1, x2, y2]) => {
     const i = el('i', {}, el('b', {textContent: `${NAMES[k]} ${Math.round(s * 100)} %`}))
     Object.assign(i.style, {left: x1 * 100 + '%', top: y1 * 100 + '%', width: (x2 - x1) * 100 + '%', height: (y2 - y1) * 100 + '%'}); return i })) }
   img.onerror = () => { $('vTitle').textContent = `Impossible d'afficher ${it.path}` }
   img.src = `api/image/${it.id}`; img.alt = `Image du ${when(it)}`
-  const act = []
+  const act = it.media === 'video' && !it.error ? [button('Lire la vidéo (Espace)', () => playVideo(it))] : []
   if (tab === 'trash') act.push(button('Restaurer (G)', () => decide('restore'), 'primary'))
   else if (tab !== 'error') act.push(button('À conserver (G)', () => decide('keep')), button('Corbeille (Suppr)', () => decide('trash'), 'primary'))
   $('vActions').replaceChildren(...act)
   if (!$('viewer').open) $('viewer').showModal()
+}
+// La vidéo est convertie en MP4 par le serveur, sans perte ; H.265 dépend du navigateur.
+function stopVideo() { const v = $('vVideo'); v.onerror = null; v.pause(); v.removeAttribute('src'); v.load(); v.hidden = true; $('frame').hidden = false }
+function playVideo(it) {
+  const v = $('vVideo'), url = `api/video/${it.id}`
+  if (!v.hidden) return v.paused ? v.play() : v.pause()
+  v.onerror = () => {
+    stopVideo(); fit()
+    toast('Ce navigateur ne lit pas ce format (H.265). Le fichier MP4 se télécharge.')
+    el('a', {href: url, download: ''}).click()
+  }
+  v.src = url; v.hidden = false; $('frame').hidden = true
+  v.play().catch(() => {})
 }
 function fit() {
   const img = $('vImg'), s = $('stage'), k = Math.min(s.clientWidth / img.naturalWidth, s.clientHeight / img.naturalHeight)
@@ -204,13 +219,15 @@ $('viewer').onclick = guard(async e => {
   if (v === 'close') $('viewer').close(); else if (v) await step(v === 'next' ? 1 : -1)
 })
 $('viewer').onkeydown = guard(async e => {
-  if (e.key === 'ArrowRight') await step(1)
+  if (e.key === ' ' && items[current]?.media === 'video' && !items[current].error) { e.preventDefault(); playVideo(items[current]) }
+  else if (e.key === 'ArrowRight') await step(1)
   else if (e.key === 'ArrowLeft') await step(-1)
   else if (e.key.toLowerCase() === 'g' && tab !== 'error') await decide(tab === 'trash' ? 'restore' : 'keep')
   else if (e.key === 'Delete' && tab !== 'trash' && tab !== 'error') await decide('trash')
 })
 // Recharge la liste après la visionneuse, sans perdre la sélection en cours.
 $('viewer').onclose = guard(async () => {
+  stopVideo()
   const kept = new Set(selected)
   await load()
   for (const i of items) if (kept.has(i.id)) selected.add(i.id)
@@ -219,7 +236,7 @@ $('viewer').onclose = guard(async () => {
 addEventListener('resize', () => $('viewer').open && fit())
 
 $('scanBtn').onclick = guard(async () => { await api(stats.scan.running ? 'scan/stop' : 'scan', 'POST'); await refresh() })
-$('camera').onchange = $('folder').onchange = guard(() => load())
+$('camera').onchange = $('folder').onchange = $('media').onchange = guard(() => load())
 async function tick() {
   try {
     await refresh()

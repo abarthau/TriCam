@@ -5,6 +5,11 @@ services:
     container_name: tricam
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"
+    # Circuit graphique Intel : prenez l'image « :intel » et retirez les « # » de ces 4 lignes.
+    # devices:
+    #   - /dev/dri:/dev/dri
+    # group_add:
+    #   - "${RENDER_GID}"
     ports:
       - "${PORT:-8080}:8080"
     environment:
@@ -15,6 +20,8 @@ services:
     volumes:
       - images:/images
       - tricam-data:/data
+      # Autres répertoires à analyser, à ajouter ensuite dans Réglages > Répertoires :
+      # - /volume1/cameras:/sources/cameras
 volumes:
   tricam-data:
   images:

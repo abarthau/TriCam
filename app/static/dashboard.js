@@ -137,7 +137,7 @@ function latestStrip(latest) {
     await go('keep')
     const at = items.findIndex(x => x.id === i.id)
     if (at >= 0) show(at)
-  })}, el('img', {src: `api/thumb/${i.id}?v=${i.taken}-${i.id}`, loading: 'lazy', alt: ''}), el('span', {textContent: when(i)}))))
+  })}, el('img', {src: `api/thumb/${i.id}?v=${i.taken}-${i.id}`, loading: 'lazy', alt: ''}), el('span', {textContent: (i.media === 'video' ? '▶ ' : '') + when(i)}))))
 }
 const tile = (name, label, value, note, extra) => el('div', {className: 'tile'}, el('div', {className: 'tileLabel'}, icon(name), label),
   el('div', {className: 'tileValue', textContent: value}), el('div', {className: 'tileNote', textContent: note}), ...(extra ? [extra] : []))

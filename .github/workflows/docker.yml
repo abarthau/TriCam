@@ -44,3 +44,33 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+  intel:
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions: {contents: read, packages: write}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: tricam:intel
+          build-args: |
+            BASE=python:3.13-slim-bookworm
+            INTEL=1
+          cache-from: type=gha,scope=intel
+          cache-to: type=gha,mode=max,scope=intel
+      # Sans circuit graphique, l'essai doit échouer proprement et non planter.
+      - run: docker run --rm tricam:intel python -c "import openvino, av; from app.accel import try_intel; r = try_intel('/models/yolox_s.onnx'); print(r); assert 'visible' in r['reason']"
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/tricam"
+          version=$(sed -nE 's/^__version__ = "(.*)"/\1/p' app/__init__.py)
+          for tag in intel "$version-intel"; do docker tag tricam:intel "$image:$tag"; docker push "$image:$tag"; done

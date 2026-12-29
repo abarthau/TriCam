@@ -10,10 +10,17 @@ from app import library as L
 
 class FakeDetector:
     """Le niveau de gris de l'image sert de score « personne »."""
+    info = "test"
+    calls = 0
+
     def __init__(self, *_, **__):
         pass
 
+    def analyse_change(self, im, area, before):
+        return None
+
     def analyse(self, im, deep):
+        FakeDetector.calls += 1
         s = im.getpixel((10, 10))[0] / 255
         return {"person": s, "vehicle": 0.0, "animal": 0.0}, [["person", s, 0, 0, 1, 1]]
 
