@@ -1,0 +1,69 @@
+# TriCam
+
+Trie les photos envoyées par FTP par des caméras de surveillance, et écarte les faux positifs : pluie, feuillage, insectes, reflets.
+
+Un modèle de détection d'objets (YOLOX) cherche une personne, un véhicule ou un animal dans chaque image. Tout se passe sur votre machine : aucune image n'est envoyée sur Internet et aucune carte graphique n'est nécessaire.
+
+## Fonctionnement
+
+| Onglet | Contenu |
+|---|---|
+| Faux positifs | Aucun sujet détecté |
+| À vérifier | Détection incertaine, ou image prise à quelques secondes d'une image à conserver |
+| À conserver | Sujet détecté |
+| Corbeille | Images écartées, restaurables |
+
+- Par défaut, rien n'est déplacé ni supprimé sans action de votre part.
+- La corbeille est le dossier `.tricam-corbeille` du partage. L'arborescence d'origine y est conservée. **L'espace disque n'est libéré que lorsqu'elle est vidée.**
+- La mise en corbeille et la suppression automatiques s'activent dans les réglages.
+- Seuls les fichiers `.jpg`, `.jpeg` et `.png` sont traités. Les vidéos sont ignorées.
+
+L'analyse approfondie, activée par défaut, zoome sur les images sans détection sûre. Elle retrouve des personnes en partie cachées, mais prend jusqu'à trois fois plus de temps.
+
+La détection n'est pas infaillible : une personne floue, lointaine ou en partie cachée peut être manquée. Parcourez les premiers résultats avant d'activer l'automatisation.
+
+## Installer avec Portainer
+
+*Stacks*, *Add stack*, puis collez l'un de ces fichiers et renseignez ses variables :
+
+- `docker-compose.yml` si les images sont dans un dossier de la machine Docker ;
+- `docker-compose.smb.yml` si elles sont sur un partage réseau (Freebox, NAS…).
+
+L'interface est ensuite disponible sur `http://<machine>:8080`.
+
+| Variable | Rôle | Défaut |
+|---|---|---|
+| `TRICAM_PASSWORD` | Mot de passe de l'interface | obligatoire |
+| `TRICAM_USER` | Utilisateur de l'interface | `admin` |
+| `PORT` | Port de l'interface | `8080` |
+| `PUID`, `PGID` | Compte utilisé pour lire et déplacer les fichiers | `1000` |
+| `TRICAM_THREADS` | Cœurs utilisés par l'analyse (`0` : tous) | `2` |
+| `TZ` | Fuseau horaire | `Europe/Paris` |
+| `IMAGES_PATH` | Dossier des images (version locale) | obligatoire |
+| `SMB_HOST` | Adresse IP du serveur (version SMB) | obligatoire |
+| `SMB_PATH` | Partage et dossier, par exemple `Freebox/Enregistrements/FTP` | obligatoire |
+| `SMB_USER`, `SMB_PASSWORD` | Compte du partage | `guest`, vide |
+| `SMB_VERSION` | Version du protocole | `3.0` |
+
+Si le montage SMB échoue, essayez `SMB_VERSION=2.1`, puis `2.0`. Docker garde les options d'un volume déjà créé : supprimez le volume `images` de la stack avant de réessayer (cela n'efface pas les fichiers du partage). Le mot de passe SMB ne doit pas contenir de virgule.
+
+L'interface est en HTTP. Ne l'exposez pas sur Internet sans proxy HTTPS.
+
+## Publication de l'image
+
+À chaque envoi sur `main`, le workflow « Image Docker » lance les tests puis publie `ghcr.io/abarthau/tricam:latest` (amd64 et arm64). Une étiquette `v1.2.3` publie aussi la version `1.2.3`.
+
+Dans une copie (*fork*) du dépôt, l'image est publiée sous le nom du propriétaire de la copie : adaptez la ligne `image:` des fichiers `docker-compose`.
+
+## Développer
+
+```sh
+pip install -r requirements.txt pytest httpx
+python -m pytest
+```
+
+Pour lancer l'application hors Docker, placez `yolox_m.onnx` et `yolox_s.onnx` (adresses dans le `Dockerfile`) dans un dossier, puis définissez `TRICAM_IMAGES`, `TRICAM_DATA` et `TRICAM_MODELS` avant `uvicorn app.main:app --port 8080`.
+
+## Licences
+
+Code sous licence MIT. Modèles [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) sous licence Apache 2.0.

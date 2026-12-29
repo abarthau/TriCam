@@ -1,0 +1,25 @@
+# Les images sont sur un partage réseau Windows/SMB (Freebox, NAS…), monté par Docker.
+services:
+  tricam:
+    image: ghcr.io/abarthau/tricam:latest
+    container_name: tricam
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+      TRICAM_USER: ${TRICAM_USER:-admin}
+      TRICAM_PASSWORD: ${TRICAM_PASSWORD:?choisissez un mot de passe}
+      TRICAM_THREADS: ${TRICAM_THREADS:-2}
+    volumes:
+      - images:/images
+      - tricam-data:/data
+volumes:
+  tricam-data:
+  images:
+    driver: local
+    driver_opts:
+      type: cifs
+      device: "//${SMB_HOST:?adresse IP du serveur}/${SMB_PATH:?partage/dossier}"
+      o: "username=${SMB_USER:-guest},password=${SMB_PASSWORD:-},vers=${SMB_VERSION:-3.0},uid=${PUID:-1000},gid=${PGID:-1000},file_mode=0664,dir_mode=0775"

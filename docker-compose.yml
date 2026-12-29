@@ -1,0 +1,19 @@
+# Les images sont dans un dossier de la machine Docker (ou déjà monté dessus).
+services:
+  tricam:
+    image: ghcr.io/abarthau/tricam:latest
+    container_name: tricam
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+      TRICAM_USER: ${TRICAM_USER:-admin}
+      TRICAM_PASSWORD: ${TRICAM_PASSWORD:?choisissez un mot de passe}
+      TRICAM_THREADS: ${TRICAM_THREADS:-2}
+    volumes:
+      - ${IMAGES_PATH:?indiquez le dossier des images}:/images
+      - tricam-data:/data
+volumes:
+  tricam-data:

@@ -1,0 +1,184 @@
+import asyncio
+import base64
+import logging
+import os
+import secrets
+import threading
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from .library import Library
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+BASE = Path(__file__).parent
+USER, PASSWORD = os.getenv("TRICAM_USER", "admin"), os.getenv("TRICAM_PASSWORD", "")
+library = Library(os.getenv("TRICAM_IMAGES", "/images"), os.getenv("TRICAM_DATA", "/data"),
+                  os.getenv("TRICAM_MODELS", "/models"))
+
+Tab = Literal["false", "review", "keep", "error", "trash"]
+
+
+def start_scan():
+    if library.state["running"]:
+        return False
+    threading.Thread(target=library.scan, daemon=True).start()
+    return True
+
+
+async def scheduler():
+    while True:
+        minutes = (await asyncio.to_thread(library.settings))["scan_minutes"]
+        last = library.state["finished_at"]
+        if minutes > 0 and (last is None or time.time() - last >= minutes * 60):
+            start_scan()
+        await asyncio.sleep(20)
+
+
+@asynccontextmanager
+async def lifespan(_):
+    task = asyncio.create_task(scheduler())
+    yield
+    task.cancel()
+    library.stop_event.set()
+
+
+app = FastAPI(title="TriCam", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    if PASSWORD and request.url.path != "/health":
+        expected = "Basic " + base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode()
+        if not secrets.compare_digest(request.headers.get("authorization", "").encode(), expected.encode()):
+            return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="TriCam", charset="UTF-8"'})
+    # Empêche un autre site ouvert dans le navigateur de déclencher une action.
+    if request.method not in ("GET", "HEAD") and request.headers.get("x-tricam") != "1":
+        return Response("En-tête X-TriCam manquant", status_code=403)
+    response = await call_next(request)
+    response.headers.setdefault("Cache-Control", "no-cache")
+    return response
+
+
+class Selection(BaseModel):
+    """Des identifiants précis, ou tout un onglet filtré avec le nombre d'images attendu."""
+    ids: list[int] | None = None
+    tab: Tab | None = None
+    camera: str | None = None
+    folder: str | None = None
+    expected: int | None = None
+
+
+class Override(BaseModel):
+    ids: list[int]
+    value: Literal["keep", "false"] | None
+
+
+class Settings(BaseModel):
+    model: str
+    deep: bool
+    low: float = Field(ge=0.05, le=0.95)
+    high: float = Field(ge=0.05, le=0.95)
+    person: bool
+    vehicle: bool
+    animal: bool
+    neighbour_seconds: int = Field(ge=0, le=600)
+    scan_minutes: int = Field(ge=0, le=10080)
+    auto_trash: bool
+    retention_days: int = Field(ge=0, le=3650)
+
+
+def resolve(sel: Selection, tabs):
+    if sel.ids is not None:
+        return sel.ids
+    if sel.tab not in tabs:
+        raise HTTPException(400, "Sélection invalide")
+    ids = library.select_ids(sel.tab, sel.camera, sel.folder)
+    if sel.expected != len(ids):
+        raise HTTPException(409, "La liste a changé entre-temps. Vérifiez-la puis recommencez.")
+    return ids
+
+
+@app.get("/health")
+def health():
+    return {"ok": True}
+
+
+@app.get("/api/stats")
+def stats():
+    return library.stats()
+
+
+@app.get("/api/images")
+def images(tab: Tab, camera: str | None = None, folder: str | None = None, offset: int = 0, limit: int = 100):
+    return library.list(tab, camera, folder, max(0, offset), min(max(1, limit), 500))
+
+
+@app.get("/api/thumb/{image_id}")
+def thumb(image_id: int):
+    path = library.thumbs / f"{image_id}.jpg"
+    if not path.is_file():
+        raise HTTPException(404)
+    return FileResponse(path)
+
+
+@app.get("/api/image/{image_id}")
+def image(image_id: int):
+    row = library.get(image_id)
+    if not row or not library.file_of(row).is_file():
+        raise HTTPException(404, "Fichier introuvable")
+    return FileResponse(library.file_of(row))
+
+
+@app.post("/api/scan")
+def scan():
+    return {"started": start_scan()}
+
+
+@app.post("/api/scan/stop")
+def stop():
+    library.stop_event.set()
+    return {"ok": True}
+
+
+@app.post("/api/override")
+def override(body: Override):
+    library.set_override(body.ids, body.value)
+    return {"done": len(body.ids)}
+
+
+@app.post("/api/trash")
+def trash(sel: Selection):
+    return library.trash(resolve(sel, ("false", "review")))
+
+
+@app.post("/api/restore")
+def restore(sel: Selection):
+    return library.restore(resolve(sel, ("trash",)))
+
+
+@app.post("/api/purge")
+def purge(sel: Selection):
+    return library.purge(ids=resolve(sel, ("trash",)))
+
+
+@app.get("/api/settings")
+def get_settings():
+    return library.settings()
+
+
+@app.put("/api/settings")
+def put_settings(body: Settings):
+    try:
+        return library.save_settings(body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
+app.mount("/", StaticFiles(directory=BASE / "static", html=True))

@@ -1,0 +1,408 @@
+"""Catalogue des images : analyse, classement, corbeille."""
+import json
+import logging
+import os
+import re
+import sqlite3
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from pathlib import Path
+
+from PIL import Image
+
+from .detector import MODELS, Detector, load_image
+
+log = logging.getLogger("tricam")
+TRASH = ".tricam-corbeille"
+SKIP_DIRS = {TRASH, "@eaDir", "#recycle", "$RECYCLE.BIN", ".git"}
+EXTENSIONS = (".jpg", ".jpeg", ".png")
+MIN_AGE = 60  # secondes : ne pas lire un fichier encore en cours d'envoi FTP
+GROUP_COLUMNS = ("person", "vehicle", "animal")
+
+DEFAULTS = {
+    "model": "yolox_m",
+    "deep": True,
+    "low": 0.20,
+    "high": 0.50,
+    "person": True,
+    "vehicle": True,
+    "animal": True,
+    "neighbour_seconds": 5,
+    "scan_minutes": 60,
+    "auto_trash": False,
+    "retention_days": 0,
+}
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS images(
+  id INTEGER PRIMARY KEY, path TEXT UNIQUE NOT NULL, folder TEXT NOT NULL, camera TEXT NOT NULL,
+  taken REAL NOT NULL, size INTEGER NOT NULL, mtime REAL NOT NULL, model TEXT NOT NULL,
+  person REAL, vehicle REAL, animal REAL, boxes TEXT NOT NULL DEFAULT '[]', error TEXT,
+  verdict TEXT NOT NULL DEFAULT 'pending', near INTEGER NOT NULL DEFAULT 0,
+  override TEXT, trashed_at REAL, trash_path TEXT);
+CREATE INDEX IF NOT EXISTS by_verdict ON images(trashed_at, verdict, taken);
+CREATE INDEX IF NOT EXISTS by_camera ON images(camera, taken);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+"""
+
+
+def parse_name(name: str, mtime: float):
+    """Extrait (préfixe caméra, horodatage) du nom ; à défaut, utilise la date du fichier."""
+    for pattern, fmt in ((r"(?<!\d)20\d{12}", "%Y%m%d%H%M%S"), (r"(?<!\d)\d{12}", "%y%m%d%H%M%S")):
+        m = re.search(pattern, name)
+        if m:
+            try:
+                return name[: m.start()].strip("-_ ") or "Caméra", datetime.strptime(m.group(), fmt).timestamp()
+            except ValueError:
+                pass
+    return re.split(r"\d", Path(name).stem)[0].strip("-_ .") or "Caméra", mtime
+
+
+class Library:
+    def __init__(self, root, data, models):
+        self.root, self.data, self.models = Path(root), Path(data), Path(models)
+        self.thumbs = self.data / "thumbs"
+        self.thumbs.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(self.data / "tricam.db", check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript(SCHEMA)
+        self.lock = threading.RLock()  # protège la base et les déplacements de fichiers
+        self.scan_lock = threading.Lock()
+        self.stop_event = threading.Event()
+        self.state = {"running": False, "phase": "", "done": 0, "total": 0, "message": "", "finished_at": None}
+        self._detector = None
+
+    # ---------- réglages ----------
+    def settings(self):
+        with self.lock:
+            stored = {r["key"]: json.loads(r["value"]) for r in self.db.execute("SELECT * FROM settings")}
+        return {**DEFAULTS, **{k: v for k, v in stored.items() if k in DEFAULTS}}
+
+    def save_settings(self, new: dict):
+        merged = {**self.settings(), **new}
+        if merged["low"] > merged["high"]:
+            raise ValueError("Le seuil bas doit être inférieur ou égal au seuil haut.")
+        if merged["model"] not in MODELS:
+            raise ValueError("Modèle inconnu.")
+        if not any(merged[g] for g in GROUP_COLUMNS):
+            raise ValueError("Choisissez au moins un type de sujet à conserver.")
+        with self.lock, self.db:
+            self.db.executemany(
+                "INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                [(k, json.dumps(v)) for k, v in merged.items()],
+            )
+        self.classify()
+        return merged
+
+    # ---------- classement ----------
+    def classify(self):
+        """Recalcule le verdict de chaque image à partir des scores enregistrés."""
+        cfg = self.settings()
+        groups = [g for g in GROUP_COLUMNS if cfg[g]]
+        window = cfg["neighbour_seconds"]
+        with self.lock, self.db:
+            rows = self.db.execute(
+                "SELECT id,camera,taken,person,vehicle,animal,error,verdict,near FROM images ORDER BY camera,taken"
+            ).fetchall()
+            result = []
+            for r in rows:
+                if r["error"]:
+                    result.append("error")
+                    continue
+                score = max(r[g] or 0 for g in groups)
+                result.append("keep" if score >= cfg["high"] else "review" if score >= cfg["low"] else "false")
+            near = [0] * len(rows)
+            if window > 0:
+                for order in (range(len(rows)), range(len(rows) - 1, -1, -1)):
+                    last = None
+                    for i in order:
+                        if result[i] == "keep":
+                            last = rows[i]
+                        elif (
+                            result[i] == "false" and last is not None and last["camera"] == rows[i]["camera"]
+                            and abs(last["taken"] - rows[i]["taken"]) <= window
+                        ):
+                            near[i] = 1
+            changes = []
+            for r, verdict, n in zip(rows, result, near):
+                verdict = "review" if n else verdict
+                if (verdict, n) != (r["verdict"], r["near"]):
+                    changes.append((verdict, n, r["id"]))
+            self.db.executemany("UPDATE images SET verdict=?, near=? WHERE id=?", changes)
+
+    # ---------- analyse ----------
+    def _walk(self):
+        """Liste les images. Renvoie (fichiers, liste complète ?)."""
+        files, complete, stack = [], True, [self.root]
+        while stack and not self.stop_event.is_set():
+            folder = stack.pop()
+            try:
+                with os.scandir(folder) as it:
+                    for e in it:
+                        if e.is_dir(follow_symlinks=False):
+                            if e.name not in SKIP_DIRS:
+                                stack.append(Path(e.path))
+                        elif e.name.lower().endswith(EXTENSIONS) and e.is_file(follow_symlinks=False):
+                            st = e.stat()
+                            rel = Path(e.path).relative_to(self.root).as_posix()
+                            files.append((rel, st.st_size, st.st_mtime))
+            except OSError as exc:
+                complete = False
+                log.warning("Dossier illisible %s : %s", folder, exc)
+                if folder == self.root:
+                    raise
+            self.state["total"] = len(files)
+        return files, complete and not self.stop_event.is_set()
+
+    def _prepare(self, item):
+        rel, size, mtime = item
+        try:
+            raw = (self.root / rel).read_bytes()
+        except FileNotFoundError:  # déplacé ou supprimé pendant l'analyse
+            return item, None, None, ""
+        except OSError as exc:  # réseau ou droits : on réessaiera à la prochaine analyse
+            log.warning("Lecture impossible %s : %s", rel, exc)
+            return item, None, None, None
+        try:
+            im, full = load_image(raw)
+            return item, im, full, None
+        except Exception as exc:
+            return item, None, None, f"{type(exc).__name__}: {exc}"
+
+    def _store(self, item, model, full, scores, boxes, error, thumb):
+        rel, size, mtime = item
+        prefix, taken = parse_name(Path(rel).name, mtime)
+        camera = f"{prefix} · {full[0]}×{full[1]}" if full else prefix
+        with self.lock, self.db:
+            image_id = self.db.execute(
+                """INSERT INTO images(path,folder,camera,taken,size,mtime,model,person,vehicle,animal,boxes,error)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET camera=excluded.camera,
+                taken=excluded.taken,size=excluded.size,mtime=excluded.mtime,model=excluded.model,
+                person=excluded.person,vehicle=excluded.vehicle,animal=excluded.animal,boxes=excluded.boxes,
+                error=excluded.error,verdict='pending' RETURNING id""",
+                (rel, rel.split("/")[0] if "/" in rel else "", camera, taken, size, mtime, model,
+                 scores.get("person"), scores.get("vehicle"), scores.get("animal"), json.dumps(boxes), error),
+            ).fetchone()[0]
+        if thumb:
+            thumb.save(self.thumbs / f"{image_id}.jpg", quality=72)
+
+    def scan(self):
+        """Analyse les nouvelles images. Renvoie False si une analyse tourne déjà."""
+        if not self.scan_lock.acquire(blocking=False):
+            return False
+        self.stop_event.clear()
+        self.state.update(running=True, phase="listing", done=0, total=0, message="")
+        try:
+            self._scan()
+        except Exception as exc:
+            log.exception("Analyse interrompue")
+            self.state["message"] = f"Analyse interrompue : {exc}"
+        finally:
+            self.state.update(running=False, phase="", finished_at=time.time())
+            self.scan_lock.release()
+        return True
+
+    def _scan(self):
+        cfg = self.settings()
+        engine = cfg["model"] + ("+zoom" if cfg["deep"] else "")
+        files, complete = self._walk()
+        with self.lock:
+            known = {r["path"]: r for r in self.db.execute(
+                "SELECT id,path,size,mtime,model,override FROM images WHERE trashed_at IS NULL")}
+            trashed = {r[0] for r in self.db.execute("SELECT path FROM images WHERE trashed_at IS NOT NULL")}
+        now, todo = time.time(), []
+        for item in files:
+            rel, size, mtime = item
+            k = known.get(rel)
+            unchanged = k and k["size"] == size and abs(k["mtime"] - mtime) < 2
+            if unchanged and (k["model"] == engine or k["override"]):
+                continue
+            # Un nouveau fichier du même nom qu'une image en corbeille reste intact et non analysé.
+            if rel in trashed or now - mtime < MIN_AGE:
+                continue
+            todo.append(item)
+        # Oublie les images disparues, sauf si le partage semble démonté ou partiellement lu.
+        if complete and files:
+            present = {f[0] for f in files}
+            self._forget([r["id"] for p, r in known.items() if p not in present])
+        self.state.update(phase="analysing", total=len(todo), done=0)
+        if todo:
+            if self._detector is None or self._detector[0] != cfg["model"]:
+                self._detector = (cfg["model"], Detector(self.models, cfg["model"]))
+            detector, last, unread = self._detector[1], time.time(), 0
+            with ThreadPoolExecutor(4) as pool:
+                for start in range(0, len(todo), 16):
+                    if self.stop_event.is_set():
+                        break
+                    for item, im, full, error in pool.map(self._prepare, todo[start:start + 16]):
+                        if im is not None:
+                            scores, boxes = detector.analyse(im, cfg["deep"])
+                            im.thumbnail((400, 300))
+                            self._store(item, engine, full, scores, boxes, None, im)
+                        elif error:
+                            self._store(item, engine, None, {}, [], error, None)
+                        elif error is None:
+                            unread += 1
+                        self.state["done"] += 1
+                    if time.time() - last > 10:
+                        self.classify()
+                        last = time.time()
+            if unread:
+                complete = False
+                self.state["message"] = f"{unread} image(s) illisible(s), nouvel essai à la prochaine analyse."
+        self.classify()
+        if self.stop_event.is_set():
+            self.state["message"] = "Analyse arrêtée."
+            return
+        cfg = self.settings()
+        if complete and cfg["auto_trash"]:
+            self.trash(self.select_ids("false"))
+        if cfg["retention_days"] > 0:
+            self.purge(older_than=time.time() - cfg["retention_days"] * 86400)
+
+    def _forget(self, ids):
+        with self.lock, self.db:
+            self.db.executemany("DELETE FROM images WHERE id=?", [(i,) for i in ids])
+        for i in ids:
+            (self.thumbs / f"{i}.jpg").unlink(missing_ok=True)
+
+    # ---------- consultation ----------
+    @staticmethod
+    def _where(tab, camera=None, folder=None):
+        effective = "COALESCE(override,verdict)"
+        clauses, args = ["trashed_at IS NOT NULL" if tab == "trash" else "trashed_at IS NULL"], []
+        if tab != "trash":
+            clauses.append(f"{effective}=?")
+            args.append(tab)
+        if camera:
+            clauses.append("camera=?")
+            args.append(camera)
+        if folder is not None:
+            clauses.append("folder=?")
+            args.append(folder)
+        return " AND ".join(clauses), args
+
+    def select_ids(self, tab, camera=None, folder=None):
+        where, args = self._where(tab, camera, folder)
+        with self.lock:
+            return [r[0] for r in self.db.execute(f"SELECT id FROM images WHERE {where}", args)]
+
+    def list(self, tab, camera=None, folder=None, offset=0, limit=100):
+        where, args = self._where(tab, camera, folder)
+        with self.lock:
+            count, size = self.db.execute(f"SELECT COUNT(*),COALESCE(SUM(size),0) FROM images WHERE {where}", args).fetchone()
+            rows = self.db.execute(
+                f"""SELECT id,path,camera,taken,size,person,vehicle,animal,boxes,error,near,override,verdict,trashed_at
+                FROM images WHERE {where} ORDER BY taken DESC,id DESC LIMIT ? OFFSET ?""", (*args, limit, offset)).fetchall()
+        return {"count": count, "bytes": size, "items": [{**dict(r), "boxes": json.loads(r["boxes"])} for r in rows]}
+
+    def stats(self):
+        with self.lock:
+            rows = self.db.execute(
+                """SELECT CASE WHEN trashed_at IS NOT NULL THEN 'trash' ELSE COALESCE(override,verdict) END t,
+                COUNT(*) n, SUM(size) b FROM images GROUP BY t""").fetchall()
+            cameras = [r[0] for r in self.db.execute("SELECT DISTINCT camera FROM images ORDER BY 1")]
+            folders = [r[0] for r in self.db.execute("SELECT DISTINCT folder FROM images ORDER BY 1 DESC")]
+        return {"tabs": {r["t"]: {"count": r["n"], "bytes": r["b"]} for r in rows},
+                "cameras": cameras, "folders": folders, "scan": dict(self.state)}
+
+    def get(self, image_id):
+        with self.lock:
+            return self.db.execute("SELECT * FROM images WHERE id=?", (image_id,)).fetchone()
+
+    def file_of(self, row):
+        return self.root / (row["trash_path"] if row["trashed_at"] else row["path"])
+
+    # ---------- actions ----------
+    def set_override(self, ids, value):
+        with self.lock, self.db:
+            self.db.executemany("UPDATE images SET override=? WHERE id=?", [(value, i) for i in ids])
+
+    def _free_name(self, rel, image_id):
+        target = self.root / TRASH / rel
+        if os.path.lexists(target):
+            target = target.with_name(f"{target.stem}~{image_id}{target.suffix}")
+        if os.path.lexists(target):
+            raise FileExistsError("nom déjà pris dans la corbeille")
+        return target
+
+    def trash(self, ids):
+        """Déplace des images dans la corbeille, sur le même partage."""
+        done, errors = 0, []
+        for i in ids:
+            with self.lock:
+                r = self.get(i)
+                if not r or r["trashed_at"]:
+                    continue
+                source = self.root / r["path"]
+                try:
+                    st = source.stat()
+                    if st.st_size != r["size"] or abs(st.st_mtime - r["mtime"]) >= 2:
+                        raise OSError("fichier modifié depuis son analyse")
+                    target = self._free_name(r["path"], i)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    os.rename(source, target)
+                    with self.db:
+                        self.db.execute("UPDATE images SET trashed_at=?,trash_path=? WHERE id=?",
+                                        (time.time(), target.relative_to(self.root).as_posix(), i))
+                    done += 1
+                except OSError as exc:
+                    errors.append(f"{r['path']} : {exc}")
+        return {"done": done, "errors": errors[:20], "failed": len(errors)}
+
+    def restore(self, ids):
+        """Remet des images à leur place et les protège d'une nouvelle mise en corbeille automatique."""
+        done, errors = 0, []
+        for i in ids:
+            with self.lock:
+                r = self.get(i)
+                if not r or not r["trashed_at"]:
+                    continue
+                target = self.root / r["path"]
+                try:
+                    if os.path.lexists(target):
+                        raise FileExistsError("un fichier du même nom existe déjà")
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    os.rename(self.root / r["trash_path"], target)
+                    with self.db:
+                        self.db.execute("UPDATE images SET trashed_at=NULL,trash_path=NULL,override='keep' WHERE id=?", (i,))
+                    done += 1
+                except OSError as exc:
+                    errors.append(f"{r['path']} : {exc}")
+        self._prune_trash()
+        return {"done": done, "errors": errors[:20], "failed": len(errors)}
+
+    def purge(self, ids=None, older_than=None):
+        """Supprime définitivement des images qui sont déjà dans la corbeille."""
+        with self.lock:
+            rows = self.db.execute("SELECT id,trash_path,trashed_at FROM images WHERE trashed_at IS NOT NULL").fetchall()
+        wanted = None if ids is None else set(ids)
+        done, errors = [], []
+        for r in rows:
+            if (wanted is not None and r["id"] not in wanted) or (older_than and r["trashed_at"] > older_than):
+                continue
+            with self.lock:
+                current = self.get(r["id"])
+                if not current or not current["trashed_at"]:  # restaurée entre-temps
+                    continue
+                try:
+                    # Un partage démonté ne doit pas passer pour une suppression réussie.
+                    if not (self.root / TRASH).is_dir():
+                        raise OSError("corbeille inaccessible")
+                    (self.root / current["trash_path"]).unlink(missing_ok=True)
+                    self._forget([r["id"]])
+                    done.append(r["id"])
+                except OSError as exc:
+                    errors.append(f"{r['trash_path']} : {exc}")
+        self._prune_trash()
+        return {"done": len(done), "errors": errors[:20], "failed": len(errors)}
+
+    def _prune_trash(self):
+        with self.lock:
+            for folder, _, _ in os.walk(self.root / TRASH, topdown=False):
+                try:
+                    os.rmdir(folder)  # échoue, sans dommage, si le dossier n'est pas vide
+                except OSError:
+                    pass
