@@ -97,6 +97,7 @@ class Override(BaseModel):
 class Settings(BaseModel):
     model: str
     deep: bool
+    threads: int = Field(0, ge=0, le=64)
     low: float = Field(ge=0.05, le=0.95)
     high: float = Field(ge=0.05, le=0.95)
     person: bool
@@ -107,6 +108,8 @@ class Settings(BaseModel):
     auto_trash: bool
     retention_days: int = Field(ge=0, le=3650)
     update_check: bool = True
+    theme: Literal["auto", "clair", "sombre", "sable", "lavande", "ocean", "braise", "contraste"] = "auto"
+    thumb_size: Literal["small", "normal", "large"] = "normal"
 
 
 def resolve(sel: Selection, tabs):
@@ -161,7 +164,8 @@ def thumb(image_id: int):
     path = library.thumbs / f"{image_id}.jpg"
     if not path.is_file():
         raise HTTPException(404)
-    return FileResponse(path)
+    # L'adresse contient la date de l'image : la vignette peut rester en cache.
+    return FileResponse(path, headers={"Cache-Control": "private, max-age=604800"})
 
 
 @app.get("/api/image/{image_id}")

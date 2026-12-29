@@ -27,6 +27,7 @@ async function api(url, method = 'GET', body) {
   }
   return r.json()
 }
+const duration = s => s >= 5400 ? `environ ${Math.round(s / 3600)} h` : `environ ${Math.round(s / 60)} min`
 let toastTimer
 function toast(text) {
   $('toast').textContent = text; $('toast').classList.add('on')
@@ -86,7 +87,7 @@ function render() {
       lastPick = n; renderActions()
     }
     box.onclick = e => pick(box.checked, e.shiftKey)
-    const open = el('button', {className: 'open', onclick: e => clickSelects ? pick(!selected.has(it.id), e.shiftKey) : show(n)}, el('img', {src: `api/thumb/${it.id}`, loading: 'lazy', alt: it.error ? 'Aperçu impossible' : `Image du ${when(it)}`}))
+    const open = el('button', {className: 'open', onclick: e => clickSelects ? pick(!selected.has(it.id), e.shiftKey) : show(n)}, el('img', {src: `api/thumb/${it.id}?v=${it.taken}-${it.id}`, loading: 'lazy', alt: it.error ? 'Aperçu impossible' : `Image du ${when(it)}`}))
     if (clickSelects) open.setAttribute('aria-pressed', selected.has(it.id))
     g.append(el('div', {className: 'card' + (selected.has(it.id) ? ' sel' : ''), title: it.path}, open, el('label', {className: 'pick'}, box),
       ...(clickSelects ? [el('button', {className: 'zoom', textContent: 'Agrandir', onclick: () => show(n)})] : []),
@@ -98,7 +99,9 @@ function render() {
 }
 
 async function run(url, body, verb) {
-  const r = await api(url, 'POST', body)
+  const watch = setInterval(() => refresh().catch(() => {}), 1500) // avancement des grosses sélections
+  let r
+  try { r = await api(url, 'POST', body) } finally { clearInterval(watch) }
   toast(`${verb} : ${plural(r.done)}${r.failed ? `, ${r.failed} en échec : ${r.errors[0]}` : '.'}`)
   await refresh(); await load()
 }
@@ -150,7 +153,9 @@ async function refresh() {
   options($('folder'), '*', stats.folders, f => /^20\d{6}$/.test(f) ? `${f.slice(6)}/${f.slice(4, 6)}/${f.slice(0, 4)}` : f || '(racine)')
   const s = stats.scan
   $('scanBtn').textContent = s.running ? "Arrêter l'analyse" : 'Analyser maintenant'
-  if (s.running && s.phase === 'analysing') $('scan').replaceChildren(el('progress', {max: Math.max(1, s.total), value: s.done}), ` ${nf.format(s.done)} / ${nf.format(s.total)} analysées`)
+  const t = stats.task
+  if (t) $('scan').replaceChildren(el('progress', {max: Math.max(1, t.total), value: t.done}), ` ${t.label} : ${nf.format(t.done)} / ${nf.format(t.total)}`)
+  else if (s.running && s.phase === 'analysing') $('scan').replaceChildren(el('progress', {max: Math.max(1, s.total), value: s.done}), ` ${nf.format(s.done)} / ${nf.format(s.total)} analysées${s.eta > 60 ? `, reste ${duration(s.eta)}` : ''}`)
   else $('scan').textContent = s.running ? `Lecture des dossiers : ${plural(s.total)}…` : s.message || (s.finished_at ? `Dernière analyse à ${new Date(s.finished_at * 1000).toLocaleTimeString('fr-FR', {timeStyle: 'short'})}` : '')
 }
 
@@ -213,24 +218,6 @@ $('viewer').onclose = guard(async () => {
 })
 addEventListener('resize', () => $('viewer').open && fit())
 
-// ---------- réglages ----------
-const form = $('form')
-const showLevels = () => { for (const k of ['low', 'high']) $(k + 'Out').textContent = Math.round(form[k].value * 100) + ' %' }
-form.low.oninput = () => { if (+form.high.value < +form.low.value) form.high.value = form.low.value; showLevels() }
-form.high.oninput = () => { if (+form.low.value > +form.high.value) form.low.value = form.high.value; showLevels() }
-$('settingsBtn').onclick = guard(async () => {
-  for (const [k, v] of Object.entries(await api('settings'))) form[k].type === 'checkbox' ? form[k].checked = v : form[k].value = v
-  $('formError').textContent = ''; showLevels(); $('settings').showModal()
-})
-form.onsubmit = async e => {
-  if (e.submitter?.value !== 'save') return
-  e.preventDefault()
-  const body = {}
-  for (const f of form.elements) if (f.name) body[f.name] = f.type === 'checkbox' ? f.checked : f.name === 'model' ? f.value : +f.value
-  try { await api('settings', 'PUT', body); $('settings').close(); toast('Réglages enregistrés.'); await refresh(); await load() }
-  catch (err) { $('formError').textContent = err.message }
-}
-
 $('scanBtn').onclick = guard(async () => { await api(stats.scan.running ? 'scan/stop' : 'scan', 'POST'); await refresh() })
 $('camera').onchange = $('folder').onchange = guard(() => load())
 async function tick() {
@@ -243,4 +230,4 @@ async function tick() {
   } catch (e) { $('scan').textContent = `Connexion perdue : ${e.message}` }
   setTimeout(tick, stats?.scan.running ? 3000 : 15000)
 }
-guard(async () => { await refresh(); await load(); await loadVersion() })().finally(() => setTimeout(tick, 2000))
+guard(async () => { await refresh(); await load(); await loadVersion(); saveLook(await api('settings')) })().finally(() => setTimeout(tick, 2000))

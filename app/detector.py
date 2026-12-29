@@ -49,9 +49,9 @@ def _nms(boxes, scores, limit=0.5):
 
 
 class Detector:
-    def __init__(self, model_dir: Path, model: str):
+    def __init__(self, model_dir: Path, model: str, threads: int = 0):
         opts = ort.SessionOptions()
-        opts.intra_op_num_threads = int(os.getenv("TRICAM_THREADS", "0"))
+        opts.intra_op_num_threads = threads or int(os.getenv("TRICAM_THREADS", "0"))
         self.session = ort.InferenceSession(
             str(Path(model_dir) / f"{model}.onnx"), opts, providers=["CPUExecutionProvider"]
         )

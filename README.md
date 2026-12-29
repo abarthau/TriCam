@@ -12,7 +12,7 @@ Un modèle de détection d'objets (YOLOX) cherche une personne, un véhicule ou 
 
 | Onglet | Contenu |
 |---|---|
-| Tableau de bord | Espace libéré et statistiques par jour, par heure et par caméra |
+| Tableau de bord | Espace libéré, sujets détectés, heures de passage et statistiques par caméra |
 | Faux positifs | Aucun sujet détecté |
 | À vérifier | Détection incertaine, ou image prise à quelques secondes d'une image à conserver |
 | À conserver | Sujet détecté |
@@ -22,6 +22,7 @@ Un modèle de détection d'objets (YOLOX) cherche une personne, un véhicule ou 
 - Par défaut, rien n'est déplacé ni supprimé sans action de votre part.
 - La corbeille est le dossier `.tricam-corbeille` du partage. L'arborescence d'origine y est conservée. **L'espace disque n'est libéré que lorsqu'elle est vidée.**
 - La mise en corbeille et la suppression automatiques s'activent dans les réglages.
+- L'apparence se choisit dans les réglages, parmi plusieurs skins clairs et sombres.
 - Seuls les fichiers `.jpg`, `.jpeg` et `.png` sont traités. Les vidéos sont ignorées.
 
 L'analyse approfondie, activée par défaut, zoome sur les images sans détection sûre. Elle retrouve des personnes en partie cachées, mais prend jusqu'à trois fois plus de temps.
@@ -43,7 +44,7 @@ L'interface est ensuite disponible sur `http://<machine>:8080`.
 | `TRICAM_USER` | Utilisateur de l'interface | `admin` |
 | `PORT` | Port de l'interface | `8080` |
 | `PUID`, `PGID` | Compte utilisé pour lire et déplacer les fichiers | `1000` |
-| `TRICAM_THREADS` | Cœurs utilisés par l'analyse (`0` : tous) | `2` |
+| `TRICAM_THREADS` | Cœurs utilisés par l'analyse (`0` : tous) ; aussi modifiable dans les réglages | `2` |
 | `TZ` | Fuseau horaire | `Europe/Paris` |
 | `IMAGES_PATH` | Dossier des images (version locale) | obligatoire |
 | `SMB_HOST` | Adresse IP du serveur (version SMB) | obligatoire |

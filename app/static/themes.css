@@ -1,0 +1,11 @@
+/* Skins. data-mode choisit la base claire ou sombre, data-skin remplace ensuite les couleurs de l'interface.
+   Les couleurs des graphiques (--c-*) ne dépendent que du mode : elles gardent toujours le même sens. */
+:root,[data-mode=light]{color-scheme:light;--bg:#f4f6f5;--card:#fff;--ink:#17211e;--dim:#5b6964;--line:#d5dcd9;--grid:#e4e9e7;--accent:#1f6f5c;--on:#fff;--danger:#b3352b;--review:#955f00;
+  --c-false:#257de0;--c-review:#f2a600;--c-keep:#00b894;--c-freed:#6a4ce2}
+[data-mode=dark]{color-scheme:dark;--bg:#121716;--card:#1c2321;--ink:#e6ecea;--dim:#9aa9a4;--line:#34403c;--grid:#2c3734;--accent:#5fc2a8;--on:#0c1412;--danger:#f08a7f;--review:#e6b04f;
+  --c-false:#338ced;--c-review:#d28e05;--c-keep:#00a888;--c-freed:#9887ef}
+[data-skin=sable]{--bg:#f6f0e4;--card:#fffdf8;--ink:#2b2419;--dim:#6b5f4c;--line:#ddd2bd;--grid:#ece4d5;--accent:#9a4f1c}
+[data-skin=lavande]{--bg:#f3f1fa;--card:#fff;--ink:#211c33;--dim:#625b7a;--line:#d9d4ea;--grid:#e8e5f3;--accent:#5b3fc4}
+[data-skin=ocean]{--bg:#0a1625;--card:#12233a;--ink:#e6eef8;--dim:#9db2cb;--line:#27405f;--grid:#1f3550;--accent:#5ab4f0;--on:#06121f}
+[data-skin=braise]{--bg:#17110f;--card:#241a17;--ink:#f5eae5;--dim:#bda69c;--line:#46342d;--grid:#382a25;--accent:#ff9466;--on:#1d0d06}
+[data-skin=contraste]{--bg:#000;--card:#000;--ink:#fff;--dim:#e2e2e2;--line:#8a8a8a;--grid:#4a4a4a;--accent:#ffd400;--on:#000;--danger:#ff9d94;--review:#ffc95c}

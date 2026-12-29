@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TriCam</title>
 <link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="stylesheet" href="themes.css">
 <link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
 </head>
 <body>
 <header>
@@ -56,28 +58,43 @@
 </dialog>
 
 <dialog id="settings">
-  <form method="dialog" id="form">
+  <form method="dialog" id="form" novalidate>
     <h2>Réglages</h2>
-    <fieldset><legend>Conserver les images qui montrent</legend>
-      <label class="check"><input type="checkbox" name="person"> Une personne</label>
-      <label class="check"><input type="checkbox" name="vehicle"> Un véhicule ou un vélo</label>
-      <label class="check"><input type="checkbox" name="animal"> Un animal</label>
-    </fieldset>
-    <label>À vérifier à partir de <output id="lowOut"></output><input type="range" name="low" min="0.05" max="0.95" step="0.01"></label>
-    <label>À conserver à partir de <output id="highOut"></output><input type="range" name="high" min="0.05" max="0.95" step="0.01"></label>
-    <p class="help">Sous le premier seuil, l'image est classée faux positif. Baissez-le pour être plus prudent.</p>
-    <label>Vérifier aussi les images prises à moins de <span><input type="number" name="neighbour_seconds" min="0" max="600"> s d'une image à conserver</span></label>
-    <label>Modèle <select name="model"><option value="yolox_m">Précis (recommandé)</option><option value="yolox_s">Rapide (2 fois plus rapide)</option></select></label>
-    <label class="check"><input type="checkbox" name="deep"> Analyse approfondie : zoome sur les images sans détection sûre (jusqu'à 3 fois plus long)</label>
-    <p class="help">Changer le modèle ou l'analyse approfondie relance l'analyse de toutes les images.</p>
-    <label>Analyser toutes les <span><input type="number" name="scan_minutes" min="0" max="10080"> min (0 : jamais)</span></label>
-    <fieldset><legend>Automatisation</legend>
+    <div id="sTabs" role="tablist" aria-label="Rubriques des réglages"></div>
+    <div class="pane" data-name="Détection">
+      <fieldset><legend>Conserver les images qui montrent</legend>
+        <label class="check"><input type="checkbox" name="person"> Une personne</label>
+        <label class="check"><input type="checkbox" name="vehicle"> Un véhicule ou un vélo</label>
+        <label class="check"><input type="checkbox" name="animal"> Un animal</label>
+      </fieldset>
+      <label>À vérifier à partir de <output id="lowOut"></output><input type="range" name="low" min="0.05" max="0.95" step="0.01"></label>
+      <label>À conserver à partir de <output id="highOut"></output><input type="range" name="high" min="0.05" max="0.95" step="0.01"></label>
+      <p class="help">Sous le premier seuil, l'image est classée faux positif. Baissez-le pour être plus prudent.</p>
+      <label>Vérifier aussi les images prises à moins de <span><input type="number" name="neighbour_seconds" min="0" max="600" required> s d'une image à conserver</span></label>
+    </div>
+    <div class="pane" data-name="Analyse">
+      <label>Analyser toutes les <span><input type="number" name="scan_minutes" min="0" max="10080" required> min (0 : jamais)</span></label>
+      <label>Modèle <select name="model"><option value="yolox_m">Précis (recommandé)</option><option value="yolox_s">Rapide (2 fois plus rapide)</option></select></label>
+      <label class="check"><input type="checkbox" name="deep"> Analyse approfondie : zoome sur les images sans détection sûre (jusqu'à 3 fois plus long)</label>
+      <label>Cœurs du processeur utilisés <span><input type="number" name="threads" min="0" max="64" required> (0 : valeur de la stack)</span></label>
+      <p class="help">Plus de cœurs accélère l'analyse, mais ralentit les autres services de la machine. Changer le modèle ou l'analyse approfondie relance l'analyse de toutes les images.</p>
+    </div>
+    <div class="pane" data-name="Nettoyage">
       <label class="check"><input type="checkbox" name="auto_trash"> Mettre les faux positifs à la corbeille après chaque analyse</label>
-      <label>Supprimer définitivement de la corbeille après <span><input type="number" name="retention_days" min="0" max="3650"> jours (0 : jamais)</span></label>
-    </fieldset>
-    <label class="check"><input type="checkbox" name="update_check"> Vérifier les mises à jour sur GitHub deux fois par jour</label>
+      <label>Supprimer définitivement de la corbeille après <span><input type="number" name="retention_days" min="0" max="3650" required> jours (0 : jamais)</span></label>
+      <p class="help">La suppression définitive est irréversible. Les images « à vérifier » et « à conserver » ne sont jamais mises à la corbeille automatiquement.</p>
+    </div>
+    <div class="pane" data-name="Apparence">
+      <fieldset><legend>Skin</legend><div class="skins" id="skins"></div></fieldset>
+      <label>Taille des vignettes <select name="thumb_size"><option value="small">Petites</option><option value="normal">Moyennes</option><option value="large">Grandes</option></select></label>
+      <p class="help">Le skin choisi s'applique à tous les appareils qui utilisent TriCam.</p>
+    </div>
+    <div class="pane" data-name="Système">
+      <label class="check"><input type="checkbox" name="update_check"> Vérifier les mises à jour sur GitHub deux fois par jour</label>
+      <p id="sVersion"></p>
+    </div>
     <p id="formError" role="alert"></p>
-    <div class="row"><button value="cancel" formnovalidate>Annuler</button><button id="save" class="primary" value="save">Enregistrer</button></div>
+    <div class="row"><button type="button" id="sCancel">Annuler</button><button id="save" class="primary" value="save">Enregistrer</button></div>
   </form>
 </dialog>
 
@@ -87,5 +104,6 @@
 <script src="dashboard.js"></script>
 <script src="journal.js"></script>
 <script src="app.js"></script>
+<script src="settings.js"></script>
 </body>
 </html>

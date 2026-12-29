@@ -10,7 +10,7 @@ from app import library as L
 
 class FakeDetector:
     """Le niveau de gris de l'image sert de score « personne »."""
-    def __init__(self, *_):
+    def __init__(self, *_, **__):
         pass
 
     def analyse(self, im, deep):
@@ -162,6 +162,9 @@ def test_api(tmp_path, monkeypatch):
     body = {"tab": "false", "expected": 1}
     assert c.post("/api/trash", json=body).status_code == 403
     c.headers["X-TriCam"] = "1"
+    cfg = c.get("/api/settings").json()
+    assert c.put("/api/settings", json={**cfg, "theme": "ocean"}).json()["theme"] == "ocean"
+    assert c.put("/api/settings", json={**cfg, "theme": "inconnu"}).status_code == 422
     assert c.post("/api/trash", json={**body, "expected": 5}).status_code == 409
     assert c.post("/api/trash", json={"tab": "keep", "expected": 0}).status_code == 400
     assert c.post("/api/trash", json=body).json()["done"] == 1
@@ -251,3 +254,57 @@ def test_event_details(lib, monkeypatch):
     for i in range(6):
         lib.log_event("system", f"e{i}")
     assert lib.events()["count"] == 3
+
+
+def test_dashboard_subjects_heat_latest(lib):
+    add(lib, "A26010508300010.jpg", 255)  # lundi 5 janvier 2026, 8 h 30
+    add(lib, "A26010509000010.jpg", 0)
+    lib.scan()
+    d = lib.dashboard(0)
+    assert d["subjects"] == {"person": 1, "vehicle": 0, "animal": 0}
+    assert d["heat"][0][8] == 1 and sum(map(sum, d["heat"])) == 1
+    assert [i["path"] for i in d["latest"]] == ["A26010508300010.jpg"]
+    lib.save_settings({"animal": False})
+    assert "animal" not in lib.dashboard(0)["subjects"]
+
+
+def test_partial_classify_matches_full(lib):
+    greys = [255, 0, 0, 90, 0, 255, 0, 0]
+    for i, g in enumerate(greys):
+        add(lib, f"A2601050800{i * 3:02d}10.jpg", g)
+    lib.scan()
+    full = verdicts(lib)
+    t = [r[0] for r in lib.db.execute("SELECT taken FROM images ORDER BY taken")]
+    for i in range(len(t)):
+        lib.db.execute("UPDATE images SET verdict='pending', near=0 WHERE taken=?", (t[i],))
+        lib.classify((t[i], t[i]))
+        assert verdicts(lib) == full
+
+
+def test_recent_first_and_cache(lib, monkeypatch):
+    for n in ("A26010508000010.jpg", "A26030508000010.jpg", "A26020508000010.jpg"):
+        add(lib, n, 0)
+    lib.scan()
+    assert [r[0][3:5] for r in lib.db.execute("SELECT path FROM images ORDER BY id")] == ["03", "02", "01"]
+    assert lib.stats()["tabs"]["false"]["count"] == 3
+    ids = lib.select_ids("false")
+    lib.trash(ids[:1])
+    assert lib.stats()["tabs"]["false"]["count"] == 2 and lib.stats()["task"] is None
+    assert sum(p["false"] for p in lib.dashboard(0)["periods"]) == 3
+    lib.purge(ids[:1])
+    assert sum(p["false"] for p in lib.dashboard(0)["periods"]) == 2
+
+
+def test_upgrade_from_previous_database(tmp_path):
+    import sqlite3
+    (tmp_path / "data").mkdir()
+    old = sqlite3.connect(tmp_path / "data" / "tricam.db")
+    old.executescript(L.SCHEMA + "CREATE INDEX by_verdict ON images(trashed_at, verdict, taken);")
+    old.execute("INSERT INTO images(path,folder,camera,taken,size,mtime,model,verdict,override) "
+                "VALUES('a.jpg','','A',1767600000,10,1,'m','false','keep')")
+    old.commit()
+    old.close()
+    for _ in range(2):
+        lib = L.Library(tmp_path, tmp_path / "data", tmp_path)
+        assert lib.stats()["tabs"] == {"keep": {"count": 1, "bytes": 10}}
+        lib.db.close()
