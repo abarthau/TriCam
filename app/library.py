@@ -3,11 +3,12 @@ import json
 import logging
 import os
 import re
+import shutil
 import sqlite3
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from PIL import Image
@@ -33,6 +34,7 @@ DEFAULTS = {
     "scan_minutes": 60,
     "auto_trash": False,
     "retention_days": 0,
+    "update_check": True,
 }
 
 SCHEMA = """
@@ -307,6 +309,63 @@ class Library:
             folders = [r[0] for r in self.db.execute("SELECT DISTINCT folder FROM images ORDER BY 1 DESC")]
         return {"tabs": {r["t"]: {"count": r["n"], "bytes": r["b"]} for r in rows},
                 "cameras": cameras, "folders": folders, "scan": dict(self.state)}
+
+    def dashboard(self, days=30, camera=None):
+        """Statistiques par période (jour, ou mois au-delà de 92 jours), par heure et par caméra.
+
+        Couvre toutes les images du catalogue, corbeille comprise. days=0 : tout l'historique.
+        """
+        today = date.today()
+        monthly = days == 0 or days > 92
+        start = today - timedelta(days=days - 1) if days else None
+        if start and monthly:
+            start = start.replace(day=1)
+        where, args = "1", []
+        if camera:
+            where, args = "camera=?", [camera]
+        if start:
+            where += " AND taken>=?"
+            args.append(datetime.combine(start, datetime.min.time()).timestamp())
+        kind = "COALESCE(override,verdict)"
+        key = "%Y-%m" if monthly else "%Y-%m-%d"
+        with self.lock:
+            def query(expression):
+                return self.db.execute(
+                    f"""SELECT {expression} k, {kind} v, COUNT(*) n, SUM(size) b FROM images
+                    WHERE {where} AND {kind} IN ('false','review','keep') GROUP BY k,v""", args).fetchall()
+            periods = query(f"strftime('{key}',taken,'unixepoch','localtime')")
+            hours = query("CAST(strftime('%H',taken,'unixepoch','localtime') AS INTEGER)")
+            cameras = query("camera")
+        empty = lambda k: {"key": k, "false": 0, "review": 0, "keep": 0, "bytes": 0, "false_bytes": 0}
+
+        def pivot(rows, keys):
+            out = {k: empty(k) for k in keys}
+            for r in rows:
+                line = out.setdefault(r["k"], empty(r["k"]))
+                line[r["v"]] += r["n"]
+                line["bytes"] += r["b"]
+                if r["v"] == "false":
+                    line["false_bytes"] += r["b"]
+            return [out[k] for k in sorted(out)]
+
+        keys = []
+        if monthly:
+            first = start.strftime(key) if start else min((r["k"] for r in periods), default=None)
+            if first:
+                y, m = map(int, first.split("-"))
+                while (y, m) <= (today.year, today.month):
+                    keys.append(f"{y:04d}-{m:02d}")
+                    y, m = (y, m + 1) if m < 12 else (y + 1, 1)
+        else:
+            keys = [(start + timedelta(days=i)).isoformat() for i in range(days)]
+        try:
+            disk = shutil.disk_usage(self.root)
+            disk = {"free": disk.free, "total": disk.total}
+        except OSError:
+            disk = None
+        return {"monthly": monthly, "periods": pivot(periods, keys), "hours": pivot(hours, range(24)),
+                "cameras": sorted(pivot(cameras, []), key=lambda c: -(c["false"] + c["review"] + c["keep"])),
+                "disk": disk}
 
     def get(self, image_id):
         with self.lock:

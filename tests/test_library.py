@@ -155,6 +155,9 @@ def test_api(tmp_path, monkeypatch):
     assert c.get("/api/stats").status_code == 401 and c.get("/").status_code == 401
     c.auth = ("admin", "test")
     assert c.get("/").status_code == 200
+    for days in (7, 365, 0):
+        assert c.get("/api/dashboard", params={"days": days}).status_code == 200
+    assert c.get("/api/version").json()["current"] and c.get("/logo.svg").status_code == 200
     body = {"tab": "false", "expected": 1}
     assert c.post("/api/trash", json=body).status_code == 403
     c.headers["X-TriCam"] = "1"
@@ -163,3 +166,33 @@ def test_api(tmp_path, monkeypatch):
     assert c.post("/api/trash", json=body).json()["done"] == 1
     assert c.get("/api/images", params={"tab": "trash"}).json()["count"] == 1
     M.library.db.close()
+
+
+def test_dashboard(lib):
+    today = time.strftime("%y%m%d", time.localtime())
+    add(lib, f"A{today}00000110.jpg", 0)
+    add(lib, f"A{today}00000120.jpg", 255)
+    add(lib, "B26010508000010.jpg", 0)
+    lib.save_settings({"neighbour_seconds": 0})
+    lib.scan()
+    d = lib.dashboard(7)
+    assert len(d["periods"]) == 7 and not d["monthly"] and len(d["hours"]) == 24
+    assert (d["periods"][-1]["false"], d["periods"][-1]["keep"], d["hours"][0]["false"]) == (1, 1, 1)
+    full = lib.dashboard(0)
+    assert full["monthly"] and sum(p["false"] for p in full["periods"]) == 2
+    assert full["periods"][0]["key"] == "2026-01"
+    camera = [c["key"] for c in full["cameras"] if c["key"].startswith("B")][0]
+    assert sum(p["false"] for p in lib.dashboard(0, camera)["periods"]) == 1
+    lib.trash(lib.select_ids("false"))
+    assert sum(p["false"] for p in lib.dashboard(0)["periods"]) == 2  # corbeille comprise
+
+
+def test_updates(monkeypatch):
+    from app import updates as U
+    monkeypatch.setattr(U, "__version__", "1.9.0")
+    monkeypatch.setattr(U, "_download", lambda: '__version__ = "1.10.0"\n')
+    assert U.check()["update"] and U.info()["latest"] == "1.10.0" and not U.due()
+    monkeypatch.setattr(U, "_download", lambda: '__version__ = "1.9.0"\n')
+    assert not U.check()["update"]
+    monkeypatch.setattr(U, "_download", lambda: "")
+    assert U.check()["error"] and not U.info()["update"]

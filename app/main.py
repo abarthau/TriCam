@@ -9,11 +9,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from . import updates
 from .library import Library
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -34,7 +35,11 @@ def start_scan():
 
 async def scheduler():
     while True:
-        minutes = (await asyncio.to_thread(library.settings))["scan_minutes"]
+        cfg = await asyncio.to_thread(library.settings)
+        if cfg["update_check"] and updates.due():
+            asyncio.create_task(asyncio.to_thread(updates.check))
+            updates.state["checked_at"] = time.time()  # évite un second lancement en parallèle
+        minutes = cfg["scan_minutes"]
         last = library.state["finished_at"]
         if minutes > 0 and (last is None or time.time() - last >= minutes * 60):
             start_scan()
@@ -92,6 +97,7 @@ class Settings(BaseModel):
     scan_minutes: int = Field(ge=0, le=10080)
     auto_trash: bool
     retention_days: int = Field(ge=0, le=3650)
+    update_check: bool = True
 
 
 def resolve(sel: Selection, tabs):
@@ -113,6 +119,21 @@ def health():
 @app.get("/api/stats")
 def stats():
     return library.stats()
+
+
+@app.get("/api/dashboard")
+def dashboard(days: int = Query(30, ge=0, le=3660), camera: str | None = None):
+    return library.dashboard(days, camera)
+
+
+@app.get("/api/version")
+def version():
+    return updates.info()
+
+
+@app.post("/api/version/check")
+def version_check():
+    return updates.check()
 
 
 @app.get("/api/images")

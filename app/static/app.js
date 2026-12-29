@@ -1,5 +1,6 @@
-const $ = id => document.getElementById(id)
+
 const TABS = [
+  ['dashboard', 'Tableau de bord', ''],
   ['false', 'Faux positifs', "Aucun sujet détecté. Parcourez la liste, puis mettez-la à la corbeille."],
   ['review', 'À vérifier', "Détection incertaine, ou image prise juste avant ou après une image à conserver."],
   ['keep', 'À conserver', "Un sujet a été détecté. Ces images ne sont jamais supprimées automatiquement."],
@@ -8,7 +9,7 @@ const TABS = [
 ]
 const NAMES = {person: 'personne', vehicle: 'véhicule', animal: 'animal'}
 const PAGE = 100
-let tab = 'false', items = [], total = 0, stats = null, selected = new Set(), lastPick = null, current = -1, request = 0, wasRunning = false
+let tab = 'dashboard', items = [], total = 0, stats = null, selected = new Set(), lastPick = null, current = -1, request = 0, wasRunning = false
 
 const nf = new Intl.NumberFormat('fr-FR')
 const plural = n => `${nf.format(n)} image${n > 1 ? 's' : ''}`
@@ -45,9 +46,11 @@ function ask(title, text, ok, danger) {
 const filters = () => ({...($('camera').value && {camera: $('camera').value}), ...($('folder').value !== '*' && {folder: $('folder').value})})
 
 async function load(append = false) {
+  $('dash').hidden = tab !== 'dashboard'; $('gallery').hidden = tab === 'dashboard'
+  if (tab === 'dashboard') { items = []; selected.clear(); total = 0; return loadDashboard() }
   const mine = ++request
   const r = await api('images?' + new URLSearchParams({tab, offset: append ? items.length : 0, limit: PAGE, ...filters()}))
-  if (mine !== request) return
+  if (mine !== request || tab === 'dashboard') return
   if (!append) { items = []; selected.clear(); lastPick = null }
   const known = new Set(items.map(i => i.id))
   items.push(...r.items.filter(i => !known.has(i.id)))
@@ -123,17 +126,20 @@ function options(select, first, values, label = v => v) {
   const signature = JSON.stringify(values)
   if (select.dataset.values === signature) return
   const old = select.value; select.dataset.values = signature
-  select.replaceChildren(el('option', {value: first, textContent: select.id === 'camera' ? 'Toutes' : 'Tous'}), ...values.map(v => el('option', {value: v, textContent: label(v)})))
+  select.replaceChildren(el('option', {value: first, textContent: select.id !== 'folder' ? 'Toutes' : 'Tous'}), ...values.map(v => el('option', {value: v, textContent: label(v)})))
   if (values.includes(old)) select.value = old
 }
+
+async function go(k) { tab = k; $('hint').textContent = TABS.find(t => t[0] === k)[2]; await refresh(); await load() }
 
 async function refresh() {
   stats = await api('stats')
   $('tabs').replaceChildren(...TABS.filter(([k]) => k !== 'error' || stats.tabs.error || tab === 'error').map(([k, name]) => {
-    const b = el('button', {onclick: guard(async () => { tab = k; $('hint').textContent = TABS.find(t => t[0] === k)[2]; await refresh(); await load() })}, name, el('small', {textContent: nf.format(stats.tabs[k]?.count || 0)}))
+    const b = el('button', {onclick: guard(() => go(k))}, name, ...(k === 'dashboard' ? [] : [el('small', {textContent: nf.format(stats.tabs[k]?.count || 0)})]))
     b.setAttribute('aria-current', k === tab); return b
   }))
   options($('camera'), '', stats.cameras)
+  options($('dCamera'), '', stats.cameras)
   options($('folder'), '*', stats.folders, f => /^20\d{6}$/.test(f) ? `${f.slice(6)}/${f.slice(4, 6)}/${f.slice(0, 4)}` : f || '(racine)')
   const s = stats.scan
   $('scanBtn').textContent = s.running ? "Arrêter l'analyse" : 'Analyser maintenant'
@@ -224,5 +230,4 @@ async function tick() {
   } catch (e) { $('scan').textContent = `Connexion perdue : ${e.message}` }
   setTimeout(tick, stats?.scan.running ? 3000 : 15000)
 }
-$('hint').textContent = TABS[0][2]
-guard(async () => { await refresh(); await load() })().finally(() => setTimeout(tick, 2000))
+guard(async () => { await refresh(); await load(); await loadVersion() })().finally(() => setTimeout(tick, 2000))

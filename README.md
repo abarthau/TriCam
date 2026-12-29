@@ -1,13 +1,18 @@
+<img src="app/static/logo.svg" alt="" width="96">
+
 # TriCam
+
+[Faire un don](https://paypal.me/ThankYouCaVino)
 
 Trie les photos envoyées par FTP par des caméras de surveillance, et écarte les faux positifs : pluie, feuillage, insectes, reflets.
 
-Un modèle de détection d'objets (YOLOX) cherche une personne, un véhicule ou un animal dans chaque image. Tout se passe sur votre machine : aucune image n'est envoyée sur Internet et aucune carte graphique n'est nécessaire.
+Un modèle de détection d'objets (YOLOX) cherche une personne, un véhicule ou un animal dans chaque image. Tout se passe sur votre machine : aucune image n'est envoyée sur Internet, et aucune carte graphique n'est nécessaire.
 
 ## Fonctionnement
 
 | Onglet | Contenu |
 |---|---|
+| Tableau de bord | Statistiques par jour, par heure et par caméra |
 | Faux positifs | Aucun sujet détecté |
 | À vérifier | Détection incertaine, ou image prise à quelques secondes d'une image à conserver |
 | À conserver | Sujet détecté |
@@ -49,9 +54,15 @@ Si le montage SMB échoue, essayez `SMB_VERSION=2.1`, puis `2.0`. Docker garde l
 
 L'interface est en HTTP. Ne l'exposez pas sur Internet sans proxy HTTPS.
 
+## Mettre à jour
+
+TriCam affiche sa version et signale quand une version plus récente est publiée. Il lit pour cela un fichier de ce dépôt sur GitHub, deux fois par jour ; vous pouvez le désactiver dans les réglages.
+
+Dans Portainer, ouvrez la stack, puis *Editor*, *Update the stack*, en demandant de télécharger à nouveau l'image. Vos réglages et votre catalogue sont conservés.
+
 ## Publication de l'image
 
-À chaque envoi sur `main`, le workflow « Image Docker » lance les tests puis publie `ghcr.io/abarthau/tricam:latest` (amd64 et arm64). Une étiquette `v1.2.3` publie aussi la version `1.2.3`.
+À chaque envoi sur `main`, le workflow « Image Docker » lance les tests puis publie `ghcr.io/abarthau/tricam:latest` (amd64 et arm64). L'image porte aussi le numéro de version inscrit dans `app/__init__.py`. Augmentez ce numéro à chaque publication : c'est lui qui déclenche l'annonce de mise à jour.
 
 Dans une copie (*fork*) du dépôt, l'image est publiée sous le nom du propriétaire de la copie : adaptez la ligne `image:` des fichiers `docker-compose`.
 
