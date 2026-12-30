@@ -78,6 +78,12 @@ const ICONS = {
   wide: '<path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/>',
   stack: '<rect x="3.500" y="8" width="13" height="12" rx="2"/><path d="M7.500 8V6a2 2 0 0 1 2-2H18.500a2 2 0 0 1 2 2v8.500a2 2 0 0 1-2 2h-2"/>',
   mask: '<rect x="3.500" y="3.500" width="17" height="17" rx="2" stroke-dasharray="3.500 3"/><path d="M8 16l8-8"/>',
+  crop: '<path d="M7 2v15h15M2 7h15v15"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.500 7l8.500 6 8.500-6"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.300-1 .8-1 1.700M12 16.800v.1"/>',
+  wand: '<path d="M4 20 15 9M13 7l4 4M18 3v4M16 5h4M7 4v3M5.500 5.500h3M19 14v3M17.500 15.500h3"/>',
+  turnLeft: '<path d="M4 4v5h5M4.500 9a8 8 0 1 1-.5 5"/>',
+  turnRight: '<path d="M20 4v5h-5M19.500 9a8 8 0 1 0 .5 5"/>',
   send: '<path d="M3 11.500 21 4l-6.500 17-3.500-7zM11 14l10-10"/>',
 }
 // Uniquement pour le balisage constant de ces fichiers, jamais pour des données.

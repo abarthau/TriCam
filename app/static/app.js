@@ -94,6 +94,21 @@ function why(i) {
   if (best[1] < .05 && i.boxes.some(b => b[6] && b[1] >= .15)) return i.boxes.some(b => b[6] === 1 && b[1] >= .15) ? T('Détection dans une zone ignorée') : T('Détection trop petite')
   return best[1] < .05 ? T('Rien détecté') : `${NAMES[best[0]]} ${pct(Math.round(best[1] * 100))}`
 }
+// Pourquoi un faux positif n'est pas parti seul à la corbeille : résumé, puis explication.
+const HELD = {
+  favorite: [T('Favori : reste ici'), T('Un favori ne part jamais automatiquement à la corbeille.')],
+  weak: [T('Détection faible : reste ici'), T("Un sujet atteint 5 % ou plus, même si aucun cadre n'est affiché. Seules les images sous 5 % partent automatiquement. Pour tout envoyer, activez « Tous les faux positifs » dans Réglages > Nettoyage.")],
+  end: [T("Partira après l'analyse"), T("Les faux positifs partent à la corbeille quand une analyse va jusqu'au bout. Une analyse arrêtée ou en pause ne suffit pas.")],
+  off: ['', T("La mise à la corbeille automatique des images vides n'est pas activée. Vous la trouverez dans Réglages > Nettoyage.")],
+  refused: [T('Déplacement en échec'), T('Dernier essai refusé : {reason}. TriCam réessaie dix minutes plus tard.')],
+  again: [T("Attend d'être relue"), T("Cette image doit être analysée de nouveau, par exemple après une mise à jour ou un changement de réglage. Elle partira ensuite si rien n'est toujours détecté.")],
+  future: [T('Date dans le futur'), T("La date de cette image est en avance sur celle de TriCam : vérifiez l'heure de la caméra. L'image partira une fois cette heure passée.")],
+  recent: [T('Image récente : attend'), T("Une image voisine pouvait encore arriver à la dernière lecture des dossiers. L'image partira après la prochaine analyse.")],
+  manual: [T('Image récente : attend'), T("Une image voisine pouvait encore arriver à la dernière lecture des dossiers. L'analyse automatique est désactivée : cliquez sur « Analyser maintenant ».")],
+  beside: [T('Attend une image voisine'), T("{path}, prise presque au même moment, reste à analyser. Si elle montre un sujet, cette image passera dans « À vérifier ».")],
+  soon: [T('Partira bientôt'), T('Rien ne la retient : TriCam déplace ces images par petits lots, en quelques minutes.')],
+}
+const heldText = i => i.held ? HELD[i.held[0]][1].replace('{reason}', () => S(i.held[1])).replace('{path}', () => i.held[1]) : ''
 const when = i => new Date(i.taken * 1000).toLocaleString(LOCALE, {dateStyle: 'short', timeStyle: 'medium'})
 
 // Coche ou décoche une vignette, avec tout son groupe s'il est replié.
@@ -122,7 +137,7 @@ function render() {
       ...(starred() ? [starButton(it)] : []),
       ...(clickSelects ? [button(T('Agrandir'), () => show(n), 'zoom', 'zoom', T('Voir en grand'))] : []),
       ...(it.media === 'video' ? [el('span', {className: 'badge', textContent: `▶ ${Math.max(1, Math.round(it.duration || 0))} s`})] : []),
-      el('div', {className: 'meta'}, el('div', {textContent: when(it)}), el('div', {className: 'why', textContent: why(it)}), ...(it.ids ? [button(P(it.ids.length, '{n} image', '{n} images'), () => unfold(it), 'fold', 'stack', T('Voir toutes les images de ce groupe'))] : it.first ? [button(T('Replier'), () => fold(it), 'fold', 'up', T('Revenir à une seule vignette pour ce groupe'))] : [])))
+      el('div', {className: 'meta'}, el('div', {textContent: when(it)}), el('div', {className: 'why', textContent: why(it)}), ...(it.held && HELD[it.held[0]][0] ? [tipped(el('div', {className: 'held', textContent: HELD[it.held[0]][0]}), heldText(it))] : []), ...(it.ids ? [button(P(it.ids.length, '{n} image', '{n} images'), () => unfold(it), 'fold', 'stack', T('Voir toutes les images de ce groupe'))] : it.first ? [button(T('Replier'), () => fold(it), 'fold', 'up', T('Revenir à une seule vignette pour ce groupe'))] : [])))
   })
   if (!items.length) g.append(el('p', {className: 'empty', textContent: stats?.scan.running ? T("Analyse en cours : les images arrivent ici au fur et à mesure.") : T('Aucune image ici.')}))
   $('more').replaceChildren(...(loaded() < total ? [button(T('Afficher la suite ({n} restantes)', {n: nf.format(total - loaded())}), () => load(true), '', 'down')] : []))
@@ -359,7 +374,8 @@ function show(n) {
   current = n
   const it = items[n], img = $('vImg')
   $('vTitle').textContent = `${when(it)} · ${it.camera} · ${why(it)} · ${it.path}` + (it.ids ? ` · ${T('groupe de {n}', {n: plural(it.ids.length)})}` : '')
-  stopVideo(); $('boxes').replaceChildren(); $('frame').style.visibility = 'hidden'
+  $('vHeld').textContent = tab === 'false' && it.held ? T('Pourquoi elle est encore ici : {text}', {text: heldText(it)}) : ''; $('vHeld').hidden = !$('vHeld').textContent
+  stopVideo(); resetZoom(); $('boxes').replaceChildren(); $('frame').style.visibility = 'hidden'
   img.onload = () => { $('frame').style.visibility = ''; fit(); $('boxes').replaceChildren(...it.boxes.filter(b => b[1] >= .15).map(([k, s, x1, y1, x2, y2, off]) => {
     const i = el('i', {className: off ? 'off' : ''}, el('b', {textContent: `${NAMES[k]} ${pct(Math.round(s * 100))}${off ? ` (${off === 2 ? T('trop petit : {n}', {n: pct(Math.round(Math.max(x2 - x1, y2 - y1) * 100))}) : T('ignorée')})` : ''}`}))
     Object.assign(i.style, {left: x1 * 100 + '%', top: y1 * 100 + '%', width: (x2 - x1) * 100 + '%', height: (y2 - y1) * 100 + '%'}); return i })) }
@@ -374,7 +390,7 @@ function show(n) {
   if (!$('viewer').open) $('viewer').showModal()
 }
 // La vidéo est convertie en MP4 par le serveur, sans perte ; H.265 dépend du navigateur.
-function stopVideo() { const v = $('vVideo'); v.onerror = null; v.pause(); v.removeAttribute('src'); v.load(); v.hidden = true; $('frame').hidden = false }
+function stopVideo() { const v = $('vVideo'); v.onerror = null; v.pause(); v.removeAttribute('src'); v.load(); v.hidden = true; $('frame').hidden = $('zoomBar').hidden = false }
 function playVideo(it) {
   const v = $('vVideo'), url = `api/video/${it.id}`
   if (!v.hidden) return v.paused ? v.play() : v.pause()
@@ -383,12 +399,8 @@ function playVideo(it) {
     toast(T('Ce navigateur ne lit pas ce format (H.265). Le fichier MP4 se télécharge.'))
     el('a', {href: url, download: ''}).click()
   }
-  v.src = url; v.hidden = false; $('frame').hidden = true
+  v.src = url; v.hidden = false; $('frame').hidden = $('zoomBar').hidden = true
   v.play().catch(() => {})
-}
-function fit() {
-  const img = $('vImg'), s = $('stage'), k = Math.min(s.clientWidth / img.naturalWidth, s.clientHeight / img.naturalHeight)
-  $('frame').style.width = img.naturalWidth * k + 'px'; $('frame').style.height = img.naturalHeight * k + 'px'
 }
 async function step(d) {
   if (current + d >= items.length && loaded() < total) await load(true)
@@ -434,6 +446,9 @@ $('viewer').onclick = guard(async e => {
 })
 $('viewer').onkeydown = guard(async e => {
   if (e.key === ' ' && items[current]?.media === 'video' && !items[current].error) { e.preventDefault(); playVideo(items[current]) }
+  else if ('+=-0'.includes(e.key) && !e.ctrlKey && !e.metaKey) zoomTo(e.key === '0' ? 1 : e.key === '-' ? zoomK / 1.5 : zoomK * 1.5)
+  else if (e.key.toLowerCase() === 'e' && !e.ctrlKey && !e.metaKey) openEditor(items[current])
+  else if (e.key.toLowerCase() === 'p' && !e.ctrlKey && !e.metaKey) await shareOriginal(items[current])
   else if (e.key.toLowerCase() === 'c' && !e.ctrlKey && !e.metaKey) frames($('boxes').hidden)
   else if (e.key === 'ArrowRight') await step(1)
   else if (e.key === 'ArrowLeft') await step(-1)

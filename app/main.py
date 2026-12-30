@@ -104,7 +104,7 @@ app = FastAPI(title="TriCam", lifespan=lifespan, docs_url=None, redoc_url=None, 
 
 # Recommandations de l'ANSSI côté navigateur : tout est interdit, sauf les fichiers de TriCam lui-même.
 SECURITY_HEADERS = {
-    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; "
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self'; "
                                "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -407,6 +407,28 @@ def test_alert(body: Alert):
         notify.send(alert, "TriCam test" if language == "en" else "Essai TriCam", time.time(), alert["subjects"], language=language)
     except ValueError as exc:
         raise HTTPException(400, f"Échec : {exc}")
+    return {"ok": True}
+
+
+@app.post("/api/share/{alert_id}/{image_id}")
+async def share(alert_id: str, image_id: int, request: Request):
+    """Envoie une image, retouchée ou non, sur le téléphone par une alerte ntfy déjà réglée."""
+    alert = next((a for a in library.settings()["alerts"] if a["id"] == alert_id and a["kind"] == "ntfy"), None)
+    row = library.get(image_id)
+    if not alert or not row:
+        raise HTTPException(404, "Image ou téléphone introuvable")
+    data = bytearray()
+    async for part in request.stream():
+        data += part
+        if len(data) > notify.MAX_PHOTO:
+            raise HTTPException(413, "Image trop lourde (15 Mo au plus)")
+    if not data.startswith(b"\xff\xd8\xff"):
+        raise HTTPException(400, "Image JPEG attendue")
+    try:
+        await asyncio.to_thread(notify.send_photo, alert, row["camera"], row["taken"], bytes(data), library.settings()["language"])
+    except ValueError as exc:
+        raise HTTPException(502, f"Échec : {exc}")
+    library.log_event("alert", "Image envoyée sur le téléphone", detail=f"{alert['name']} : {row['camera']}")
     return {"ok": True}
 
 

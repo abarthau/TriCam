@@ -2,6 +2,16 @@
 
 # Versions
 
+## 1.10.0
+
+- Zoom dans la visionneuse : molette, double-clic, boutons ou deux doigts sur un écran tactile. Glissez ensuite l'image pour la déplacer.
+- **Retoucher** : rogner, tourner, régler la luminosité, le contraste, les ombres, les couleurs et la netteté, ou laisser faire l'amélioration automatique. Vous enregistrez une copie, l'original ne change pas.
+- **Partager** : enregistrer l'image ou la vidéo, préparer un e-mail, ou envoyer l'image sur un téléphone par une alerte ntfy. En HTTPS, l'image se copie et s'envoie aussi vers les applications de l'appareil.
+- Chaque faux positif indique pourquoi il n'est pas parti automatiquement à la corbeille.
+- Corbeille automatique des images vides : une photo d'une autre caméra à relire ne la retarde plus. Avec un délai de 0 s entre images voisines, TriCam n'attend plus aucune voisine.
+- Réglages plus clairs : rubriques à gauche, un réglage par ligne, options avancées repliées.
+- **Aide** : astuces et raccourcis, par le bouton ou la touche `?`.
+
 ## 1.9.0
 
 - Archives : les images *à conserver* peuvent être rangées dans un onglet à part, puis remises dans *À conserver*. Les fichiers ne bougent pas.

@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 1.10.0
+
+- Zoom in the viewer: wheel, double-click, buttons, or two fingers on a touch screen. Then drag the image to move it.
+- **Edit**: crop, rotate, adjust brightness, contrast, shadows, colours and sharpness, or use automatic enhancement. You save a copy, the original does not change.
+- **Share**: save the image or the video, prepare an email, or send the image to a phone through an ntfy alert. Over HTTPS, the image can also be copied and sent to the device's apps.
+- Each false positive says why it was not moved to the trash automatically.
+- Automatic trash for empty images: a photo from another camera waiting to be read again no longer delays it. With a delay of 0 s between nearby images, TriCam no longer waits for any of them.
+- Clearer settings: sections on the left, one setting per line, advanced options folded.
+- **Help**: tips and shortcuts, from the button or the `?` key.
+
 ## 1.9.0
 
 - Archive: images *to keep* can be filed in a separate tab, then moved back to *To keep*. The files do not move.

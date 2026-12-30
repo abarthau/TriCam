@@ -51,6 +51,16 @@ def test_symbols_exist():
     assert set(re.findall(r'data-(?:icon|symbol)="(\w+)"', (STATIC / "index.html").read_text("utf8"))) <= known
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="node absent")
+def test_scripts_share_no_name(tmp_path):
+    """Les scripts partagent la même page : un nom déclaré deux fois empêche le second de démarrer."""
+    names = re.findall(r'<script src="(\S+)"', (STATIC / "index.html").read_text("utf8"))
+    assert set(names) == {p.name for p in STATIC.glob("*.js")}
+    whole = tmp_path / "tout.js"
+    whole.write_text("\n".join((STATIC / n).read_text("utf8") for n in names), "utf8")
+    subprocess.run(["node", "--check", str(whole)], check=True)
+
+
 CASES = {
     "Allée : 2 zone(s)": "Allée: 2 zone(s)",
     "Pas plus de 20 zones par caméra.": "No more than 20 zones per camera.",

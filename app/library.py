@@ -1445,6 +1445,44 @@ class Library:
         finally:
             self._emptying.release()
 
+    def _newest(self, db, cfg):
+        """Une image prise après cet instant peut avoir une voisine arrivée depuis la lecture des dossiers."""
+        listed = db.execute("SELECT value FROM settings WHERE key='listed'").fetchone()
+        return max(self._listed_at, json.loads(listed[0]) if listed else 0) - cfg["neighbour_seconds"] - 2 * MIN_AGE
+
+    @staticmethod
+    def _beside(cfg):
+        """Requête des photos encore à analyser qui peuvent changer le classement de l'image `i`, sa voisine."""
+        window = cfg["neighbour_seconds"]
+        if not window:
+            return "SELECT 1 WHERE 0", ()
+        # Les vidéos passent en dernier et un fichier illisible peut le rester : on n'attend ni l'un ni l'autre.
+        # Une photo à relire dont la caméra est connue ne compte que pour sa propre caméra.
+        videos = " ".join(f"AND lower(w.path) NOT LIKE '%{x}'" for x in video.EXTENSIONS)
+        return ("SELECT w.path FROM waiting w WHERE w.taken BETWEEN i.taken-? AND i.taken+? AND w.known<>2 "
+                f"{videos} AND NOT EXISTS (SELECT 1 FROM images o WHERE o.path=w.path AND o.camera<>i.camera) LIMIT 1", (window + 1, window + 1))
+
+    def _held(self, db, cfg, r):
+        """Pourquoi un faux positif n'est pas parti seul à la corbeille : (raison, précision). Suit les règles de `_move_empty`."""
+        if r["fav"]:
+            return "favorite", None
+        if r["subjects"]:
+            return ("end" if cfg["auto_trash"] else "weak"), None
+        if not cfg["trash_empty"]:
+            return ("end" if cfg["auto_trash"] else "off"), None
+        if r["id"] in self._refused:
+            return "refused", self._refused[r["id"]][1]
+        if not r["model"] or db.execute("SELECT 1 FROM waiting WHERE path=?", (r["path"],)).fetchone():
+            return "again", None
+        if r["taken"] > time.time() + 60:
+            return "future", None
+        if r["taken"] > self._newest(db, cfg):
+            return "recent" if cfg["scan_minutes"] else "manual", None
+        query, args = self._beside(cfg)
+        if near := db.execute(f"SELECT ({query}) FROM images i WHERE i.id=?", (*args, r["id"])).fetchone()[0]:
+            return "beside", near
+        return "soon", None
+
     def _move_empty(self, quick, limit):
         """Met à la corbeille les faux positifs où rien n'est détecté, si le réglage le demande.
 
@@ -1455,25 +1493,20 @@ class Library:
         if not cfg["trash_empty"]:
             self._refused.clear()
             return 0
-        window, now = cfg["neighbour_seconds"], time.time()
-        # Un fichier arrivé après la lecture des dossiers peut être le voisin d'une image très récente.
+        now = time.time()
         with self._read() as db:
-            listed = db.execute("SELECT value FROM settings WHERE key='listed'").fetchone()
-        newest = max(self._listed_at, json.loads(listed[0]) if listed else 0) - window - 2 * MIN_AGE
+            newest = self._newest(db, cfg)
         # Un déplacement raté (coupure du partage) est retenté un peu plus tard.
         self._refused = {i: v for i, v in self._refused.items() if now - v[0] < RETRY}
-        # Les vidéos passent en dernier et un fichier illisible peut le rester : on n'attend ni l'un ni l'autre.
-        videos = " ".join(f"AND lower(w.path) NOT LIKE '%{x}'" for x in video.EXTENSIONS)
         # Une recherche rapide ne connaît que les fichiers de la dernière heure.
         oldest = now - 3000 if quick else 0
         ready, mounted = [], {}
         with self._read() as db:
             # Une photo voisine, ou l'image elle-même, encore à analyser peut montrer un sujet : on attend.
+            beside, args = self._beside(cfg)
             rows = db.execute("SELECT id,path FROM images i WHERE trashed=0 AND kind='false' AND subjects=0 AND model<>'' AND fav IS NOT 1 "
-                                   "AND taken BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM waiting w WHERE w.path=i.path) "
-                                   "AND NOT EXISTS (SELECT 1 FROM waiting w WHERE w.taken BETWEEN i.taken-? AND i.taken+? "
-                                   f"AND w.known<>2 {videos}) ORDER BY taken DESC",
-                                   (oldest, newest, window + 1, window + 1))
+                              "AND taken BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM waiting w WHERE w.path=i.path) "
+                              f"AND NOT EXISTS ({beside}) ORDER BY taken DESC", (oldest, newest, *args))
             for r in rows:
                 if r["id"] in self._refused:
                     continue
@@ -1718,9 +1751,11 @@ class Library:
                 chosen, chosen_args = "SELECT value FROM json_each(?)", (json.dumps(list(members)),)
             rows = db.execute(
                 f"""SELECT id,path,camera,taken,size,person,vehicle,animal,boxes,error,near,override,verdict,trashed_at,
-                media,duration,moment,same_as,hints,batch,kind,COALESCE(fav,0) fav
+                media,duration,moment,same_as,hints,batch,kind,COALESCE(fav,0) fav,subjects,model
                 FROM images WHERE id IN ({chosen})
                 ORDER BY taken DESC,id DESC""", chosen_args).fetchall()
+            cfg = self.settings()
+            held = {r["id"]: self._held(db, cfg, r) for r in rows if r["kind"] == "false" and not r["trashed_at"]}
             if offset == 0 and batch is None and tab in ("false", "review", "keep", "archive", "trash"):
                 token = self._remember_list(db, where, args)
         finally:
@@ -1728,12 +1763,13 @@ class Library:
                 self._release(db)
         areas = self.zones()
 
-        small = self.settings()["min_size"]
+        small = cfg["min_size"]
 
         def boxes(r):  # le dernier élément indique une détection ignorée : 1 par une zone, 2 pour sa taille
             rules = zones.Rules(areas.get(r["camera"], []), small)
             return [[*b[:6], zones.hidden(b[2:6], rules)] for b in json.loads(r["boxes"])]
-        items = [{**dict(r), "boxes": boxes(r), **({"ids": members[r["id"]]} if len(members.get(r["id"], ())) > 1 else {})} for r in rows]
+        items = [{**dict(r), "boxes": boxes(r), **({"ids": members[r["id"]]} if len(members.get(r["id"], ())) > 1 else {}),
+                  **({"held": held[r["id"]]} if r["id"] in held else {})} for r in rows]
         return {"count": count, "bytes": size, "favorites": favorites, "list": token, "items": items, "groups": groups,
                 "ungrouped": self.group_older() if grouped else 0}
 

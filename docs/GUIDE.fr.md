@@ -47,8 +47,36 @@ Un clic sur une image la sélectionne. Pour une série, gardez le bouton de la s
 | Suppr | Mettre à la corbeille |
 | Espace | Lire la vidéo |
 | C | Masquer ou afficher les cadres |
+| + − 0 | Zoomer, dézoomer, revoir l'image entière |
+| E | Retoucher |
+| P | Partager |
+
+La touche `?` ouvre l'aide, avec ces raccourcis et d'autres astuces.
 
 Les images quittent la liste dès le clic, et les fichiers sont déplacés juste après. Un message annonce la fin. Si un déplacement échoue, l'image revient dans la liste. Si TriCam s'arrête avant la fin, les images restantes ne bougent pas.
+
+## Zoomer, retoucher, partager
+
+Dans la visionneuse, tournez la molette, double-cliquez ou écartez deux doigts pour zoomer. Glissez ensuite l'image pour la déplacer.
+
+**Retoucher** permet de rogner l'image, de la tourner et de régler la lumière et les couleurs :
+
+![Retouche d'une image](images/retouche.png)
+
+- **Amélioration automatique** éclaircit une image de nuit ou trop terne. Les curseurs restent réglables ensuite.
+- **Enregistrer une copie** télécharge l'image retouchée. L'original sur le partage ne change jamais. Pour choisir le dossier à chaque fois, activez dans votre navigateur l'option qui demande où enregistrer les fichiers.
+- Pendant la lecture d'une vidéo, **Retoucher** reprend l'image affichée.
+
+**Partager** propose plusieurs moyens :
+
+| Moyen | Ce qui se passe |
+|---|---|
+| Enregistrer | Télécharge l'image, ou la vidéo en MP4 |
+| E-mail | Télécharge l'image, puis ouvre un message où la joindre |
+| Téléphone | Envoie l'image par une alerte ntfy déjà réglée. Sur un serveur public comme ntfy.sh, l'image passe par ce serveur et toute personne qui connaît le nom du sujet peut la voir |
+| Partager…, Copier | Applications de l'appareil et presse-papiers. Les navigateurs ne les autorisent que si TriCam est ouvert en HTTPS |
+
+En HTTP, un appui long sur l'image depuis un téléphone, ou un clic droit sur un ordinateur, permet aussi de la partager ou de la copier.
 
 ## Archives et favoris
 
@@ -99,11 +127,11 @@ Un bouton « Tout… » ne concerne que la liste affichée : les images arrivée
 
 Pour automatiser, ouvrez *Réglages > Nettoyage* :
 
-- mettre à la corbeille les **images où rien n'est détecté** : aucun sujet n'atteint 5 %, ou toutes les détections sont trop petites ou dans une [zone à ignorer](#zones-à-ignorer). Les images déjà analysées partent aussi, peu après l'enregistrement du réglage. Une image très récente, ou dont une photo voisine reste à analyser, attend un peu ;
+- mettre à la corbeille les **images où rien n'est détecté** : aucun sujet n'atteint 5 %, ou toutes les détections sont trop petites ou dans une [zone à ignorer](#zones-à-ignorer). Les images déjà analysées partent aussi, peu après l'enregistrement du réglage. Une image très récente, ou dont une photo voisine reste à analyser, attend un peu. Sur chaque image encore présente dans *Faux positifs*, une ligne indique ce qui la retient ;
 - **après chaque analyse**, mettre à la corbeille tous les faux positifs, détections faibles comprises ;
 - **supprimer** le contenu de la corbeille après un certain nombre de jours.
 
- Les images à vérifier et à conserver ne sont jamais mises à la corbeille automatiquement.
+Les images à vérifier et à conserver ne sont jamais mises à la corbeille automatiquement.
 
 ## Régler la détection
 

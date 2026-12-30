@@ -47,8 +47,36 @@ Clicking an image selects it. For a range, hold the mouse button down and drag t
 | Delete | Move to the trash |
 | Space | Play the video |
 | C | Hide or show the frames |
+| + − 0 | Zoom in, zoom out, see the whole image |
+| E | Edit |
+| P | Share |
+
+The `?` key opens the help, with these shortcuts and other tips.
 
 Images leave the list as soon as you click, and the files are moved just after. A message tells you when it is done. If a move fails, the image comes back to the list. If TriCam stops before the end, the remaining images stay where they are.
+
+## Zoom, edit, share
+
+In the viewer, turn the wheel, double-click or spread two fingers to zoom in. Then drag the image to move it.
+
+**Edit** lets you crop and rotate the image, and adjust its light and colours:
+
+![Editing an image](images/en/retouche.png)
+
+- **Automatic enhancement** brightens a night image or a dull one. You can still move the sliders afterwards.
+- **Save a copy** downloads the edited image. The original on the share never changes. To choose the folder each time, turn on the option in your browser that asks where to save files.
+- While a video is playing, **Edit** uses the frame on screen.
+
+**Share** offers several ways:
+
+| Way | What happens |
+|---|---|
+| Save | Downloads the image, or the video as MP4 |
+| Email | Downloads the image, then opens a message to attach it to |
+| Phone | Sends the image through an ntfy alert you have already set up. On a public server such as ntfy.sh, the image goes through that server and anyone who knows the topic name can see it |
+| Share…, Copy | The device's apps and clipboard. Browsers only allow them if TriCam is opened over HTTPS |
+
+Over HTTP, pressing and holding the image on a phone, or right-clicking on a computer, also lets you share or copy it.
 
 ## Archive and favourites
 
@@ -99,7 +127,7 @@ An "all" button only applies to the list on screen: images that arrived since st
 
 To automate, open *Settings > Clean-up*:
 
-- move **images where nothing is detected** to the trash: no subject reaches 5%, or every detection is too small or in an [ignored zone](#ignored-zones). Images already analysed are moved too, shortly after you save the setting. A very recent image, or one with a nearby photo still to analyse, waits a little;
+- move **images where nothing is detected** to the trash: no subject reaches 5%, or every detection is too small or in an [ignored zone](#ignored-zones). Images already analysed are moved too, shortly after you save the setting. A very recent image, or one with a nearby photo still to analyse, waits a little. A line on each image still in *False positives* says what is holding it back;
 - **after each analysis**, move all false positives to the trash, weak detections included;
 - **delete** the content of the trash after a number of days.
 

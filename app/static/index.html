@@ -17,6 +17,7 @@
   <div id="scan" role="status"></div>
   <button id="scanBtn"></button>
   <button id="langBtn"></button>
+  <button id="helpBtn" data-icon="help" data-tip="Astuces et raccourcis (touche ?)">Aide</button>
   <button id="settingsBtn" data-icon="gear" data-tip="Détection, horaires, caméras, alertes, apparence et langue">Réglages</button>
 </header>
 <nav id="tabs" aria-label="Catégories"></nav>
@@ -68,85 +69,155 @@
 <div id="tip" role="tooltip" popover="manual" hidden></div>
 
 <dialog id="viewer">
-  <div class="viewerTop"><span id="vTitle"></span><button id="boxesBtn"></button><button data-v="close" data-icon="cross" data-tip="Revenir à la liste (Échap)">Fermer</button></div>
-  <div id="stage"><div id="frame"><img id="vImg" alt=""><div id="boxes"></div></div><video id="vVideo" controls hidden></video></div>
+  <div class="viewerTop"><span id="vTitle"></span><span class="buttons"><button id="editBtn" data-icon="crop" data-tip="Rogner, tourner, régler la lumière et les couleurs (touche E). L'original n'est pas modifié">Retoucher</button><button id="shareBtn" data-icon="send" data-tip="Enregistrer une copie, l'envoyer par e-mail ou sur un téléphone (touche P)">Partager</button><button id="boxesBtn"></button><button data-v="close" data-icon="cross" data-tip="Revenir à la liste (Échap)">Fermer</button></span></div>
+  <p id="vHeld" class="note" hidden></p>
+  <div id="stage"><div id="frame"><img id="vImg" alt=""><div id="boxes"></div></div><video id="vVideo" controls hidden></video>
+    <div id="zoomBar"><button id="zoomOut" aria-label="Dézoomer" data-tip="Dézoomer (touche - ou molette)">−</button><button id="zoomLevel" data-tip="Revenir à l'image entière (touche 0 ou double-clic)">100 %</button><button id="zoomIn" aria-label="Zoomer" data-tip="Zoomer (touche + ou molette). Glissez ensuite l'image pour la déplacer">+</button></div></div>
   <div class="viewerBar"><button data-v="prev" data-icon="left" data-tip="Image précédente (flèche gauche)">Précédente</button><span id="vActions"></span><button data-v="next" data-icon="right" data-tip="Image suivante (flèche droite)">Suivante</button></div>
 </dialog>
 
 <dialog id="settings">
   <form method="dialog" id="form" novalidate>
-    <h2>Réglages</h2>
-    <div id="sTabs" role="tablist" aria-label="Rubriques des réglages"></div>
+    <div id="sSide"><h2>Réglages</h2>
+    <div id="sTabs" role="tablist" aria-label="Rubriques des réglages" aria-orientation="vertical"></div></div>
+    <div id="sBody">
     <div class="pane" data-name="Détection" data-symbol="eye">
-      <fieldset><legend>Conserver les images qui montrent</legend>
-        <label data-tip="Une personne détectée fait classer l'image « à conserver »" class="check"><input type="checkbox" name="person"> Une personne</label>
-        <label data-tip="Voiture, camion, bus, moto ou vélo" class="check"><input type="checkbox" name="vehicle"> Un véhicule ou un vélo</label>
-        <label data-tip="Chat, chien, oiseau et autres animaux courants" class="check"><input type="checkbox" name="animal"> Un animal</label>
-      </fieldset>
-      <label data-tip="Entre ce seuil et le suivant, l'image est classée « à vérifier »">À vérifier à partir de <output id="lowOut"></output><input type="range" name="low" min="0.05" max="0.95" step="0.01"></label>
-      <label data-tip="À partir de ce seuil, l'image est classée « à conserver »">À conserver à partir de <output id="highOut"></output><input type="range" name="high" min="0.05" max="0.95" step="0.01"></label>
-      <p class="help">Sous le premier seuil, l'image est classée faux positif. Baissez-le pour être plus prudent.</p>
-      <label data-tip="Taille du plus grand côté, comparé à celui de l'image. Une personne debout qui occupe un dixième de la hauteur mesure 10 %. 0 % : désactivé">Ignorer les sujets plus petits que <output id="sizeOut"></output> de l'image<input type="range" name="min_size" min="0" max="0.3" step="0.01"></label>
-      <p class="help">Les détections minuscules sont souvent fausses. Baissez cette taille si une caméra surveille un endroit éloigné : un sujet ignoré classe l'image en faux positif.</p>
-      <label data-tip="TriCam ajuste les seuils de chaque caméra et reconnaît les erreurs qui se répètent au même endroit" class="check"><input type="checkbox" name="learn"> Apprendre de mes corrections, caméra par caméra</label>
-      <p class="help">Mettre à la corbeille une image « à conserver » ou « à vérifier » compte comme un faux positif. « À conserver » confirme un sujet. Une détection qui ressemble à deux autres écartées au même endroit baisse d'un cran : « à vérifier » au lieu de « à conserver », ou faux positif au lieu de « à vérifier ».</p>
-      <div id="learned"></div>
-      <label data-tip="Une image prise juste avant ou après un sujet reste à vérifier. 0 : désactivé">Vérifier aussi les images prises à moins de <span><input type="number" name="neighbour_seconds" min="0" max="600" required> s d'une image à conserver</span></label>
+      <section class="group"><h3>Sujets à conserver</h3>
+        <label class="opt"><span>Une personne</span><input type="checkbox" class="switch" name="person"></label>
+        <label class="opt"><span>Un véhicule ou un vélo<small>Voiture, camion, bus, moto ou vélo</small></span><input type="checkbox" class="switch" name="vehicle"></label>
+        <label class="opt"><span>Un animal<small>Chat, chien, oiseau et autres animaux courants</small></span><input type="checkbox" class="switch" name="animal"></label>
+      </section>
+      <section class="group"><h3>Niveau de certitude</h3>
+        <label class="range"><span>À vérifier à partir de <output id="lowOut"></output></span><input type="range" name="low" min="0.05" max="0.95" step="0.01"></label>
+        <label class="range"><span>À conserver à partir de <output id="highOut"></output></span><input type="range" name="high" min="0.05" max="0.95" step="0.01"></label>
+        <p class="note">Sous le premier seuil, l'image est classée faux positif. Baissez-le pour être plus prudent.</p>
+      </section>
+      <section class="group"><h3>Apprentissage</h3>
+        <label class="opt"><span>Apprendre de mes corrections<small>Pour chaque caméra, TriCam ajuste ses seuils et reconnaît les erreurs qui se répètent au même endroit.</small></span><input type="checkbox" class="switch" name="learn"></label>
+        <div id="learned"></div>
+        <details class="more"><summary>Comment TriCam apprend</summary><p>Mettre à la corbeille une image « à conserver » ou « à vérifier » compte comme un faux positif. « À conserver » confirme un sujet.</p><p>Une détection qui ressemble à deux autres écartées au même endroit baisse d'un cran : « à vérifier » au lieu de « à conserver », ou faux positif au lieu de « à vérifier ».</p></details>
+      </section>
+      <details class="group advanced"><summary>Réglages avancés</summary>
+        <label class="range"><span>Ignorer les sujets plus petits que <output id="sizeOut"></output> de l'image</span><input type="range" name="min_size" min="0" max="0.3" step="0.01"></label>
+        <p class="note">Les détections minuscules sont souvent fausses. Baissez cette taille si une caméra surveille un endroit éloigné. 0 % : désactivé.</p>
+        <label class="opt"><span>Images voisines d'un sujet<small>Restent à vérifier si elles sont prises juste avant ou après une image à conserver. 0 : désactivé</small></span><span class="unit"><input type="number" name="neighbour_seconds" min="0" max="600" required> s</span></label>
+      </details>
     </div>
     <div class="pane" data-name="Analyse" data-symbol="chip">
-      <label data-tip="Délai entre deux analyses automatiques des nouveaux fichiers">Analyser toutes les <span><input type="number" name="scan_minutes" min="0" max="10080" required> min (0 : jamais)</span></label>
-      <fieldset><legend>Plages horaires de l'analyse automatique</legend>
+      <section class="group"><h3>Quand analyser</h3>
+        <label class="opt"><span>Analyse automatique<small>Délai entre deux recherches de nouveaux fichiers. 0 : jamais</small></span><span class="unit"><input type="number" name="scan_minutes" min="0" max="10080" required> min</span></label>
+        <div class="opt"><span>Plages horaires<small id="hoursHelp"></small></span><button type="button" id="addHours" data-icon="plus" data-tip="Jusqu'à six plages, par exemple la nuit de 22:00 à 06:00">Ajouter une plage</button></div>
         <div id="hours"></div>
-        <button type="button" id="addHours" data-icon="plus" data-tip="Jusqu'à six plages, par exemple la nuit de 22:00 à 06:00">Ajouter une plage</button>
-        <p class="help" id="hoursHelp"></p>
-      </fieldset>
-      <label data-tip="Accélère l'analyse des rafales : une photo presque identique reprend le résultat de la précédente" class="check"><input type="checkbox" name="similar"> Traiter ensemble les photos quasi identiques prises à moins de <input type="number" name="similar_seconds" min="1" max="60" required> s</label>
-      <p class="help">Si une petite zone seulement a changé, TriCam n'analyse que cette zone. Au moindre doute, il analyse toute la photo.</p>
-      <label data-tip="Quelques images de chaque vidéo sont analysées" class="check"><input type="checkbox" name="videos"> Analyser aussi les vidéos (.264, .265, .avi, .mp4, .mkv, .mov), après les photos</label>
-      <p class="help" id="videoInfo" hidden>Votre image Docker est trop ancienne pour lire les vidéos : mettez-la à jour.</p>
-      <label data-tip="Le modèle précis se trompe moins, le modèle rapide convient aux petites machines">Modèle <select name="model"><option value="yolox_m">Précis (recommandé)</option><option value="yolox_s">Rapide (2 fois plus rapide)</option></select></label>
-      <label data-tip="Repère mieux les sujets lointains ou petits" class="check"><input type="checkbox" name="deep"> Analyse approfondie : zoome sur les images sans détection sûre (jusqu'à 3 fois plus long)</label>
-      <label data-tip="Limitez ce nombre si d'autres services tournent sur la même machine">Cœurs du processeur utilisés <span><input type="number" name="threads" min="0" max="64" required> (0 : valeur de la stack)</span></label>
-      <label data-tip="Le circuit graphique Intel demande l'image Docker « intel »">Moteur de calcul <select name="engine"><option value="auto">Automatique (le plus rapide)</option><option value="cpu">Processeur</option><option value="intel">Circuit graphique Intel</option></select></label>
-      <p class="help" id="engineInfo"></p>
-      <p class="help">Plus de cœurs accélère l'analyse, mais ralentit les autres services de la machine. Changer le modèle ou l'analyse approfondie relance l'analyse de toutes les images.</p>
+      </section>
+      <section class="group"><h3>Quoi analyser</h3>
+        <label class="opt"><span>Vidéos<small>Analysées après les photos : .264, .265, .avi, .mp4, .mkv et .mov</small></span><input type="checkbox" class="switch" name="videos"></label>
+        <p class="note" id="videoInfo" hidden>Votre image Docker est trop ancienne pour lire les vidéos : mettez-la à jour.</p>
+        <label class="opt"><span>Analyse approfondie<small>Zoome sur les images sans détection sûre. Jusqu'à 3 fois plus long</small></span><input type="checkbox" class="switch" name="deep"></label>
+        <label class="opt"><span>Modèle<small>Le précis se trompe moins, le rapide convient aux petites machines</small></span><select name="model"><option value="yolox_m">Précis (recommandé)</option><option value="yolox_s">Rapide (2 fois plus rapide)</option></select></label>
+        <p class="note">Changer le modèle ou l'analyse approfondie relance l'analyse de toutes les images.</p>
+      </section>
+      <details class="group advanced"><summary>Réglages avancés</summary>
+        <label class="opt"><span>Regrouper les rafales<small>Une photo presque identique à la précédente reprend son résultat. Si une petite zone a changé, seule cette zone est analysée.</small></span><input type="checkbox" class="switch" name="similar"></label>
+        <label class="opt"><span>Durée d'une rafale<small>Écart maximal entre deux photos</small></span><span class="unit"><input type="number" name="similar_seconds" min="1" max="60" required> s</span></label>
+        <label class="opt"><span>Cœurs du processeur<small>Plus de cœurs accélère l'analyse, mais ralentit les autres services de la machine. 0 : valeur de la stack</small></span><span class="unit"><input type="number" name="threads" min="0" max="64" required> cœurs</span></label>
+        <label class="opt"><span>Moteur de calcul<small>Le circuit graphique Intel demande l'image Docker « intel »</small></span><select name="engine"><option value="auto">Automatique (le plus rapide)</option><option value="cpu">Processeur</option><option value="intel">Circuit graphique Intel</option></select></label>
+        <p class="note" id="engineInfo"></p>
+      </details>
     </div>
     <div class="pane" data-name="Nettoyage" data-symbol="bin">
-      <label data-tip="Aucun sujet n'atteint 5 %, ou toutes les détections sont trop petites ou dans une zone à ignorer. Les images restent restaurables depuis la corbeille" class="check"><input type="checkbox" name="trash_empty"> Mettre à la corbeille les images où rien n'est détecté, y compris celles déjà analysées</label>
-      <p class="help">Les images prises juste avant ou après un sujet restent à vérifier.</p>
-      <label data-tip="Tous les faux positifs, détections faibles comprises. Ils restent restaurables depuis la corbeille" class="check"><input type="checkbox" name="auto_trash"> Mettre les faux positifs à la corbeille après chaque analyse</label>
-      <label data-tip="Libère l'espace automatiquement. Les fichiers supprimés ne sont pas récupérables">Supprimer définitivement de la corbeille après <span><input type="number" name="retention_days" min="0" max="3650" required> jours (0 : jamais)</span></label>
-      <p class="help">La suppression définitive est irréversible. Les images « à vérifier » et « à conserver » ne sont jamais mises à la corbeille automatiquement.</p>
+      <section class="group"><h3>Mise à la corbeille automatique</h3>
+        <label class="opt"><span>Images où rien n'est détecté<small>Aucun sujet n'atteint 5 %, ou toutes les détections sont trop petites ou dans une zone à ignorer. Les images déjà analysées sont aussi concernées.</small></span><input type="checkbox" class="switch" name="trash_empty"></label>
+        <label class="opt"><span>Tous les faux positifs<small>Détections faibles comprises, après chaque analyse</small></span><input type="checkbox" class="switch" name="auto_trash"></label>
+        <p class="note">Ces images restent restaurables. Les images à vérifier, à conserver et vos favoris ne partent jamais d'office.</p>
+      </section>
+      <section class="group"><h3>Vider la corbeille</h3>
+        <label class="opt"><span>Suppression définitive<small>Après ce délai, les fichiers ne sont plus récupérables. 0 : jamais</small></span><span class="unit"><input type="number" name="retention_days" min="0" max="3650" required> jours</span></label>
+      </section>
     </div>
     <div class="pane" data-name="Caméras" data-symbol="camera">
-      <p class="help">Donnez un nom à chaque caméra. Deux lignes de même nom sont réunies, par exemple les photos et les vidéos d'une même caméra. Un champ vide rétablit le nom d'origine. « Zones à ignorer » écarte les détections d'un endroit précis de l'image.</p>
+      <p class="lead">Donnez un nom à chaque caméra. Un champ vide rétablit le nom d'origine.</p>
       <div id="cams"></div>
+      <details class="more"><summary>Réunir deux lignes, écarter un endroit</summary><p>Deux lignes de même nom sont réunies, par exemple les photos et les vidéos d'une même caméra.</p><p>« Zones à ignorer » écarte les détections d'un endroit précis de l'image.</p></details>
     </div>
     <div class="pane" data-name="Répertoires" data-symbol="folder">
-      <p class="help">Le répertoire principal est toujours analysé. Vous pouvez en ajouter d'autres ; chacun garde sa propre corbeille.</p>
+      <p class="lead">Le répertoire principal est toujours analysé. Vous pouvez en ajouter d'autres ; chacun garde sa propre corbeille.</p>
       <div id="folderList"></div>
       <div id="browser"></div>
     </div>
     <div class="pane" data-name="Alertes" data-symbol="bell">
-      <p class="help">Prévenez Jeedom ou un autre service quand un sujet est détecté sur une photo ou une vidéo de moins d'une heure.</p>
+      <p class="lead">Prévenez Jeedom ou un autre service quand un sujet est détecté sur une photo ou une vidéo de moins d'une heure.</p>
       <div id="alertList"></div>
       <button type="button" id="addAlert" data-icon="plus" data-tip="Jusqu'à vingt alertes, chacune avec ses sujets, ses caméras et ses heures">Ajouter une alerte</button>
-      <label data-tip="Plus ce délai est court, plus les alertes arrivent vite" class="spaced">Chercher les nouveaux fichiers toutes les <span><input type="number" name="watch_minutes" min="0" max="60" required> min (0 : seulement à chaque analyse)</span></label>
-      <p class="help">Quand une alerte est active, les nouveaux fichiers sont analysés à toute heure, même hors des plages de l'onglet Analyse.</p>
+      <section class="group"><h3>Rapidité</h3>
+        <label class="opt"><span>Recherche des nouveaux fichiers<small>Plus ce délai est court, plus les alertes arrivent vite. 0 : seulement à chaque analyse</small></span><span class="unit"><input type="number" name="watch_minutes" min="0" max="60" required> min</span></label>
+        <p class="note">Quand une alerte est active, les nouveaux fichiers sont analysés à toute heure, même hors des plages horaires.</p>
+      </section>
     </div>
     <div class="pane" data-name="Apparence" data-symbol="palette">
-      <label data-tip="Automatique : la langue de votre navigateur">Langue <select name="language"><option value="auto">Automatique</option><option value="fr">Français</option><option value="en">English</option></select></label>
-      <fieldset><legend>Skin</legend><div class="skins" id="skins"></div></fieldset>
-      <label data-tip="Taille des images dans les listes">Taille des vignettes <select name="thumb_size"><option value="small">Petites</option><option value="normal">Moyennes</option><option value="large">Grandes</option></select></label>
-      <p class="help">La langue et le skin s'appliquent à tous les appareils qui utilisent TriCam. Les alertes sont en anglais si vous choisissez English.</p>
+      <section class="group"><h3>Affichage</h3>
+        <label class="opt"><span>Langue<small>Les alertes sont en anglais si vous choisissez English.</small></span><select name="language"><option value="auto">Automatique</option><option value="fr">Français</option><option value="en">English</option></select></label>
+        <label class="opt"><span>Taille des vignettes</span><select name="thumb_size"><option value="small">Petites</option><option value="normal">Moyennes</option><option value="large">Grandes</option></select></label>
+      </section>
+      <section class="group"><h3>Skin</h3>
+        <div class="skins" id="skins" role="radiogroup" aria-label="Skin"></div>
+      </section>
+      <p class="note">Ces choix s'appliquent à tous les appareils qui utilisent TriCam.</p>
     </div>
     <div class="pane" data-name="Système" data-symbol="refresh">
-      <label data-tip="Compare votre version à celle de GitHub, sans envoyer de donnée" class="check"><input type="checkbox" name="update_check"> Vérifier les mises à jour sur GitHub deux fois par jour</label>
-      <p id="sVersion"></p>
+      <section class="group"><h3>Mises à jour</h3>
+        <label class="opt"><span>Vérifier sur GitHub<small>Deux fois par jour, sans envoyer de donnée</small></span><input type="checkbox" class="switch" name="update_check"></label>
+        <p id="sVersion" class="note"></p>
+      </section>
     </div>
-    <p id="formError" role="alert"></p>
-    <div class="row"><button type="button" id="sCancel" data-icon="cross" data-tip="Fermer sans rien changer">Annuler</button><button id="save" class="primary" value="save" data-icon="check" data-tip="Appliquer les réglages de tous les onglets">Enregistrer</button></div>
+    <div class="pane" data-name="Aide" data-symbol="help">
+      <p class="lead">Ouvrez cette page à tout moment avec la touche <kbd>?</kbd></p>
+      <details class="tipCard" open><summary>Sélectionner plusieurs images à la souris</summary><div id="helpDrag" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><b></b></div><ul><li>Gardez le bouton enfoncé et glissez jusqu'à la dernière image. Près du bord de l'écran, la page défile.</li><li>Partez d'une image déjà sélectionnée pour désélectionner la série.</li><li>Maj + clic sélectionne tout ce qui se trouve entre deux images.</li><li>« Tout sélectionner » prend toutes les images affichées.</li></ul></details>
+      <details class="tipCard"><summary>Trier vite au clavier</summary><p>Agrandissez une image, puis utilisez ces touches :</p><dl class="keysList"><div><dt>← →</dt><dd>Image précédente ou suivante</dd></div><div><dt>G</dt><dd>Garder ou restaurer</dd></div><div><dt>Suppr</dt><dd>Mettre à la corbeille</dd></div><div><dt>F</dt><dd>Ajouter aux favoris</dd></div><div><dt>A</dt><dd>Archiver</dd></div><div><dt>C</dt><dd>Masquer les cadres</dd></div><div><dt>+ − 0</dt><dd>Zoomer, dézoomer, image entière</dd></div><div><dt>E</dt><dd>Retoucher</dd></div><div><dt>P</dt><dd>Partager</dd></div><div><dt>Espace</dt><dd>Lire la vidéo</dd></div></dl></details>
+      <details class="tipCard"><summary>Zoomer dans une image</summary><ul><li>Tournez la molette, ou écartez deux doigts sur un écran tactile. Le zoom suit le pointeur.</li><li>Double-cliquez pour zoomer, puis de nouveau pour revoir l'image entière.</li><li>Une fois zoomée, glissez l'image pour la déplacer.</li></ul></details>
+      <details class="tipCard"><summary>Retoucher et partager</summary><ul><li>« Retoucher » permet de rogner, de tourner et de régler la lumière. Commencez par « Amélioration automatique » pour une image de nuit.</li><li>Vous enregistrez toujours une copie : l'original ne change jamais.</li><li>Pour choisir le dossier à chaque fois, activez dans votre navigateur l'option qui demande où enregistrer les téléchargements.</li><li>Pour envoyer une image sur votre téléphone, ajoutez une alerte ntfy dans l'onglet Alertes.</li><li>Pendant la lecture d'une vidéo, « Retoucher » reprend l'image affichée.</li></ul></details>
+      <details class="tipCard"><summary>Avoir moins de faux positifs</summary><ul><li>Corrigez les erreurs : TriCam apprend de chaque correction, caméra par caméra.</li><li>Un arbre ou un drapeau est toujours détecté ? Dessinez une zone à ignorer depuis l'image agrandie.</li><li>Trop de détections minuscules ? Augmentez la taille minimale dans Détection, réglages avancés.</li></ul></details>
+      <details class="tipCard"><summary>Vider beaucoup d'images d'un coup</summary><ul><li>« Regrouper les semblables » montre une vignette par scène : la sélectionner sélectionne tout le groupe.</li><li>Filtrez par sujet « Rien », puis cliquez sur « Tout mettre à la corbeille ».</li><li>Vos favoris restent toujours en place.</li></ul></details>
+      <details class="tipCard"><summary>Récupérer une image</summary><ul><li>Une image à la corbeille se restaure tant que la corbeille n'est pas vidée.</li><li>La suppression définitive, elle, ne s'annule pas.</li><li>Le Journal garde la trace de chaque action.</li></ul></details>
+      <p><a id="guideLink" target="_blank" rel="noopener">Ouvrir le guide complet</a></p>
+    </div>
+    </div>
+    <div id="sFoot"><p id="formError" role="alert"></p>
+    <div class="row"><button type="button" id="sCancel" data-icon="cross" data-tip="Fermer sans rien changer">Annuler</button><button id="save" class="primary" value="save" data-icon="check" data-tip="Appliquer les réglages de tous les onglets">Enregistrer</button></div></div>
   </form>
+</dialog>
+
+<dialog id="editor">
+  <div class="viewerTop"><h2>Retoucher l'image</h2><button type="button" id="eClose" data-icon="cross" data-tip="Revenir à l'image (Échap)">Fermer</button></div>
+  <div id="eBody">
+    <div id="eStage"><div id="eFrame"><canvas id="eCanvas"></canvas><div id="eCrop" tabindex="0" role="group" aria-label="Cadre de rognage. Flèches pour déplacer, Maj + flèches pour redimensionner"></div></div></div>
+    <div id="eTools">
+      <section><h3>Cadre</h3>
+        <label>Format <select id="eRatio"><option value="">Libre</option><option value="1.7777778">16:9</option><option value="1.3333333">4:3</option><option value="1">Carré</option><option value="0.75">3:4</option><option value="0.5625">9:16</option></select></label>
+        <div class="buttons"><button type="button" id="eLeft" data-icon="turnLeft" data-tip="Tourner d'un quart de tour vers la gauche">Gauche</button><button type="button" id="eRight" data-icon="turnRight" data-tip="Tourner d'un quart de tour vers la droite">Droite</button></div>
+        <p class="help">Tirez les bords du cadre pour rogner. Taille finale : <span id="eSize"></span></p>
+      </section>
+      <section><h3>Lumière et couleurs</h3>
+        <button type="button" id="eAuto" data-icon="wand" data-tip="Éclaircit une image trop sombre ou trop terne. Vous pouvez ajuster ensuite">Amélioration automatique</button>
+        <label>Luminosité <output id="o-light"></output><input type="range" id="e-light" min="-100" max="100"></label>
+        <label>Contraste <output id="o-contrast"></output><input type="range" id="e-contrast" min="-100" max="100"></label>
+        <label data-tip="Éclaircit les zones sombres sans brûler les zones claires">Ombres <output id="o-shadows"></output><input type="range" id="e-shadows" min="-100" max="100"></label>
+        <label>Couleurs <output id="o-color"></output><input type="range" id="e-color" min="-100" max="100"></label>
+        <label data-tip="Renforce les contours. Trop de netteté fait ressortir le grain">Netteté <output id="o-sharp"></output><input type="range" id="e-sharp" min="0" max="100"></label>
+      </section>
+    </div>
+  </div>
+  <div class="row"><button type="button" id="eBefore" data-icon="eye" aria-pressed="false" data-tip="Afficher l'image sans les réglages de lumière et de couleurs">Avant</button><button type="button" id="eReset" data-icon="undo" data-tip="Annuler toutes les retouches">Rétablir</button><span class="grow"></span><button type="button" id="eShare" data-icon="send" data-tip="Envoyer l'image retouchée par e-mail ou sur un téléphone">Partager</button><button type="button" id="eSave" class="primary" data-icon="check" data-tip="Enregistre l'image retouchée sur cet appareil. L'original ne change pas">Enregistrer une copie</button></div>
+</dialog>
+
+<dialog id="share">
+  <h2>Partager l'image</h2>
+  <img id="pImg" alt="">
+  <p id="pName" class="help"></p>
+  <div id="pActions" class="buttons"></div>
+  <p id="pStatus" role="status"></p>
+  <p id="pNative" class="help">Sur un téléphone, appuyez longuement sur l'image pour la partager ou la garder. Sur un ordinateur, un clic droit permet de la copier. Le bouton « Partager » de l'appareil n'apparaît que si TriCam est ouvert en HTTPS.</p>
+  <p id="pPhone" class="help">Pour envoyer des images sur un téléphone en un clic, ajoutez une alerte ntfy dans Réglages &gt; Alertes.</p>
+  <div class="row"><button type="button" id="pClose" data-icon="cross">Fermer</button></div>
 </dialog>
 
 <dialog id="zones">
@@ -170,6 +241,7 @@
 <script src="app.js"></script>
 <script src="settings.js"></script>
 <script src="zones.js"></script>
+<script src="editor.js"></script>
 <script src="timeline.js"></script>
 </body>
 </html>

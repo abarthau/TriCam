@@ -6,14 +6,15 @@ const sTabs = panes.map((p, i) => {
   const b = face(el('button', {type: 'button', onclick: () => openPane(i)}), p.dataset.symbol, p.dataset.name)
   b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', p.id)
   b.onkeydown = e => {
-    const d = {ArrowRight: 1, ArrowLeft: -1}[e.key]
-    if (d) { const n = (i + d + panes.length) % panes.length; openPane(n); sTabs[n].focus() }
+    const d = {ArrowRight: 1, ArrowLeft: -1, ArrowDown: 1, ArrowUp: -1}[e.key]
+    if (d) { e.preventDefault(); const n = (i + d + panes.length) % panes.length; openPane(n); sTabs[n].focus() }
   }
   return b
 })
 $('sTabs').append(...sTabs)
 function openPane(n) {
   panes.forEach((p, i) => { p.hidden = i !== n; sTabs[i].setAttribute('aria-selected', i === n); sTabs[i].tabIndex = i === n ? 0 : -1 })
+  $('sBody').scrollTop = 0; sTabs[n].scrollIntoView({block: 'nearest', inline: 'nearest'})
 }
 // Aperçu de chaque skin, dessiné avec ses propres couleurs.
 $('skins').append(...Object.entries(SKINS).map(([k, [name]]) => {
@@ -31,10 +32,11 @@ function showLearned(c) {
   const pc = v => pct(Math.round(v * 100)), n = c.rejected + c.confirmed
   const changed = Object.keys(GROUPS).filter(g => c.limits[g].join() !== c.base.join())
   $('learned').replaceChildren(
-    el('p', {className: 'help', textContent: n ? T('Corrections retenues : {a}, {b}.', {a: P(c.rejected, '{n} faux positif', '{n} faux positifs'), b: P(c.confirmed, '{n} sujet confirmé', '{n} sujets confirmés')}) + (changed.length || c.cameras.length ? '' : ' ' + T('Un seuil change à partir de {n} corrections pour un même sujet, si cela réduit les erreurs.', {n: c.minimum})) : T("Aucune correction pour l'instant. Il en faut {n} pour un même sujet.", {n: c.minimum})}),
-    ...changed.map(g => el('div', {className: 'line'}, el('b', {textContent: GROUPS[g]}), el('span', {textContent: T('à vérifier dès {a}, à conserver dès {b}', {a: pc(c.limits[g][0]), b: pc(c.limits[g][1])})}))),
-    ...c.cameras.flatMap(m => [...Object.entries(m.limits).map(([g, l]) => [`${m.name}, ${GROUPS[g]}`, T('à vérifier dès {a}, à conserver dès {b}', {a: pc(l[0]), b: pc(l[1])})]),
-      ...(m.alike ? [[m.name, P(m.alike, '{n} image comparée à vos corrections', '{n} images comparées à vos corrections')]] : [])]).map(([a, b]) => el('div', {className: 'line'}, el('b', {textContent: a}), el('span', {textContent: b}))),
+    el('p', {className: 'note', textContent: n ? T('Corrections retenues : {a}, {b}.', {a: P(c.rejected, '{n} faux positif', '{n} faux positifs'), b: P(c.confirmed, '{n} sujet confirmé', '{n} sujets confirmés')}) + (changed.length || c.cameras.length ? '' : ' ' + T('Un seuil change à partir de {n} corrections pour un même sujet, si cela réduit les erreurs.', {n: c.minimum})) : T("Aucune correction pour l'instant. Il en faut {n} pour un même sujet.", {n: c.minimum})}),
+    ...(changed.length || c.cameras.length ? [el('details', {className: 'more'}, el('summary', {textContent: T('Voir les seuils ajustés')}),
+      ...changed.map(g => el('div', {className: 'line'}, el('b', {textContent: GROUPS[g]}), el('span', {textContent: T('à vérifier dès {a}, à conserver dès {b}', {a: pc(c.limits[g][0]), b: pc(c.limits[g][1])})}))),
+      ...c.cameras.flatMap(m => [...Object.entries(m.limits).map(([g, l]) => [`${m.name}, ${GROUPS[g]}`, T('à vérifier dès {a}, à conserver dès {b}', {a: pc(l[0]), b: pc(l[1])})]),
+        ...(m.alike ? [[m.name, P(m.alike, '{n} image comparée à vos corrections', '{n} images comparées à vos corrections')]] : [])]).map(([a, b]) => el('div', {className: 'line'}, el('b', {textContent: a}), el('span', {textContent: b}))))] : []),
     ...(n ? [smallButton(T('Oublier mes corrections'), async () => {
       if (!await ask(T('Oublier vos corrections ?'), T('Les seuils des réglages seront rétablis et les images reclassées.'), T('Oublier'), true, 'undo')) return
       showLearned(await api('corrections', 'DELETE')); await refresh(); await load()
@@ -45,7 +47,12 @@ const previewLook = () => showLook({theme: form.theme.value, thumb_size: form.th
 $('skins').onchange = form.thumb_size.onchange = previewLook
 $('sCancel').onclick = () => { showLook(currentLook); $('settings').close() }
 $('settings').oncancel = () => showLook(currentLook)
-$('settingsBtn').onclick = guard(async () => {
+const HELP = panes.length - 1
+$('guideLink').href = `https://github.com/abarthau/TriCam/blob/main/docs/GUIDE${LANG === 'en' ? '' : '.fr'}.md`
+$('settingsBtn').onclick = guard(() => openSettings(0))
+$('helpBtn').onclick = guard(() => openSettings(HELP))
+addEventListener('keydown', e => { if (e.key === '?' && !document.querySelector('dialog[open]') && !e.target.matches('input, select, textarea')) guard(openSettings)(HELP) })
+async function openSettings(n) {
   const [cfg, cams] = await Promise.all([api('settings'), api('cameras')])
   showLearned(await api('corrections'))
   for (const [k, v] of Object.entries(cfg)) if (form[k]) form[k].type === 'checkbox' ? form[k].checked = v : form[k].value = v
@@ -53,12 +60,12 @@ $('settingsBtn').onclick = guard(async () => {
   $('engineInfo').textContent = stats.scan.engine ? T('Utilisé en ce moment : {engine}.', {engine: S(stats.scan.engine)}) : T("Le moteur choisi s'affichera ici après la prochaine analyse.")
   $('videoInfo').hidden = stats.video_support
   showHours(); showCameras(cams); showFolders(); showAlerts(); await browse('')
-  $('formError').textContent = ''; showLevels(); openPane(0); $('settings').showModal()
-})
+  $('formError').textContent = ''; showLevels(); $('settings').showModal(); openPane(n); sTabs[n].focus({focusVisible: false})
+}
 form.onsubmit = async e => {
   e.preventDefault()
   const wrong = form.querySelector('input:invalid')
-  if (wrong) { wrong.closest('details')?.setAttribute('open', ''); openPane(panes.indexOf(wrong.closest('.pane'))); return wrong.reportValidity() }
+  if (wrong) { wrong.closest('details')?.setAttribute('open', ''); wrong.closest('.advanced')?.setAttribute('open', ''); openPane(panes.indexOf(wrong.closest('.pane'))); return wrong.reportValidity() }
   const body = {theme: form.theme.value, ...draft}
   for (const f of form.elements) if (f.name && f.type !== 'radio') body[f.name] = f.type === 'checkbox' ? f.checked : TEXT_FIELDS.includes(f.name) ? f.value : +f.value
   const names = {}

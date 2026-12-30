@@ -1,4 +1,5 @@
 """Alertes : prévient Jeedom, ntfy ou un autre service quand un sujet est détecté."""
+import base64
 import json
 import urllib.error
 import urllib.parse
@@ -8,6 +9,7 @@ from datetime import datetime
 NAMES = {"person": "personne", "animal": "animal", "vehicle": "véhicule"}
 ENGLISH = {"person": "person", "animal": "animal", "vehicle": "vehicle"}
 KINDS = ("jeedom_scenario", "jeedom_cmd", "ntfy", "webhook")
+MAX_PHOTO = 15 * 1024 * 1024  # limite de ntfy pour une pièce jointe
 MAX_AGE = 3600  # une photo plus ancienne ne déclenche pas d'alerte
 
 
@@ -62,16 +64,35 @@ def request_for(alert, camera, taken, subjects, video=False, language="fr"):
     return urllib.request.Request(url, json.dumps(body).encode(), {**headers, "Content-Type": "application/json"})
 
 
-def send(alert, camera, taken, subjects, video=False, language="fr"):
-    """Envoie l'alerte. Lève ValueError avec un message sans donnée secrète."""
+def photo_request(alert, camera, taken, data, language="fr"):
+    at = datetime.fromtimestamp(taken)
+    text = f"{camera}, {at:%d/%m/%Y at %H:%M:%S}" if language == "en" else f"{camera}, {at:%d/%m/%Y à %H:%M:%S}"
+    encoded = f"=?UTF-8?B?{base64.b64encode(text.encode()).decode()}?="  # un en-tête n'accepte pas les accents
+    headers = {"Title": "TriCam", "Tags": "camera", "Message": encoded, "Filename": f"tricam-{at:%Y%m%d-%H%M%S}.jpg"}
+    if alert["key"]:
+        headers["Authorization"] = f"Bearer {alert['key']}"
+    return urllib.request.Request(alert["url"].strip().rstrip("/"), data, headers, method="PUT")
+
+
+def send_photo(alert, camera, taken, data, language="fr"):
+    deliver(photo_request(alert, camera, taken, data, language), timeout=60)
+
+
+def deliver(request, timeout=10):
+    """Renvoie le début de la réponse. Lève ValueError avec un message sans donnée secrète."""
     try:
-        with urllib.request.urlopen(request_for(alert, camera, taken, subjects, video, language), timeout=10) as r:
-            answer = r.read(500).decode("utf-8", "replace").strip()
+        with urllib.request.urlopen(request, timeout=timeout) as r:
+            return r.read(500).decode("utf-8", "replace").strip()
     except urllib.error.HTTPError as exc:
         raise ValueError(f"réponse {exc.code} du service") from None
     except Exception as exc:
         reason = getattr(exc, "reason", None) or type(exc).__name__
         raise ValueError(f"service injoignable ({reason})") from None
+
+
+def send(alert, camera, taken, subjects, video=False, language="fr"):
+    """Envoie l'alerte. Lève ValueError avec un message sans donnée secrète."""
+    answer = deliver(request_for(alert, camera, taken, subjects, video, language))
     # Jeedom répond parfois 200 avec un texte d'erreur.
     if alert["kind"].startswith("jeedom") and any(w in answer.lower() for w in ("autoris", "authorized", "aucun", "erreur", "error")):
         raise ValueError(f"réponse de Jeedom : {answer[:120].replace(alert['key'] or chr(0), '***')}")
