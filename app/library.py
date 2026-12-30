@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import learning, notify, similar, video
+from . import learning, notify, similar, video, zones
 from .detector import MODELS, Detector, load_image
 
 log = logging.getLogger("tricam")
@@ -175,8 +175,9 @@ class Library:
         self.state = {"running": False, "phase": "", "done": 0, "total": 0, "message": "", "finished_at": None, "eta": None,
                       "quick": False, "paused": False, "engine": None}
         self._lists = OrderedDict()  # listes montrées récemment : jeton -> identifiants
-        self._empty = {}  # images sans sujet qui attendent la corbeille : identifiant -> instant
         self._ahead = Counter()  # instants, à la seconde, des fichiers encore à analyser
+        self._listed_at = 0.0  # début de la dernière lecture des dossiers
+        self._refused = set()  # mises à la corbeille automatiques en échec pendant cette analyse
         self._detector = None
         self._alerted = {}  # (alerte, caméra) -> instant du dernier envoi
         self._sender = ThreadPoolExecutor(1)
@@ -255,11 +256,13 @@ class Library:
             rows = self.db.execute(
                 """SELECT source, COUNT(*) n, MAX(taken) last FROM images GROUP BY source ORDER BY source""").fetchall()
             out = []
+            areas = self.zones()
             for r in rows:
                 sample = self.db.execute("SELECT id,taken FROM images WHERE source=? AND error IS NULL ORDER BY taken DESC LIMIT 1",
                                          (r["source"],)).fetchone()
                 name = self._name(r["source"])
                 out.append({"source": r["source"], "name": "" if name == r["source"] else name, "count": r["n"],
+                            "zones": len(areas.get(name, [])),
                             "sample": dict(sample) if sample else None})
         return out
 
@@ -278,18 +281,96 @@ class Library:
                 for table in ("images", "freed"):
                     self.db.execute(f"UPDATE {table} SET camera=? WHERE source=?", (new, source))
                 changes.append((old, new))
-            # Les alertes limitées à une caméra suivent son nouveau nom.
-            stored = self.settings()["alerts"]
+            # Les alertes et les zones d'une caméra suivent son nouveau nom.
+            stored, areas = self.settings()["alerts"], self.zones()
             for old, new in changes:
+                if old in areas:
+                    areas[new] = areas.get(new, []) + [z for z in areas[old] if z not in areas.get(new, [])]
+                    if not self.db.execute("SELECT 1 FROM images WHERE camera=? LIMIT 1", (old,)).fetchone():
+                        del areas[old]
                 for a in stored:
                     if old in a["cameras"]:
                         a["cameras"] = sorted({new if c == old else c for c in a["cameras"]})
             if changes:
-                self._write_settings({"alerts": stored})
+                self._write_settings({"alerts": stored, "zones": areas})
         if changes:
+            for name in {new for _, new in changes} if areas else ():
+                self._rescore(name)
             self.classify()
             self.log_event("settings", "Caméras renommées", detail=" ; ".join(f"{a} → {b}" for a, b in changes))
         return self.cameras()
+
+    # ---------- zones à ignorer ----------
+    def zones(self):
+        with self.lock:
+            row = self.db.execute("SELECT value FROM settings WHERE key='zones'").fetchone()
+        return json.loads(row[0]) if row else {}
+
+    def zone_info(self, camera):
+        """Zones d'une caméra, images où les dessiner et zones proposées."""
+        areas = self.zones().get(camera, [])
+        low = {g: v[0] for g, v in self.limits().items()}
+        shown = lambda r: [b[2:6] for b in json.loads(r["boxes"]) if b[1] >= low[b[0]]]
+        with self.lock:
+            samples = self.db.execute(
+                """SELECT id,taken FROM images WHERE camera=? AND trashed=0 AND error IS NULL
+                ORDER BY strftime('%H',taken,'unixepoch','localtime') BETWEEN '09' AND '16' DESC, taken DESC LIMIT 8""",
+                (camera,)).fetchall()
+            corrected = self.db.execute(
+                """SELECT i.taken,i.boxes,f.wanted FROM feedback f JOIN images i ON i.path=f.path
+                WHERE i.camera=? ORDER BY f.at DESC LIMIT 3000""", (camera,)).fetchall()
+            kept = self.db.execute(
+                """SELECT taken,boxes FROM images WHERE trashed=0 AND kind IN ('keep','review') AND camera=?
+                AND override IS NULL AND same_as IS NULL ORDER BY taken DESC LIMIT 3000""", (camera,)).fetchall()
+        pairs = lambda rows: [(r["taken"], b) for r in rows for b in shown(r)]
+        proposed = zones.suggest(pairs(r for r in corrected if not r["wanted"]), pairs(kept),
+                                 [b for r in corrected if r["wanted"] for b in shown(r)], areas)
+        return {"camera": camera, "zones": areas, "samples": [dict(r) for r in samples], "suggestions": proposed}
+
+    def set_zones(self, camera, new):
+        """Enregistre les zones d'une caméra, puis reclasse ses images. Renvoie le nombre d'images devenues faux positifs."""
+        new = zones.clean(new)
+        count = "SELECT COUNT(*) FROM images WHERE trashed=0 AND kind='false' AND camera=?"
+        with self.lock, self.db:
+            if not self.db.execute("SELECT 1 FROM images WHERE camera=? LIMIT 1", (camera,)).fetchone():
+                raise ValueError("Caméra inconnue.")
+            areas = self.zones()
+            if areas.get(camera, []) == new:
+                return 0
+            before = self.db.execute(count, (camera,)).fetchone()[0]
+            areas.pop(camera, None)
+            self._write_settings({"zones": {**areas, **({camera: new} if new else {})}})
+        self._rescore(camera)
+        self.learn(log=False)
+        self.classify()
+        self.log_event("settings", "Zones à ignorer modifiées", detail=f"{camera} : {len(new)} zone(s)")
+        with self.lock:
+            return self.db.execute(count, (camera,)).fetchone()[0] - before
+
+    def _rescore(self, camera):
+        """Recalcule les scores des images d'une caméra d'après ses zones ; les corrections suivent.
+
+        Une vidéo ne garde que les détections d'un seul instant, et une détection sûre dispense du zoom :
+        si une zone les masque, un sujet ailleurs a pu être manqué. Ces fichiers sont donc relus (model='').
+        """
+        areas = self.zones().get(camera, [])
+        with self.lock, self.db:
+            changes, again = [], []
+            for r in self.db.execute("SELECT id,path,media,person,vehicle,animal,boxes FROM images WHERE camera=? AND boxes<>'[]'", (camera,)):
+                old = {g: r[g] for g in GROUP_COLUMNS}
+                new = zones.adjust(old, json.loads(r["boxes"]), areas)
+                if new != old:
+                    changes.append((*new.values(), r["id"], r["path"]))
+                    top = [max(v or 0 for v in s.values()) for s in (old, new)]
+                    if top[1] < top[0] and (r["media"] == "video" or top[0] >= 0.5 > top[1]):
+                        again.append((r["id"],))
+            self.db.executemany("UPDATE images SET person=?,vehicle=?,animal=? WHERE id=?", [c[:4] for c in changes])
+            self.db.executemany("UPDATE feedback SET person=?,vehicle=?,animal=? WHERE path=?", [(*c[:3], c[4]) for c in changes])
+            self.db.executemany("UPDATE images SET model='' WHERE id=?", again)
+
+    def _areas(self, base, title):
+        areas = self.zones()
+        return areas.get(self._name(self._source_of(base, title)), []) if areas else []
 
     def _title(self, base, sig):
         """Numéro du nom incrusté le plus ressemblant ; en crée un si besoin. 0 : aucun."""
@@ -336,6 +417,8 @@ class Library:
                     if source != base:
                         self.db.execute("UPDATE images SET source=?,camera=? WHERE title=? AND source=?",
                                         (source, self._name(source), i, base))
+                        if self.zones():  # la nouvelle caméra n'a pas les zones de l'ancienne
+                            self._rescore(self._name(source))
 
     def _identify_older(self):
         """Lit le nom incrusté des photos analysées avant cette fonction, pour les caméras à séparer."""
@@ -366,6 +449,8 @@ class Library:
                     self.state["done"] += 1
                 if self.stop_event.is_set() or not self._allowed():
                     break
+        for camera in {self._name(s) for b in bases for _, _, s in self.titles[b] if s} if self.zones() else ():
+            self._rescore(camera)
 
     def _cached(self, key, compute):
         """Garde un résultat tant que la base ne change pas, ou 5 s pendant une analyse ou une action groupée."""
@@ -720,6 +805,7 @@ class Library:
         base = f"{prefix} · {got['full'][0]}×{got['full'][1]}"
         got["title"] = self._title(base, got["sig"])
         key = self._source_of(base, got["title"])
+        areas = self._areas(base, got["title"])
         ref = refs.get(key) if cfg["similar"] else None
         result = None
         if ref and abs(ref["taken"] - taken) <= cfg["similar_seconds"]:
@@ -728,8 +814,8 @@ class Library:
         if result:
             got["same_as"] = ref["id"]
         else:
-            result = detector.analyse(got["im"], cfg["deep"])
-        got["scores"], got["boxes"] = result
+            result = detector.analyse(got["im"], cfg["deep"], areas)
+        got["scores"], got["boxes"] = zones.adjust(*result, areas), result[1]
         # Seule une analyse directe sert de référence : les petits écarts ne s'additionnent pas.
         return None if got.get("same_as") else (key, {"taken": taken, "small": got["small"], "result": result})
 
@@ -742,8 +828,11 @@ class Library:
         end, length = 0.0, video.duration(path)
         value = lambda s: max(s[g] for g in kept)
 
+        areas = None
+
         def consider(at, im, found, boxes):
             nonlocal best
+            found = zones.adjust(found, boxes, areas)
             for g in scores:
                 scores[g] = max(scores[g], found[g])
             if best is None or value(found) > best[0]:
@@ -757,7 +846,10 @@ class Library:
                 if last is not None and area is None:
                     continue
                 last = small
-                consider(at, im, *detector.analyse(im, False))
+                if areas is None:
+                    base = f"{parse_name(item[0].rsplit('/', 1)[-1], item[2])[0]} · {full[0]}×{full[1]}"
+                    areas = self._areas(base, self._title(base, similar.title(im))) if self.zones() else []
+                consider(at, im, *detector.analyse(im, False, areas))
                 moving.append(((area[2] - area[0]) * (area[3] - area[1]) if area else 0, at, im))
                 if self.stop_event.is_set():
                     return {**got, "error": None}
@@ -766,7 +858,7 @@ class Library:
             # Rien de sûr : zoom sur les trois moments où l'image change le plus.
             if best and cfg["deep"] and best[0] < 0.5:
                 for _, at, im in sorted(moving, key=lambda m: -m[0])[:3]:
-                    consider(at, im, *detector.analyse(im, True))
+                    consider(at, im, *detector.analyse(im, True, areas))
             if best is None:
                 return {**got, "error": "Vidéo vide ou illisible"}
         except FileNotFoundError:
@@ -848,6 +940,7 @@ class Library:
     def _scan(self, quick):
         cfg = self.settings()
         engine = cfg["model"] + ("+zoom" if cfg["deep"] else "")
+        self._listed_at = time.time()
         files, complete = self._walk(recent=quick)
         known, trashed = self._known()
         todo = self._pending(files, engine, known, trashed, quick)
@@ -860,7 +953,8 @@ class Library:
                 gone.append(r["id"])
         self._forget(gone)
         self.state.update(phase="analysing", total=len(todo), done=0)
-        self._ahead = Counter(int(self._taken(i)) for i in todo) if cfg["trash_empty"] else Counter()
+        self._ahead = Counter(int(self._taken(i)) for i in todo)
+        self._refused.clear()
         stored, unread = self._run(todo, engine, cfg, quick) if todo else (set(), 0)
         if unread:
             complete = set()
@@ -895,32 +989,48 @@ class Library:
         cfg = self.settings()
         # Tant que l'analyse n'est pas complète, une photo voisine peut encore changer un verdict.
         if complete and not self.state["paused"] and cfg["auto_trash"]:
-            self.trash(self.select_ids("false"), auto=True)
+            with self.lock:  # sauf les images à relire après un changement de zones
+                unsure = {r[0] for r in self.db.execute("SELECT id FROM images WHERE model=''")}
+            self.trash([i for i in self.select_ids("false") if i not in unsure], auto=True)
         if cfg["retention_days"] > 0:
             self.purge(older_than=time.time() - cfg["retention_days"] * 86400, auto=True)
         if not self.state["paused"]:
             self._identify_older()
 
-    def _trash_empty(self, quick=False):
-        """Met à la corbeille les images de cette analyse où rien n'est détecté, si le réglage le demande."""
+    def _trash_empty(self, quick=False, limit=None):
+        """Met à la corbeille les faux positifs où rien n'est détecté, si le réglage le demande.
+
+        Le réglage et la liste sont relus à chaque appel : cocher la case agit même pendant une analyse,
+        et un redémarrage n'oublie rien.
+        """
         cfg = self.settings()
         if not cfg["trash_empty"]:
-            self._empty.clear()
             return
-        window, ready = cfg["neighbour_seconds"], []
-        for i, taken in list(self._empty.items()):
-            # Une voisine encore à analyser, ou en cours d'envoi, peut montrer un sujet : on attend.
-            # Une recherche rapide ne connaît que les fichiers de la dernière heure.
-            if time.time() - taken < window + 2 * MIN_AGE or quick and time.time() - taken > 3000:
-                continue
-            if window and any(self._ahead[t] for t in range(int(taken) - window, int(taken) + window + 1)):
-                continue
-            del self._empty[i]
-            row = self.get(i)
-            if row and row["kind"] == "false" and not row["subjects"] and not row["override"] and not row["trashed_at"]:
-                ready.append(i)
+        window, now = cfg["neighbour_seconds"], time.time()
+        # Un fichier arrivé après la lecture des dossiers peut être le voisin d'une image très récente.
+        newest = self._listed_at - window - 2 * MIN_AGE
+        # Une recherche rapide ne connaît que les fichiers de la dernière heure.
+        oldest = now - 3000 if quick else 0
+        ready, mounted = [], {}
+        with self.lock:
+            rows = self.db.execute("SELECT id,taken,path FROM images WHERE trashed=0 AND kind='false' AND subjects=0 AND model<>'' "
+                                   "AND taken BETWEEN ? AND ? ORDER BY taken DESC", (oldest, newest))
+            for r in rows:
+                # Une voisine, ou l'image elle-même, encore à analyser peut montrer un sujet : on attend.
+                second = int(r["taken"])
+                if r["id"] in self._refused or any(self._ahead[t] > 0 for t in range(second - window, second + window + 1)):
+                    continue
+                root = self._locate(r["path"])[0]
+                if root not in mounted:
+                    mounted[root] = root.is_dir()
+                if mounted[root]:
+                    ready.append(r["id"])
+                    if len(ready) == limit:
+                        break
         if ready:
-            self.trash(ready, auto=True, quiet=True)
+            self.trash(ready, auto=True, quiet=limit is not None or len(ready) < 100)
+            with self.lock:
+                self._refused.update(i for i in ready if (r := self.get(i)) and not r["trashed_at"])
 
     def _run(self, todo, engine, cfg, quick):
         """Analyse une liste de fichiers. Renvoie (identifiants enregistrés, nombre de lectures impossibles)."""
@@ -948,8 +1058,7 @@ class Library:
                     waiting.extendleft(reversed(new))
                     for i in new:
                         left[self._is_video(i)] += 1
-                        if cfg["trash_empty"]:
-                            self._ahead[int(self._taken(i))] += 1
+                        self._ahead[int(self._taken(i))] += 1
                     self.state["total"] += len(new)
                     fresh, watched = None, time.time()
                 while len(queue) < 16 and waiting:
@@ -965,8 +1074,6 @@ class Library:
                 if got["im"] is not None or got["error"]:
                     image_id, camera, taken = self._store(got, engine)
                     stored.add(image_id)
-                    if cfg["trash_empty"] and got["im"] is not None and max(got["scores"].values()) < 0.05:
-                        self._empty[image_id] = taken
                     if ref:
                         refs[ref[0]] = {**ref[1], "id": image_id}
                     span = (min(span[0], taken), max(span[1], taken)) if span else (taken, taken)
@@ -974,7 +1081,7 @@ class Library:
                         self._alert(camera, taken, got["scores"], is_video, cfg)
                 elif got["error"] is None and not self.stop_event.is_set():
                     unread += 1
-                if cfg["trash_empty"] and (got["im"] is not None or got["error"]):  # un fichier illisible sera relu
+                if got["im"] is not None or got["error"]:  # un fichier illisible sera relu
                     self._ahead[int(self._taken(item))] -= 1
                 now = time.time()
                 spent[is_video][0] += 1
@@ -986,7 +1093,7 @@ class Library:
                 self.state.update(done=self.state["done"] + 1, eta=eta)
                 if span and now - last > 5:
                     self.classify(span)
-                    self._trash_empty(quick)
+                    self._trash_empty(quick, limit=100)  # par petits lots, pour ne pas retarder l'analyse
                     span, last = None, now
             for future in queue:
                 future.cancel()
@@ -1062,7 +1169,12 @@ class Library:
             token = None
             if offset == 0 and tab in ("false", "review", "trash"):
                 token = self._remember_list(self.select_ids(tab, camera, folder, media, subject))
-        return {"count": count, "bytes": size, "list": token, "items": [{**dict(r), "boxes": json.loads(r["boxes"])} for r in rows]}
+        areas = self.zones()
+
+        def boxes(r):  # le dernier élément indique une détection ignorée
+            mine = areas.get(r["camera"], [])
+            return [[*b[:6], zones.ignored(b[2:6], mine)] for b in json.loads(r["boxes"])]
+        return {"count": count, "bytes": size, "list": token, "items": [{**dict(r), "boxes": boxes(r)} for r in rows]}
 
     def stats(self):
         cfg = self.settings()

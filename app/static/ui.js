@@ -71,6 +71,7 @@ const ICONS = {
   refresh: '<path d="M20 12a8 8 0 1 1-2.500-5.800M20 3v5h-5"/>',
   code: '<path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/>',
   heart: '<path d="M12 20S3.500 15 3.500 9A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 8.500 2c0 6-8.500 11-8.500 11z"/>',
+  mask: '<rect x="3.500" y="3.500" width="17" height="17" rx="2" stroke-dasharray="3.500 3"/><path d="M8 16l8-8"/>',
   send: '<path d="M3 11.500 21 4l-6.500 17-3.500-7zM11 14l10-10"/>',
 }
 // Uniquement pour le balisage constant de ces fichiers, jamais pour des données.

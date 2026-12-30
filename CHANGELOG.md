@@ -8,6 +8,9 @@
 - Tooltips on buttons, menus, filters and settings.
 - Symbols in buttons and menus.
 - Alerts in English when the interface is set to English.
+- Ignored zones, per camera: a detection there is a false positive. TriCam suggests some from your corrections and from objects that never move.
+- Automatic trash for images where nothing is detected: it now also covers images already analysed, and ticking the box takes effect even during an analysis.
+- The Enter key confirms a move to the trash. Permanent deletion still requires choosing the button.
 
 ## 1.6.0
 

@@ -19,7 +19,7 @@ class FakeDetector:
     def analyse_change(self, im, area, before):
         return None
 
-    def analyse(self, im, deep):
+    def analyse(self, im, deep, ignored_zones=()):
         FakeDetector.calls += 1
         s = im.getpixel((10, 10))[0] / 255
         return {"person": s, "vehicle": 0.0, "animal": 0.0}, [["person", s, 0, 0, 1, 1]]
@@ -323,31 +323,52 @@ def test_upgrade_from_previous_database(tmp_path):
         lib.db.close()
 
 
-def test_empty_images_go_to_trash_during_the_scan(lib):
+def test_empty_images_go_to_trash(lib):
     old = add(lib, "A26010407000010.jpg", 0)
     lib.scan()
+    assert old.exists()
     lib.save_settings({"trash_empty": True})
     alone, weak = add(lib, "A26010508000010.jpg", 0), add(lib, "A26010509000010.jpg", 30)
     beside, someone = add(lib, "A26010510000010.jpg", 0), add(lib, "A26010510000310.jpg", 250)
     lib.scan()
-    assert not alone.exists()
-    # Restent : une image d'avant le réglage, une détection faible, la voisine d'un sujet et le sujet.
-    assert old.exists() and weak.exists() and beside.exists() and someone.exists()
+    assert not alone.exists() and not old.exists()  # même analysée avant le réglage
+    # Restent : une détection faible, la voisine d'un sujet et le sujet.
+    assert weak.exists() and beside.exists() and someone.exists()
     assert lib.corrections()["rejected"] == 0
+    back = lib.select_ids("trash")
+    lib.restore(back)
+    lib.scan()
+    assert alone.exists() and old.exists()  # une image restaurée n'y retourne pas
+
+
+def test_trash_setting_works_during_a_scan(lib, monkeypatch):
+    """Cocher la case pendant une longue analyse agit tout de suite."""
+    paths = [add(lib, f"A260105080{m:02d}010.jpg", 0) for m in range(30)]
+    analyse, seen = L.Detector.analyse, []
+
+    def slow(self, im, deep, ignored_zones=()):
+        seen.append(1)
+        if len(seen) == 5:
+            lib.save_settings({"trash_empty": True})
+        if len(seen) == 25:
+            left.append(sum(p.exists() for p in paths))
+        return analyse(self, im, deep, ignored_zones)
+    left, clock = [], iter(range(10 ** 6))
+    monkeypatch.setattr(L.Detector, "analyse", slow)
+    lib.save_settings({"similar": False})
+    real = time.time
+    monkeypatch.setattr(L.time, "time", lambda: real() + next(clock))  # le tri a lieu toutes les 5 s
+    lib.scan()
+    assert left[0] < 30 and not any(p.exists() for p in paths)
 
 
 def test_empty_image_waits_for_its_unread_neighbours(lib):
-    lib.save_settings({"trash_empty": True})
     p = add(lib, "A26010508000010.jpg", 0)
-    moment = L.parse_name(p.name, 0)[1]
-    st = p.stat()
-    with lib.db:
-        i = lib.db.execute("INSERT INTO images(path,folder,camera,taken,size,mtime,model,verdict) VALUES(?,'','c',?,?,?,'m','false')",
-                           (p.name, moment, st.st_size, st.st_mtime)).lastrowid
-    lib._empty[i] = moment
-    lib._ahead[int(moment) + 3] = 1
+    lib.scan()
+    lib.save_settings({"trash_empty": True})
+    lib._ahead[int(L.parse_name(p.name, 0)[1]) + 3] = 1
     lib._trash_empty()
-    assert p.exists() and i in lib._empty
+    assert p.exists()
     lib._ahead.clear()
     lib._trash_empty(quick=True)  # ne sait rien des vieux fichiers : ne décide pas
     assert p.exists()

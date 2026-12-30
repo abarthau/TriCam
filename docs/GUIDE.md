@@ -57,7 +57,7 @@ An "all" button only applies to the list on screen: images that arrived since st
 
 To automate, open *Settings > Clean-up*:
 
-- **during the analysis**, immediately move images where nothing is detected to the trash (no subject reaches 5%); images analysed earlier are not affected;
+- move **images where nothing is detected** to the trash: no subject reaches 5%, or every detection is in an [ignored zone](#ignored-zones). Images already analysed are moved at the next analysis. A very recent image, or one with a neighbour still to analyse, waits a little;
 - **after each analysis**, move all false positives to the trash, weak detections included;
 - **delete** the content of the trash after a number of days.
 
@@ -106,6 +106,21 @@ Supported formats: `.jpg`, `.jpeg`, `.png`, `.264`, `.265`, `.avi`, `.mp4`, `.mk
 ![Settings, cameras tab](images/en/reglages-cameras.png)
 
 TriCam recognises cameras by file name and image size. If several cameras share both, it separates them by the name printed at the top left of the image. Two rows with the same name are merged.
+
+## Ignored zones
+
+A flag, a tree or a parked car is sometimes detected again and again in the same place. In *Settings > Cameras*, **Ignored zones** lets you outline that place for one camera:
+
+![Drawing ignored zones](images/en/zones.png)
+
+- Draw a rectangle on the image. You can move it, resize it by its corner, or adjust it with the keyboard.
+- A detection with at least half its area in a zone no longer counts. A subject elsewhere in the image still counts.
+- TriCam **suggests zones** with dashed lines: where you rejected at least three detections, and where the same object stayed still for several days. Nothing is added without your consent.
+- From an enlarged photo, **Ignore this spot…** outlines the detection directly.
+
+When you save, the camera's images are reclassified. Some are read again at the next analysis, to look for a subject the ignored object may have hidden. Deleting a zone restores the classification. Alerts take zones into account.
+
+A person walking through a zone is ignored too: draw tightly, and avoid places where people pass.
 
 ## Receive alerts
 

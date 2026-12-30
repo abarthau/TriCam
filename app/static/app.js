@@ -31,6 +31,8 @@ const duration = s => s >= 5400 ? T('environ {n} h', {n: Math.round(s / 3600)}) 
 let toastTimer
 function toast(text) {
   $('toast').textContent = text; $('toast').classList.add('on')
+  // Rouverte, la « popover » passe devant les fenêtres de dialogue.
+  if ($('toast').showPopover) { if ($('toast').matches(':popover-open')) $('toast').hidePopover(); $('toast').showPopover() }
   clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('on'), 5000)
 }
 const guard = fn => async (...a) => { try { return await fn(...a) } catch (e) { toast(e.message) } }
@@ -42,6 +44,8 @@ function ask(title, text, ok, danger, symbol = 'bin') {
   $('cTitle').textContent = title; $('cText').textContent = text; face($('cOk'), symbol, ok)
   $('cOk').className = danger ? 'danger' : 'primary'
   const d = $('confirm'); d.showModal()
+  // Entrée confirme, sauf pour une suppression définitive : il faut alors choisir le bouton.
+  d.querySelector(danger ? '[value=no]' : '#cOk').focus()
   // L'événement « close » attend un rafraîchissement de l'écran : on écoute le bouton et Échap.
   return new Promise(res => { d.querySelector('form').onsubmit = e => res(e.submitter?.value === 'yes'); d.oncancel = () => res(false) })
 }
@@ -68,6 +72,7 @@ function why(i) {
   if (i.override) return i.override === 'keep' ? T('Gardée par vous') : T('Écartée par vous')
   const best = Object.keys(NAMES).map(k => [k, i[k] || 0]).sort((a, b) => b[1] - a[1])[0]
   if (i.near) return T("Proche d'une image à conserver")
+  if (best[1] < .05 && i.boxes.some(b => b[6] && b[1] >= .15)) return T('Détection dans une zone ignorée')
   return best[1] < .05 ? T('Rien détecté') : `${NAMES[best[0]]} ${pct(Math.round(best[1] * 100))}`
 }
 const when = i => new Date(i.taken * 1000).toLocaleString(LOCALE, {dateStyle: 'short', timeStyle: 'medium'})
@@ -173,14 +178,15 @@ function show(n) {
   const it = items[n], img = $('vImg')
   $('vTitle').textContent = `${when(it)} · ${it.camera} · ${why(it)} · ${it.path}`
   stopVideo(); $('boxes').replaceChildren(); $('frame').style.visibility = 'hidden'
-  img.onload = () => { $('frame').style.visibility = ''; fit(); $('boxes').replaceChildren(...it.boxes.filter(b => b[1] >= .15).map(([k, s, x1, y1, x2, y2]) => {
-    const i = el('i', {}, el('b', {textContent: `${NAMES[k]} ${pct(Math.round(s * 100))}`}))
+  img.onload = () => { $('frame').style.visibility = ''; fit(); $('boxes').replaceChildren(...it.boxes.filter(b => b[1] >= .15).map(([k, s, x1, y1, x2, y2, off]) => {
+    const i = el('i', {className: off ? 'off' : ''}, el('b', {textContent: `${NAMES[k]} ${pct(Math.round(s * 100))}${off ? ` (${T('ignorée')})` : ''}`}))
     Object.assign(i.style, {left: x1 * 100 + '%', top: y1 * 100 + '%', width: (x2 - x1) * 100 + '%', height: (y2 - y1) * 100 + '%'}); return i })) }
   img.onerror = () => { $('vTitle').textContent = T("Impossible d'afficher {path}", {path: it.path}) }
   img.src = `api/image/${it.id}`; img.alt = T('Image du {date}', {date: when(it)})
   const act = it.media === 'video' && !it.error ? [button(T('Lire la vidéo (Espace)'), () => playVideo(it), '', 'play', T('Lecture et pause'))] : []
   if (tab === 'trash') act.push(button(T('Restaurer (G)'), () => decide('restore'), 'primary', 'undo', T('Remettre cette image à sa place')))
-  else if (tab !== 'error') act.push(button(T('À conserver (G)'), () => decide('keep'), '', 'check', T('Garder cette image et passer à la suivante')), button(T('Corbeille (Suppr)'), () => decide('trash'), 'primary', 'bin', T('Écarter cette image et passer à la suivante')))
+  else if (tab !== 'error') act.push(button(T('À conserver (G)'), () => decide('keep'), '', 'check', T('Garder cette image et passer à la suivante')), button(T('Corbeille (Suppr)'), () => decide('trash'), 'primary', 'bin', T('Écarter cette image et passer à la suivante')),
+    button(T('Ignorer cet endroit…'), () => openZones(it.camera, it, it.boxes.find(b => !b[6] && b[1] >= .15)), '', 'mask', T('Ne plus compter les détections à cet endroit pour cette caméra')))
   $('vActions').replaceChildren(...act)
   if (!$('viewer').open) $('viewer').showModal()
 }
@@ -221,6 +227,8 @@ async function decide(action) {
     if (items.length) show(Math.min(current, items.length - 1)); else $('viewer').close()
   } finally { deciding = false }
 }
+// Une touche Entrée restée enfoncée ne doit pas confirmer à peine la question posée.
+$('confirm').onkeydown = e => { if (e.key === 'Enter' && e.repeat) e.preventDefault() }
 $('viewer').onclick = guard(async e => {
   const v = e.target.closest('[data-v]')?.dataset.v
   if (v === 'close') $('viewer').close(); else if (v) await step(v === 'next' ? 1 : -1)

@@ -25,7 +25,7 @@ def page_texts():
         for m in re.finditer(r"\bT\(" + TEXT, code):
             found.add((m[1] or m[2] or "").replace("\\'", "'"))
         for m in re.finditer(r"\bP\([^'\"]*" + TEXT + r",\s*" + TEXT, code):
-            found |= {m[1], m[3]}
+            found |= {m[1] or m[2], m[3] or m[4]}
 
     class Page(HTMLParser):
         def handle_starttag(self, tag, attrs):
@@ -52,6 +52,8 @@ def test_symbols_exist():
 
 
 CASES = {
+    "Allée : 2 zone(s)": "Allée: 2 zone(s)",
+    "Pas plus de 20 zones par caméra.": "No more than 20 zones per camera.",
     "Réglages modifiés": "Settings changed",
     "corbeille automatique : non → oui ; skin : auto → ocean": "automatic trash: no → yes; skin: auto → ocean",
     "personnes : 20 et 50 % → 30 et 60 %": "people: 20% and 50% → 30% and 60%",

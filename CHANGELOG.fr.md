@@ -8,6 +8,9 @@
 - Infobulles sur les boutons, les menus, les filtres et les réglages.
 - Symboles dans les boutons et les menus.
 - Alertes en anglais si l'interface est réglée sur English.
+- Zones à ignorer, par caméra : une détection à cet endroit est un faux positif. TriCam en propose d'après vos corrections et les objets immobiles.
+- Corbeille automatique des images où rien n'est détecté : elle concerne maintenant aussi les images déjà analysées, et cocher la case agit même pendant une analyse.
+- La touche Entrée confirme la mise à la corbeille. Pour une suppression définitive, il faut toujours choisir le bouton.
 
 ## 1.6.0
 

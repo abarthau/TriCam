@@ -93,7 +93,8 @@ function showCameras(cams) {
     const input = el('input', {type: 'text', maxLength: 60, placeholder: c.source, defaultValue: c.name, value: c.name})
     input.dataset.source = c.source
     return tipped(el('label', {className: 'cam'}, c.sample ? el('img', {src: `api/thumb/${c.sample.id}?v=${c.sample.taken}-${c.sample.id}`, alt: ''}) : el('span'),
-      el('span', {}, input, el('small', {textContent: `${c.source} · ${P(c.count, '{n} fichier', '{n} fichiers')}`}))), T('Nom affiché dans les listes, les graphiques et les alertes'))
+      el('span', {}, input, el('small', {textContent: `${c.source} · ${P(c.count, '{n} fichier', '{n} fichiers')}`}),
+        smallButton(c.zones ? T('Zones à ignorer ({n})', {n: c.zones}) : T('Zones à ignorer'), () => openZones(c.name || c.source), '', 'mask', T("Endroits de l'image où une détection est toujours un faux positif")))), T('Nom affiché dans les listes, les graphiques et les alertes'))
   }))
   if (!cams.length) $('cams').append(el('p', {textContent: T('Les caméras apparaîtront après la première analyse.')}))
 }

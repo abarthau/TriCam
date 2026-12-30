@@ -287,6 +287,24 @@ def rename_cameras(names: dict[str, str]):
     return library.rename_cameras(names)
 
 
+class Zones(BaseModel):
+    camera: str = Field(max_length=200)
+    zones: list[tuple[float, float, float, float]] = Field(max_length=20)
+
+
+@app.get("/api/zones")
+def get_zones(camera: str):
+    return library.zone_info(camera)
+
+
+@app.put("/api/zones")
+def put_zones(body: Zones):
+    try:
+        return {"changed": library.set_zones(body.camera, body.zones)}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
 @app.get("/api/folders")
 def folders(path: str = ""):
     try:

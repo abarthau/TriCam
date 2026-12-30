@@ -57,7 +57,7 @@ Un bouton « Tout… » ne concerne que la liste affichée : les images arrivée
 
 Pour automatiser, ouvrez *Réglages > Nettoyage* :
 
-- **pendant l'analyse**, mettre aussitôt à la corbeille les images où rien n'est détecté (aucun sujet n'atteint 5 %) ; les images analysées auparavant ne sont pas concernées ;
+- mettre à la corbeille les **images où rien n'est détecté** : aucun sujet n'atteint 5 %, ou toutes les détections sont dans une [zone à ignorer](#zones-à-ignorer). Les images déjà analysées partent à l'analyse suivante. Une image très récente, ou dont une voisine reste à analyser, attend un peu ;
 - **après chaque analyse**, mettre à la corbeille tous les faux positifs, détections faibles comprises ;
 - **supprimer** le contenu de la corbeille après un certain nombre de jours.
 
@@ -106,6 +106,21 @@ Formats lus : `.jpg`, `.jpeg`, `.png`, `.264`, `.265`, `.avi`, `.mp4`, `.mkv` et
 ![Réglages, onglet Caméras](images/reglages-cameras.png)
 
 TriCam reconnaît les caméras au nom des fichiers et à la taille des images. Si plusieurs caméras partagent les deux, il les sépare d'après le nom incrusté en haut à gauche de l'image. Deux lignes de même nom sont réunies.
+
+## Zones à ignorer
+
+Un drapeau, un arbre ou une voiture garée est parfois détecté sans cesse au même endroit. Dans *Réglages > Caméras*, **Zones à ignorer** permet d'entourer cet endroit pour une caméra :
+
+![Dessin des zones à ignorer](images/zones.png)
+
+- Tracez un rectangle sur l'image. Il se déplace, s'agrandit par son coin et se règle aussi au clavier.
+- Une détection dont au moins la moitié est dans une zone ne compte plus. Un sujet ailleurs sur l'image compte toujours.
+- TriCam **propose des zones** en pointillés : là où vous avez écarté au moins trois détections, et là où un même objet est resté immobile plusieurs jours. Rien n'est ajouté sans votre accord.
+- Depuis une photo agrandie, **Ignorer cet endroit…** entoure directement la détection.
+
+À l'enregistrement, les images de la caméra sont reclassées. Certaines sont relues à l'analyse suivante, pour chercher un sujet que l'objet ignoré aurait masqué. Supprimer une zone rétablit le classement. Les alertes tiennent compte des zones.
+
+Une personne qui passe dans une zone est ignorée aussi : dessinez au plus juste, et évitez les lieux de passage.
 
 ## Recevoir des alertes
 

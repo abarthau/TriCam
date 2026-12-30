@@ -27,6 +27,7 @@ A motion-detecting camera also triggers on rain, leaves, insects and reflections
 - **Sort**: each photo or video is filed as a false positive, to review, or to keep.
 - **Filter** by camera, folder and subject: person, animal, vehicle or nothing.
 - **Learn from your corrections**: the thresholds adjust when you discard an image that was kept by mistake.
+- **Ignore zones**: outline a tree or a flag and its detections no longer count. TriCam suggests zones itself.
 - **Clean up safely**: discarded files go to a trash folder and can be restored. By default, nothing is moved or deleted unless you ask.
 - **Read videos**, including the `.264` and `.265` formats specific to some cameras.
 - **Work fast**: near-identical photos from a burst are processed together, and the analysis can be limited to certain hours.
