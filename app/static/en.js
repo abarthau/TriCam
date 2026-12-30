@@ -1,6 +1,16 @@
 'use strict'
 // Textes anglais de l'interface. Un texte absent reste en français ; tests/test_language.py le signale.
 const EN = {
+"Ignorer les sujets plus petits que": "Ignore subjects smaller than",
+"de l'image": "of the image",
+"Taille du plus grand côté, comparé à celui de l'image. Une personne debout qui occupe un dixième de la hauteur mesure 10 %. 0 % : désactivé": "Size of the longest side, compared with that of the image. A standing person who takes up a tenth of the height measures 10%. 0%: off",
+"Les détections minuscules sont souvent fausses. Baissez cette taille si une caméra surveille un endroit éloigné : un sujet ignoré classe l'image en faux positif.": "Tiny detections are often wrong. Lower this size if a camera watches a distant area: an ignored subject makes the image a false positive.",
+"Détection trop petite": "Detection too small",
+"trop petit : {n}": "too small: {n}",
+"Masquer les cadres": "Hide the frames",
+"Afficher les cadres": "Show the frames",
+"Cadres autour des détections (touche C)": "Frames around detections (C key)",
+"Mise à la corbeille automatique en échec pour {n} ({reason}). Nouvel essai dans quelques minutes.": "Automatic move to the trash failed for {n} ({reason}). Trying again in a few minutes.",
 "Regrouper les semblables": "Group similar images",
 "Une seule vignette pour les images de même aspect d'une caméra, prises à quelques jours d'intervalle": "One thumbnail for images from a camera that look alike, taken within a few days",
 "{n} groupe": "{n} group",
@@ -75,7 +85,7 @@ const EN = {
 "{part} des fichiers sont analysés : {a} sur {b}.": "{part} of files are analysed: {a} of {b}.",
 "À la corbeille": "In the trash",
 "Étendre à toute la largeur": "Extend to full width",
-"Aucun sujet n'atteint 5 %, ou toutes les détections sont dans une zone à ignorer. Les images restent restaurables depuis la corbeille": "No subject reaches 5%, or every detection is in an ignored zone. Images can still be restored from the trash",
+"Aucun sujet n'atteint 5 %, ou toutes les détections sont trop petites ou dans une zone à ignorer. Les images restent restaurables depuis la corbeille": "No subject reaches 5%, or every detection is too small or in an ignored zone. Images can still be restored from the trash",
 "Mettre à la corbeille les images où rien n'est détecté, y compris celles déjà analysées": "Move images where nothing is detected to the trash, including those already analysed",
 "Détection dans une zone ignorée": "Detection in an ignored zone",
 "ignorée": "ignored",
@@ -584,6 +594,7 @@ const EN_SERVER = {
 "seuil « à vérifier »": "\"to review\" threshold",
 "seuil « à conserver »": "\"to keep\" threshold",
 "images voisines (s)": "neighbouring images (s)",
+"taille minimale d'un sujet": "minimum subject size",
 "intervalle d'analyse (min)": "analysis interval (min)",
 "corbeille automatique": "automatic trash",
 "corbeille pendant l'analyse": "trash during analysis",

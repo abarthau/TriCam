@@ -82,7 +82,7 @@ function why(i) {
   if (i.hints?.match(/(^|[^-])1/) && i.verdict === 'review' && !i.near) return T('Ressemble à des images que vous avez gardées')
   const best = Object.keys(NAMES).map(k => [k, i[k] || 0]).sort((a, b) => b[1] - a[1])[0]
   if (i.near) return T("Proche d'une image à conserver")
-  if (best[1] < .05 && i.boxes.some(b => b[6] && b[1] >= .15)) return T('Détection dans une zone ignorée')
+  if (best[1] < .05 && i.boxes.some(b => b[6] && b[1] >= .15)) return i.boxes.some(b => b[6] === 1 && b[1] >= .15) ? T('Détection dans une zone ignorée') : T('Détection trop petite')
   return best[1] < .05 ? T('Rien détecté') : `${NAMES[best[0]]} ${pct(Math.round(best[1] * 100))}`
 }
 const when = i => new Date(i.taken * 1000).toLocaleString(LOCALE, {dateStyle: 'short', timeStyle: 'medium'})
@@ -178,10 +178,11 @@ function options(select, first, values, label = v => v) {
   if (values.includes(old)) select.value = old
 }
 
-async function go(k) { tab = k; $('hint').textContent = TABS.find(t => t[0] === k)[2]; await refresh(); await load() }
+async function go(k) { tab = k; await refresh(); await load() }
 
 async function refresh() {
   stats = await api('stats')
+  $('hint').textContent = TABS.find(t => t[0] === tab)[2] + (tab === 'false' && stats.refused ? ' ' + T('Mise à la corbeille automatique en échec pour {n} ({reason}). Nouvel essai dans quelques minutes.', {n: plural(stats.refused.count), reason: S(stats.refused.reason)}) : '')
   updateProgress()
   $('tabs').replaceChildren(...TABS.filter(([k]) => k !== 'error' || stats.tabs.error || tab === 'error').map(([k, name, , symbol, tip]) => {
     const b = tipped(el('button', {onclick: guard(() => go(k))}, icon(symbol), name, ...(['dashboard', 'timeline', 'journal'].includes(k) ? [] : [el('small', {textContent: nf.format(stats.tabs[k]?.count || 0)})])), tip)
@@ -209,7 +210,7 @@ function show(n) {
   $('vTitle').textContent = `${when(it)} · ${it.camera} · ${why(it)} · ${it.path}` + (it.ids ? ` · ${T('groupe de {n}', {n: plural(it.ids.length)})}` : '')
   stopVideo(); $('boxes').replaceChildren(); $('frame').style.visibility = 'hidden'
   img.onload = () => { $('frame').style.visibility = ''; fit(); $('boxes').replaceChildren(...it.boxes.filter(b => b[1] >= .15).map(([k, s, x1, y1, x2, y2, off]) => {
-    const i = el('i', {className: off ? 'off' : ''}, el('b', {textContent: `${NAMES[k]} ${pct(Math.round(s * 100))}${off ? ` (${T('ignorée')})` : ''}`}))
+    const i = el('i', {className: off ? 'off' : ''}, el('b', {textContent: `${NAMES[k]} ${pct(Math.round(s * 100))}${off ? ` (${off === 2 ? T('trop petit : {n}', {n: pct(Math.round(Math.max(x2 - x1, y2 - y1) * 100))}) : T('ignorée')})` : ''}`}))
     Object.assign(i.style, {left: x1 * 100 + '%', top: y1 * 100 + '%', width: (x2 - x1) * 100 + '%', height: (y2 - y1) * 100 + '%'}); return i })) }
   img.onerror = () => { $('vTitle').textContent = T("Impossible d'afficher {path}", {path: it.path}) }
   img.src = `api/image/${it.id}`; img.alt = T('Image du {date}', {date: when(it)})
@@ -267,12 +268,20 @@ async function decide(action) {
 }
 // Une touche Entrée restée enfoncée ne doit pas confirmer à peine la question posée.
 $('confirm').onkeydown = e => { if (e.key === 'Enter' && e.repeat) e.preventDefault() }
+// Cadres autour des détections : le choix vaut pour toutes les images, sur ce navigateur.
+function frames(on) {
+  localStorage.setItem('tricam-frames', on ? '1' : '0'); $('boxes').hidden = !on
+  tipped(face($('boxesBtn'), on ? 'hide' : 'eye', on ? T('Masquer les cadres') : T('Afficher les cadres')), T('Cadres autour des détections (touche C)'))
+}
+$('boxesBtn').onclick = () => frames($('boxes').hidden)
+frames(localStorage.getItem('tricam-frames') !== '0')
 $('viewer').onclick = guard(async e => {
   const v = e.target.closest('[data-v]')?.dataset.v
   if (v === 'close') $('viewer').close(); else if (v) await step(v === 'next' ? 1 : -1)
 })
 $('viewer').onkeydown = guard(async e => {
   if (e.key === ' ' && items[current]?.media === 'video' && !items[current].error) { e.preventDefault(); playVideo(items[current]) }
+  else if (e.key.toLowerCase() === 'c' && !e.ctrlKey && !e.metaKey) frames($('boxes').hidden)
   else if (e.key === 'ArrowRight') await step(1)
   else if (e.key === 'ArrowLeft') await step(-1)
   else if (e.key.toLowerCase() === 'g' && tab !== 'error') await decide(tab === 'trash' ? 'restore' : 'keep')

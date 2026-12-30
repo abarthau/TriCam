@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 1.8.0
+
+- Adjustable minimum subject size: by default, a detection smaller than 8% of the image no longer counts. Images already analysed are reclassified at the first analysis.
+- Viewer: a button, or the C key, hides the frames around detections.
+- Automatic trash for images where nothing is detected: ticking the box takes effect at once, even with no analysis running. A photo no longer waits for a nearby video or an unreadable file. A failed move is tried again after ten minutes and reported in *False positives*.
+
 ## 1.7.0
 
 - English interface, with a button at the top of the page and a choice in *Settings > Appearance*. By default, TriCam follows the browser's language.

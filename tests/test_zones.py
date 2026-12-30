@@ -30,7 +30,7 @@ def test_zones_reclassify_a_camera(lib):  # noqa: F811
     camera = next(c["name"] or c["source"] for c in lib.cameras() if c["source"].startswith("A"))
     assert lib.set_zones(camera, [[0, 0, 1, 1]]) == 1
     assert verdicts(lib)[seen.name] == "false" and verdicts(lib)[other.name] == "keep"
-    assert lib.list("false")["items"][0]["boxes"][0][6] is True
+    assert lib.list("false")["items"][0]["boxes"][0][6] == 1
     assert lib._known()[0][seen.name]["model"] == ""  # un sujet sûr est masqué : l'image sera relue
     later = add(lib, "A26010509000010.jpg", 250)  # une nouvelle image respecte la zone
     lib.scan()
@@ -59,3 +59,12 @@ def test_suggestions():
     # Rien là où un sujet a été confirmé, ni là où une zone existe déjà.
     assert not zones.suggest(rejected, [], [flag], []) and not zones.suggest(rejected, [], [], [flag])
     assert not zones.suggest([(i, flag) for i in range(9)], [], [], [])  # une seule rafale
+
+
+def test_tiny_detections_do_not_count():
+    rules = zones.Rules([LEFT], 0.08)
+    tiny, thin, near = [0.6, 0.5, 0.62, 0.55], [0.6, 0.5, 0.62, 0.6], [0.05, 0.5, 0.07, 0.55]
+    assert [zones.hidden(b, rules) for b in (tiny, thin, near)] == [2, 0, 1]
+    boxes = [["person", 0.9, *tiny], ["person", 0.3, *thin]]
+    small = zones.adjust({"person": 0.9}, boxes, rules)
+    assert small == {"person": 0.3} and zones.adjust(small, boxes, zones.Rules()) == {"person": 0.9}

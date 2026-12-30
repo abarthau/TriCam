@@ -2,6 +2,12 @@
 
 # Versions
 
+## 1.8.0
+
+- Taille minimale des sujets, réglable : par défaut, une détection plus petite que 8 % de l'image ne compte plus. Les images déjà analysées sont reclassées à la première analyse.
+- Visionneuse : un bouton, ou la touche C, masque les cadres autour des détections.
+- Corbeille automatique des images où rien n'est détecté : cocher la case agit tout de suite, même hors analyse. Une photo n'attend plus une vidéo voisine, ni un fichier illisible. Un déplacement raté est retenté au bout de dix minutes et signalé dans *Faux positifs*.
+
 ## 1.7.0
 
 - Interface en anglais, avec un bouton en haut de la page et un choix dans *Réglages > Apparence*. Par défaut, TriCam suit la langue du navigateur.
