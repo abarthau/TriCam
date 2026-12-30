@@ -24,7 +24,7 @@ USER, PASSWORD = os.getenv("TRICAM_USER", "admin"), os.getenv("TRICAM_PASSWORD",
 library = Library(os.getenv("TRICAM_IMAGES", "/images"), os.getenv("TRICAM_DATA", "/data"),
                   os.getenv("TRICAM_MODELS", "/models"), os.getenv("TRICAM_SOURCES", "/sources"))
 
-Tab = Literal["false", "review", "keep", "error", "trash"]
+Tab = Literal["false", "review", "keep", "archive", "favorite", "error", "trash"]
 Subject = Literal["person", "vehicle", "animal", "none"]
 
 
@@ -148,6 +148,16 @@ class Selection(BaseModel):
     subject: Subject | None = None
     expected: int | None = None
     shown: str | None = None  # jeton de la liste affichée
+    favorites: bool = False  # mettre aussi les favoris choisis à la corbeille
+
+
+class Archive(Selection):
+    value: bool = True
+
+
+class Favorite(BaseModel):
+    ids: list[int]
+    value: bool = True
 
 
 class Override(BaseModel):
@@ -412,7 +422,23 @@ def override(body: Override):
 
 @app.post("/api/trash")
 def trash(sel: Selection):
-    return library.trash(resolve(sel, ("false", "review")))
+    ids = resolve(sel, ("false", "review"))
+    if favorites := library.favorites(ids):
+        if sel.ids is None:  # « Tout mettre à la corbeille » laisse les favoris en place
+            ids = [i for i in ids if i not in favorites]
+        elif not sel.favorites:  # l'interface demande confirmation
+            return {"done": 0, "failed": 0, "errors": [], "adjusted": [], "favorites": len(favorites)}
+    return library.trash(ids)
+
+
+@app.post("/api/archive")
+def archive(body: Archive):
+    return library.archive(resolve(body, ("keep",) if body.value else ("archive",)), body.value)
+
+
+@app.post("/api/favorite")
+def favorite(body: Favorite):
+    return library.set_favorite(body.ids, body.value)
 
 
 @app.post("/api/restore")

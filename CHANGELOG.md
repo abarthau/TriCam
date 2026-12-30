@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 1.9.0
+
+- Archive: images *to keep* can be filed in a separate tab, then moved back to *To keep*. The files do not move.
+- Favourites: a star on each image, and a tab that shows only those. A favourite is never moved to the trash automatically.
+- **Select all**: one button selects every image shown in a list.
+
 ## 1.8.0
 
 - Adjustable minimum subject size: by default, a detection smaller than 8% of the image no longer counts. Images already analysed are reclassified at the first analysis.

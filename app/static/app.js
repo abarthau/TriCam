@@ -5,6 +5,8 @@ const TABS = [
   ['false', T('Faux positifs'), T("Aucun sujet détecté. Parcourez la liste, puis mettez-la à la corbeille."), 'leaf', T('Images sans sujet : pluie, feuilles, insectes…')],
   ['review', T('À vérifier'), T("Détection incertaine, ou image prise juste avant ou après une image à conserver."), 'eye', T('Images dont TriCam doute : à vous de décider')],
   ['keep', T('À conserver'), T("Un sujet a été détecté. Cliquez sur les photos pour les sélectionner (Maj + clic pour une série), ou sur « Agrandir » pour les voir en grand."), 'check', T('Images où un sujet est détecté')],
+  ['favorite', T('Favoris'), T("Images marquées d'une étoile, archives comprises. Elles ne partent jamais à la corbeille automatiquement."), 'star', T('Vos images marquées d\'une étoile')],
+  ['archive', T('Archives'), T("Images rangées hors de « À conserver ». Les fichiers restent à leur place, et vous pouvez les y remettre à tout moment."), 'archive', T('Images à conserver que vous avez rangées')],
   ['trash', T('Corbeille'), T("Les fichiers sont dans le dossier .tricam-corbeille du partage. L'espace est libéré quand vous la videz."), 'bin', T('Images écartées, encore récupérables')],
   ['timeline', T('Frise'), '', 'timeline', T('Enregistrements par date, analysés ou en attente')],
   ['journal', T('Journal'), '', 'book', T('Analyses, suppressions, alertes et réglages, du plus récent au plus ancien')],
@@ -65,7 +67,7 @@ async function load(append = false) {
   const mine = ++request
   const r = await api('images?' + new URLSearchParams({tab, offset: append ? loaded() : 0, limit: PAGE, ...filters(), ...($('grouped').checked && {grouped: true})}))
   if (mine !== request || $('gallery').hidden) return
-  if (!append) { items = []; selected.clear(); lastPick = null; listed = {list: r.list, count: r.count} }
+  if (!append) { items = []; selected.clear(); lastPick = null; listed = {list: r.list, count: r.count, favorites: r.favorites} }
   const known = new Set(items.map(i => i.id))
   items.push(...r.items.filter(i => !known.has(i.id)))
   total = r.groups ?? r.count
@@ -77,7 +79,8 @@ async function load(append = false) {
 
 function why(i) {
   if (i.error) return S(i.error)
-  if (i.override) return i.override === 'keep' ? T('Gardée par vous') : T('Écartée par vous')
+  if (i.override === 'archive' && tab === 'favorite') return T('Archivée')
+  if (i.override && i.override !== 'archive') return i.override === 'keep' ? T('Gardée par vous') : T('Écartée par vous')
   if (i.hints?.includes('-1') && i.verdict !== 'keep' && !i.near) return T('Ressemble à des images que vous avez écartées')
   if (i.hints?.match(/(^|[^-])1/) && i.verdict === 'review' && !i.near) return T('Ressemble à des images que vous avez gardées')
   const best = Object.keys(NAMES).map(k => [k, i[k] || 0]).sort((a, b) => b[1] - a[1])[0]
@@ -88,7 +91,7 @@ function why(i) {
 const when = i => new Date(i.taken * 1000).toLocaleString(LOCALE, {dateStyle: 'short', timeStyle: 'medium'})
 
 function render() {
-  const g = $('grid'), clickSelects = tab === 'keep'; g.replaceChildren()
+  const g = $('grid'), clickSelects = tab === 'keep' || tab === 'archive'; g.replaceChildren()
   items.forEach((it, n) => {
     const on_ = idsOf(it).every(i => selected.has(i)), box = el('input', {type: 'checkbox', checked: on_})
     box.setAttribute('aria-label', T('Sélectionner {path}', {path: it.path}))
@@ -106,6 +109,7 @@ function render() {
     const open = el('button', {className: 'open', onclick: e => clickSelects ? pick(!idsOf(it).every(i => selected.has(i)), e.shiftKey) : show(n)}, el('img', {src: `api/thumb/${it.id}?v=${it.taken}-${it.id}`, loading: 'lazy', alt: it.error ? T('Aperçu impossible') : T('Image du {date}', {date: when(it)})}))
     if (clickSelects) open.setAttribute('aria-pressed', on_)
     g.append(tipped(el('div', {className: 'card' + (on_ ? ' sel' : '') + (it.ids ? ' stacked' : it.inside ? ' inside' : '')}), it.path)); g.lastChild.append(open, tipped(el('label', {className: 'pick'}, box), T('Sélectionner (Maj + clic : toute la série)')),
+      ...(starred() ? [starButton(it)] : []),
       ...(clickSelects ? [button(T('Agrandir'), () => show(n), 'zoom', 'zoom', T('Voir en grand'))] : []),
       ...(it.media === 'video' ? [el('span', {className: 'badge', textContent: `▶ ${Math.max(1, Math.round(it.duration || 0))} s`})] : []),
       el('div', {className: 'meta'}, el('div', {textContent: when(it)}), el('div', {className: 'why', textContent: why(it)}), ...(it.ids ? [button(P(it.ids.length, '{n} image', '{n} images'), () => unfold(it), 'fold', 'stack', T('Voir toutes les images de ce groupe'))] : it.first ? [button(T('Replier'), () => fold(it), 'fold', 'up', T('Revenir à une seule vignette pour ce groupe'))] : [])))
@@ -113,6 +117,28 @@ function render() {
   if (!items.length) g.append(el('p', {className: 'empty', textContent: stats?.scan.running ? T("Analyse en cours : les images arrivent ici au fur et à mesure.") : T('Aucune image ici.')}))
   $('more').replaceChildren(...(loaded() < total ? [button(T('Afficher la suite ({n} restantes)', {n: nf.format(total - loaded())}), () => load(true), '', 'down')] : []))
   renderActions()
+}
+
+// Favoris : l'étoile vaut pour l'image montrée, pas pour tout son groupe.
+const starred = () => tab !== 'trash' && tab !== 'error'
+function star(b, it, text) {
+  face(b, 'star', text ? (it.fav ? T('Retirer des favoris (F)') : T('Favori (F)')) : ''); b.classList.add('star')
+  b.setAttribute('aria-pressed', !!it.fav); b.setAttribute('aria-label', it.fav ? T('Retirer des favoris') : T('Ajouter aux favoris'))
+  return tipped(b, it.fav ? T('Retirer des favoris') : T('Ajouter aux favoris'))
+}
+function starButton(it, text) { const b = el('button'); b.onclick = guard(() => favorite(it)); b.dataset.fav = it.id; return star(b, it, text) }
+async function favorite(it) {
+  const value = !it.fav
+  await api('favorite', 'POST', {ids: [it.id], value}); it.fav = +value
+  for (const b of document.querySelectorAll(`[data-fav="${it.id}"]`)) star(b, it, !!b.closest('#viewer'))
+  if (listed.favorites !== undefined) listed.favorites += value ? 1 : -1
+  renderActions(); await refresh()
+}
+// Des favoris dans la sélection : le serveur ne touche à rien avant une confirmation.
+async function send(url, body) {
+  const r = await api(url, 'POST', body)
+  if (!r.favorites) return r
+  return await ask(T('Mettre aussi vos favoris à la corbeille ?'), P(r.favorites, 'La sélection contient {n} favori.', 'La sélection contient {n} favoris.'), T('Mettre à la corbeille')) ? api(url, 'POST', {...body, favorites: true}) : null
 }
 
 // Déplie un groupe sur place ; la première image garde de quoi le replier.
@@ -138,7 +164,8 @@ const adjusted = r => r.adjusted?.length ? ' ' + T('Seuils ajustés : {list}.', 
 async function run(url, body, verb) {
   const watch = setInterval(() => refresh().catch(() => {}), 1500) // avancement des grosses sélections
   let r
-  try { r = await api(url, 'POST', body) } catch (e) { await load().catch(() => {}); throw e } finally { clearInterval(watch) }
+  try { r = await send(url, body) } catch (e) { await load().catch(() => {}); throw e } finally { clearInterval(watch) }
+  if (!r) return
   toast(T('{verb} : {n}', {verb, n: plural(r.done)}) + (r.failed ? `, ${T('{n} en échec : {reason}', {n: r.failed, reason: S(r.errors[0])})}` : '.') + adjusted(r))
   await refresh(); await load()
 }
@@ -146,22 +173,30 @@ const mark = async (ids, value) => { const r = await api('override', 'POST', {id
 const PURGE_TEXT = T('Les fichiers seront supprimés définitivement. Cette action est irréversible.')
 
 function renderActions() {
-  const ids = [...selected], a = []
+  const ids = [...selected], a = [], shown = items.flatMap(idsOf)
+  if (tab !== 'error' && shown.some(i => !selected.has(i))) a.push(button(T('Tout sélectionner ({n})', {n: nf.format(new Set(shown).size)}), () => { for (const i of shown) selected.add(i); render() }, '', 'check', loaded() < total ? T('Sélectionner les images affichées. « Afficher la suite » en ajoute d\'autres') : T('Sélectionner toutes les images affichées')))
   if (ids.length) {
     a.push(button(T('Désélectionner'), () => { selected.clear(); render() }, '', 'cross', T('Annuler la sélection')))
     if (tab === 'trash') {
       a.push(button(T('Restaurer ({n})', {n: ids.length}), () => run('restore', {ids}, T('Restauration')), 'primary', 'undo', T('Remettre ces images à leur place, classées « à conserver »')))
       a.push(button(T('Supprimer définitivement ({n})', {n: ids.length}), async () => await ask(T('Supprimer {n} ?', {n: plural(ids.length)}), PURGE_TEXT, T('Supprimer définitivement'), true) && run('purge', {ids}, T('Suppression définitive')), 'danger', 'bin', T('Libère l\'espace. Irréversible')))
     } else if (tab !== 'error') {
-      if (tab !== 'keep') a.push(button(T('À conserver ({n})', {n: ids.length}), () => mark(ids, 'keep'), '', 'check', T('Classer ces images « à conserver ». Aide aussi à ajuster les seuils')))
-      if (tab !== 'false') a.push(button(T('Faux positif ({n})', {n: ids.length}), () => mark(ids, 'false'), '', 'leaf', T('Classer ces images en faux positifs, sans les déplacer')))
+      if (tab === 'favorite') a.push(button(T('Retirer des favoris ({n})', {n: ids.length}), () => run('favorite', {ids, value: false}, T('Retrait des favoris')), '', 'star', T('Enlever l\'étoile de ces images')))
+      else a.push(button(T('Favoris ({n})', {n: ids.length}), () => run('favorite', {ids}, T('Ajout aux favoris')), '', 'star', T('Marquer ces images d\'une étoile')))
+      if (tab === 'keep') a.push(button(T('Archiver ({n})', {n: ids.length}), () => run('archive', {ids}, T('Archivage')), '', 'archive', T('Ranger ces images dans les archives, sans déplacer les fichiers')))
+      if (tab === 'archive') a.push(button(T('Remettre dans « À conserver » ({n})', {n: ids.length}), () => run('archive', {ids, value: false}, T('Sortie des archives')), '', 'undo', T('Sortir ces images des archives')))
+      else if (tab !== 'keep') a.push(button(T('À conserver ({n})', {n: ids.length}), () => mark(ids, 'keep'), '', 'check', T('Classer ces images « à conserver ». Aide aussi à ajuster les seuils')))
+      if (tab !== 'false' && tab !== 'archive') a.push(button(T('Faux positif ({n})', {n: ids.length}), () => mark(ids, 'false'), '', 'leaf', T('Classer ces images en faux positifs, sans les déplacer')))
       a.push(button(T('Mettre à la corbeille ({n})', {n: ids.length}), () => run('trash', {ids}, T('Mise à la corbeille')), 'primary', 'bin', T('Les images restent récupérables depuis la corbeille')))
     }
   } else if (total) {
     // L'action porte sur la liste affichée : ce qui est arrivé depuis reste en place.
     const all = {tab, shown: listed.list, ...filters()}, total = listed.count, later = ' ' + T('Les images arrivées depuis ne sont pas concernées.')
-    if (tab === 'false' || tab === 'review') a.push(button(T('Tout mettre à la corbeille ({n})', {n: nf.format(total)}), async () =>
-      await ask(T('Mettre {n} à la corbeille ?', {n: plural(total)}), T('Vous pourrez les restaurer depuis la corbeille.') + later, T('Mettre à la corbeille')) && run('trash', all, T('Mise à la corbeille')), tab === 'false' ? 'primary' : '', 'bin', T('Toute la liste, y compris les images non affichées. Les filtres sont respectés')))
+    const spared = listed.favorites || 0
+    if (tab === 'keep') a.push(button(T('Tout archiver ({n})', {n: nf.format(total)}), async () =>
+      await ask(T('Archiver {n} ?', {n: plural(total)}), T('Vous pourrez les remettre dans « À conserver » depuis les archives.') + later, T('Archiver'), false, 'archive') && run('archive', all, T('Archivage')), '', 'archive', T('Toute la liste, y compris les images non affichées. Les filtres sont respectés')))
+    if ((tab === 'false' || tab === 'review') && total > spared) a.push(button(T('Tout mettre à la corbeille ({n})', {n: nf.format(total - spared)}), async () =>
+      await ask(T('Mettre {n} à la corbeille ?', {n: plural(total - spared)}), T('Vous pourrez les restaurer depuis la corbeille.') + (spared ? ' ' + T('Vos favoris restent en place.') : '') + later, T('Mettre à la corbeille')) && run('trash', all, T('Mise à la corbeille')), tab === 'false' ? 'primary' : '', 'bin', T('Toute la liste, y compris les images non affichées. Les filtres sont respectés')))
     if (tab === 'trash') {
       a.push(button(T('Tout restaurer'), async () => await ask(T('Restaurer {n} ?', {n: plural(total)}), T('Elles seront classées « à conserver ».') + later, T('Restaurer'), false, 'undo') && run('restore', all, T('Restauration')), '', 'undo', T('Remettre toute la liste à sa place')))
       a.push(button(T('Vider ({n})', {n: nf.format(total)}), async () => await ask(T('Supprimer {n} ?', {n: plural(total)}), PURGE_TEXT + later, T('Supprimer définitivement'), true) && run('purge', all, T('Suppression définitive')), 'danger', 'bin', T('Supprimer définitivement toute la liste')))
@@ -216,7 +251,8 @@ function show(n) {
   img.src = `api/image/${it.id}`; img.alt = T('Image du {date}', {date: when(it)})
   const act = it.media === 'video' && !it.error ? [button(T('Lire la vidéo (Espace)'), () => playVideo(it), '', 'play', T('Lecture et pause'))] : []
   if (tab === 'trash') act.push(button(T('Restaurer (G)'), () => decide('restore'), 'primary', 'undo', T('Remettre cette image à sa place')))
-  else if (tab !== 'error') act.push(button(T('À conserver (G)'), () => decide('keep'), '', 'check', T('Garder cette image et passer à la suivante')), button(T('Corbeille (Suppr)'), () => decide('trash'), 'primary', 'bin', T('Écarter cette image et passer à la suivante')),
+  else if (tab !== 'error') act.push(starButton(it, true), ...(tab === 'archive' ? [button(T('Remettre dans « À conserver » (G)'), () => decide('unarchive'), '', 'undo', T('Sortir cette image des archives'))]
+    : [button(T('À conserver (G)'), () => decide('keep'), '', 'check', T('Garder cette image et passer à la suivante'))]), ...(tab === 'keep' ? [button(T('Archiver (A)'), () => decide('archive'), '', 'archive', T('Ranger cette image et passer à la suivante'))] : []), button(T('Corbeille (Suppr)'), () => decide('trash'), 'primary', 'bin', T('Écarter cette image et passer à la suivante')),
     button(T('Ignorer cet endroit…'), () => openZones(it.camera, it, it.boxes.find(b => !b[6] && b[1] >= .15)), '', 'mask', T('Ne plus compter les détections à cet endroit pour cette caméra')))
   $('vActions').replaceChildren(...act)
   if (!$('viewer').open) $('viewer').showModal()
@@ -248,11 +284,12 @@ async function decide(action) {
   deciding = true
   try {
     const it = items[current]
-    const r = action === 'keep' ? await api('override', 'POST', {ids: [it.id], value: 'keep'}) : await api(action, 'POST', {ids: [it.id]})
+    const r = action === 'keep' ? await api('override', 'POST', {ids: [it.id], value: 'keep'}) : action === 'unarchive' ? await api('archive', 'POST', {ids: [it.id], value: false}) : await send(action, {ids: [it.id]})
+    if (!r) return
     if (r.failed) throw new Error(r.errors[0])
     if (r.adjusted?.length) toast(adjusted(r).trim())
-    if (action === 'keep' && tab === 'keep') return step(1)
-    selected.delete(it.id); listed.count--
+    if (action === 'keep' && (tab === 'keep' || tab === 'favorite')) { it.override = 'keep'; return step(1) }
+    selected.delete(it.id); listed.count--; if (it.fav) listed.favorites--
     const next = items[current + 1]
     if (it.ids) {  // seule l'image affichée est traitée : le reste du groupe reste en place
       const ids = it.ids.filter(i => i !== it.id), left = (await api('images?' + new URLSearchParams({tab, batch: it.batch, limit: 1, ...filters()}))).items[0]
@@ -284,7 +321,9 @@ $('viewer').onkeydown = guard(async e => {
   else if (e.key.toLowerCase() === 'c' && !e.ctrlKey && !e.metaKey) frames($('boxes').hidden)
   else if (e.key === 'ArrowRight') await step(1)
   else if (e.key === 'ArrowLeft') await step(-1)
-  else if (e.key.toLowerCase() === 'g' && tab !== 'error') await decide(tab === 'trash' ? 'restore' : 'keep')
+  else if (e.key.toLowerCase() === 'g' && tab !== 'error') await decide({trash: 'restore', archive: 'unarchive'}[tab] || 'keep')
+  else if (e.key.toLowerCase() === 'a' && tab === 'keep' && !e.ctrlKey && !e.metaKey) await decide('archive')
+  else if (e.key.toLowerCase() === 'f' && starred() && !e.ctrlKey && !e.metaKey && !e.repeat) await favorite(items[current])
   else if (e.key === 'Delete' && tab !== 'trash' && tab !== 'error') await decide('trash')
 })
 // Recharge la liste après la visionneuse, sans perdre la sélection en cours.

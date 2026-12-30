@@ -2,6 +2,12 @@
 
 # Versions
 
+## 1.9.0
+
+- Archives : les images *à conserver* peuvent être rangées dans un onglet à part, puis remises dans *À conserver*. Les fichiers ne bougent pas.
+- Favoris : une étoile sur chaque image, et un onglet qui ne montre qu'elles. Un favori ne part jamais à la corbeille automatiquement.
+- **Tout sélectionner** : un bouton sélectionne toutes les images affichées dans une liste.
+
 ## 1.8.0
 
 - Taille minimale des sujets, réglable : par défaut, une détection plus petite que 8 % de l'image ne compte plus. Les images déjà analysées sont reclassées à la première analyse.

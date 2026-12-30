@@ -16,6 +16,8 @@ TriCam existe en français et en anglais, et suit la langue de votre navigateur.
 | Faux positifs | Aucun sujet détecté |
 | À vérifier | Détection incertaine, ou image prise à quelques secondes d'une image à conserver |
 | À conserver | Sujet détecté |
+| Favoris | Images marquées d'une étoile |
+| Archives | Images à conserver que vous avez rangées |
 | Corbeille | Fichiers écartés, restaurables |
 | Frise | Nombre de fichiers par jour, analysés ou en attente |
 | Journal | Analyses, mises à la corbeille, suppressions, alertes et réglages modifiés |
@@ -32,17 +34,25 @@ TriCam existe en français et en anglais, et suit la langue de votre navigateur.
 
 ![Onglet Faux positifs](images/faux-positifs.png)
 
-Un clic sur une image la sélectionne. Maj + clic sélectionne une série. **Agrandir** ouvre la visionneuse, qui encadre le sujet détecté :
+Un clic sur une image la sélectionne. Maj + clic sélectionne une série, et **Tout sélectionner** toutes les images affichées. **Agrandir** ouvre la visionneuse, qui encadre le sujet détecté :
 
 ![Visionneuse](images/visionneuse.png)
 
 | Touche | Action dans la visionneuse |
 |---|---|
 | ← → | Image précédente ou suivante |
-| G | À conserver, ou restaurer depuis la corbeille |
+| G | À conserver, restaurer depuis la corbeille ou sortir des archives |
+| F | Ajouter aux favoris, ou retirer |
+| A | Archiver, depuis *À conserver* |
 | Suppr | Mettre à la corbeille |
 | Espace | Lire la vidéo |
 | C | Masquer ou afficher les cadres |
+
+## Archives et favoris
+
+**Archiver** range des images hors de *À conserver*, pour n'y laisser que les nouvelles. Les fichiers ne bougent pas sur le partage, et les statistiques comptent toujours ces images. **Remettre dans « À conserver »**, dans l'onglet *Archives*, fait l'inverse.
+
+**L'étoile** d'une image l'ajoute aux favoris, où qu'elle soit classée. Un favori ne part jamais à la corbeille automatiquement, ni avec **Tout mettre à la corbeille**. Si vous le sélectionnez vous-même, TriCam demande confirmation.
 
 ## Regrouper les images semblables
 

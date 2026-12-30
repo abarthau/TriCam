@@ -16,6 +16,8 @@ TriCam is available in English and French. It follows your browser's language. T
 | False positives | No subject detected |
 | To review | Uncertain detection, or image taken within seconds of one to keep |
 | To keep | Subject detected |
+| Favourites | Images marked with a star |
+| Archive | Images to keep that you have filed away |
 | Trash | Discarded files, which can be restored |
 | Timeline | Number of files per day, analysed or waiting |
 | Log | Analyses, moves to the trash, deletions, alerts and changed settings |
@@ -32,17 +34,25 @@ TriCam is available in English and French. It follows your browser's language. T
 
 ![False positives tab](images/en/faux-positifs.png)
 
-Clicking an image selects it. Shift + click selects a range. **Enlarge** opens the viewer, which frames the detected subject:
+Clicking an image selects it. Shift + click selects a range, and **Select all** every image shown. **Enlarge** opens the viewer, which frames the detected subject:
 
 ![Viewer](images/en/visionneuse.png)
 
 | Key | Action in the viewer |
 |---|---|
 | ← → | Previous or next image |
-| G | Keep, or restore from the trash |
+| G | Keep, restore from the trash or take out of the archive |
+| F | Add to favourites, or remove |
+| A | Archive, from *To keep* |
 | Delete | Move to the trash |
 | Space | Play the video |
 | C | Hide or show the frames |
+
+## Archive and favourites
+
+**Archive** files images away from *To keep*, so that only new ones remain there. The files do not move on the share, and statistics still count these images. **Move back to "To keep"**, in the *Archive* tab, does the reverse.
+
+**The star** on an image adds it to your favourites, whatever its list. A favourite is never moved to the trash automatically, nor by **Move all to trash**. If you select one yourself, TriCam asks for confirmation.
 
 ## Group similar images
 
