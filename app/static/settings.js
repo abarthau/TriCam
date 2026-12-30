@@ -22,7 +22,8 @@ $('skins').append(...Object.entries(SKINS).map(([k, [name]]) => {
   mini.dataset.skin = k; mini.dataset.mode = skinMode(k)
   return el('label', {className: 'skin'}, input, mini, el('span', {textContent: T(name)}))
 }))
-const showLevels = () => { for (const k of ['low', 'high']) $(k + 'Out').textContent = pct(Math.round(form[k].value * 100)) }
+form.min_size.oninput = () => showLevels()
+const showLevels = () => { $('sizeOut').textContent = pct(Math.round(form.min_size.value * 100)); for (const k of ['low', 'high']) $(k + 'Out').textContent = pct(Math.round(form[k].value * 100)) }
 form.low.oninput = () => { if (+form.high.value < +form.low.value) form.high.value = form.low.value; showLevels() }
 form.high.oninput = () => { if (+form.low.value > +form.high.value) form.low.value = form.high.value; showLevels() }
 const GROUPS = {person: T('Personne'), vehicle: T('Véhicule'), animal: T('Animal')}

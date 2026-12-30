@@ -42,6 +42,7 @@ Clicking an image selects it. Shift + click selects a range. **Enlarge** opens t
 | G | Keep, or restore from the trash |
 | Delete | Move to the trash |
 | Space | Play the video |
+| C | Hide or show the frames |
 
 ## Group similar images
 
@@ -86,7 +87,7 @@ An "all" button only applies to the list on screen: images that arrived since st
 
 To automate, open *Settings > Clean-up*:
 
-- move **images where nothing is detected** to the trash: no subject reaches 5%, or every detection is in an [ignored zone](#ignored-zones). Images already analysed are moved too, shortly after you save the setting. A very recent image, or one with a nearby photo still to analyse, waits a little;
+- move **images where nothing is detected** to the trash: no subject reaches 5%, or every detection is too small or in an [ignored zone](#ignored-zones). Images already analysed are moved too, shortly after you save the setting. A very recent image, or one with a nearby photo still to analyse, waits a little;
 - **after each analysis**, move all false positives to the trash, weak detections included;
 - **delete** the content of the trash after a number of days.
 
@@ -101,6 +102,8 @@ Images to review or to keep are never moved to the trash automatically.
 - from the second (50% by default), it is to keep.
 
 Too many missed subjects? Lower the first threshold.
+
+**Ignore subjects smaller than…** discards tiny detections, which are often wrong. The size is that of the longest side, compared with the image: 8% by default, 0% to keep everything. In the viewer, a grey frame marks a detection that is too small, with its size. If a camera watches a distant area, lower this setting: a real subject that is too small makes the image a false positive, and the automatic trash may take it.
 
 ### Learning from your corrections
 

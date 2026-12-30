@@ -38,7 +38,7 @@ SETTING_NAMES = {
     "scan_hours": "plages horaires d'analyse", "engine": "moteur de calcul", "videos": "analyse des vidéos",
     "folders": "répertoires ajoutés", "watch_minutes": "recherche des nouveautés (min)", "alerts": "alertes",
     "model": "modèle", "deep": "analyse approfondie", "threads": "cœurs utilisés", "low": "seuil « à vérifier »", "high": "seuil « à conserver »",
-    "person": "personnes", "vehicle": "véhicules", "animal": "animaux", "neighbour_seconds": "images voisines (s)",
+    "person": "personnes", "vehicle": "véhicules", "animal": "animaux", "neighbour_seconds": "images voisines (s)", "min_size": "taille minimale d'un sujet",
     "scan_minutes": "intervalle d'analyse (min)", "auto_trash": "corbeille automatique", "trash_empty": "corbeille pendant l'analyse",
     "retention_days": "suppression automatique (jours)", "update_check": "vérification des mises à jour",
     "theme": "skin", "language": "langue", "thumb_size": "taille des vignettes",
@@ -56,6 +56,7 @@ DEFAULTS = {
     "vehicle": True,
     "animal": True,
     "neighbour_seconds": 5,
+    "min_size": 0.08,  # plus grand côté minimal d'une détection, en part de l'image
     "scan_minutes": 60,
     "auto_trash": False,
     "trash_empty": False,
@@ -347,9 +348,9 @@ class Library:
 
     def zone_info(self, camera):
         """Zones d'une caméra, images où les dessiner et zones proposées."""
-        areas = self.zones().get(camera, [])
+        areas, small = self.zones().get(camera, []), self.settings()["min_size"]
         low = {g: v[0] for g, v in self.limits(camera=camera).items()}
-        shown = lambda r: [b[2:6] for b in json.loads(r["boxes"]) if b[1] >= low[b[0]]]
+        shown = lambda r: [b[2:6] for b in json.loads(r["boxes"]) if b[1] >= low[b[0]] and not zones.too_small(b[2:6], small)]
         with self.lock:
             samples = self.db.execute(
                 """SELECT id,taken FROM images WHERE camera=? AND trashed=0 AND error IS NULL
@@ -390,9 +391,9 @@ class Library:
         """Recalcule les scores des images d'une caméra d'après ses zones ; les corrections suivent.
 
         Une vidéo ne garde que les détections d'un seul instant, et une détection sûre dispense du zoom :
-        si une zone les masque, un sujet ailleurs a pu être manqué. Ces fichiers sont donc relus (model='').
+        si une règle les masque, un sujet ailleurs a pu être manqué. Ces fichiers sont donc relus (model='').
         """
-        areas = self.zones().get(camera, [])
+        areas = zones.Rules(self.zones().get(camera, []), self.settings()["min_size"])
         with self.lock, self.db:
             changes, again = [], []
             for r in self.db.execute("SELECT * FROM images WHERE camera=? AND boxes<>'[]'", (camera,)):
@@ -415,7 +416,21 @@ class Library:
 
     def _areas(self, base, title):
         areas = self.zones()
-        return areas.get(self._name(self._source_of(base, title)), []) if areas else []
+        return zones.Rules(areas.get(self._name(self._source_of(base, title)), []) if areas else [], self.settings()["min_size"])
+
+    def _apply_size(self):
+        """Applique la taille minimale aux images déjà analysées, si elle a changé. Renvoie True s'il faut reclasser."""
+        size = self.settings()["min_size"]
+        with self.lock:
+            row = self.db.execute("SELECT value FROM settings WHERE key='sized'").fetchone()
+            if (json.loads(row[0]) if row else 0) == size:
+                return False
+            cameras = [r[0] for r in self.db.execute("SELECT DISTINCT camera FROM images")]
+        for camera in cameras:
+            self._rescore(camera)
+        with self.lock, self.db:
+            self._write_settings({"sized": size})
+        return True
 
     def _title(self, base, sig):
         """Numéro du nom incrusté le plus ressemblant ; en crée un si besoin. 0 : aucun."""
@@ -583,6 +598,7 @@ class Library:
                               if r["path"].partition("/")[0] in removed])
                 with self.db:
                     self.db.executemany("DELETE FROM waiting WHERE substr(path,1,?)=?", [(len(k) + 1, k + "/") for k in removed])
+        self._apply_size()
         self.learn(log=False)
         self.classify()
 
@@ -623,7 +639,7 @@ class Library:
             return
         hints = got.get("hints") if cfg["learn"] else None
         boxes = got.get("boxes", [])
-        found = self._levels(camera, got["scores"], boxes, hints or [0] * len(boxes), self.limits(cfg, camera), self.zones())
+        found = self._levels(camera, got["scores"], boxes, hints or [0] * len(boxes), self.limits(cfg, camera), self.zones(), cfg["min_size"])
         subjects = [g for g in GROUP_COLUMNS if found[g] == 2]
         for a in cfg["alerts"]:
             found, slot = notify.matches(a, camera, taken, subjects), (a["id"], camera)
@@ -722,10 +738,10 @@ class Library:
         return changes
 
     @staticmethod
-    def _levels(camera, scores, boxes, hints, limits, areas):
+    def _levels(camera, scores, boxes, hints, limits, areas, small=0):
         """Certitude par sujet, selon les corrections et sans les détections des zones à ignorer."""
-        mine = areas.get(camera, [])
-        seen = [(b, h) for b, h in zip(boxes, hints) if not zones.ignored(b[2:6], mine)] if mine else list(zip(boxes, hints))
+        rules = zones.Rules(areas.get(camera, []), small)
+        seen = [(b, h) for b, h in zip(boxes, hints) if not zones.hidden(b[2:6], rules)]
         return learning.levels(scores, [b for b, _ in seen], [h for _, h in seen], limits)
 
     def _teach(self):
@@ -889,7 +905,7 @@ class Library:
                     continue
                 limits = limits_of(r["camera"])
                 if r["hints"] and cfg["learn"]:
-                    found = self._levels(r["camera"], dict(r), json.loads(r["boxes"]), json.loads(r["hints"]), limits, areas)
+                    found = self._levels(r["camera"], dict(r), json.loads(r["boxes"]), json.loads(r["hints"]), limits, areas, cfg["min_size"])
                     result.append(("false", "review", "keep")[max(found.values(), default=0)])
                     continue
                 result.append("keep" if any((r[g] or 0) >= high for g, (_, high) in limits.items()) else
@@ -1058,7 +1074,7 @@ class Library:
                 last = small
                 if areas is None:
                     base = f"{parse_name(item[0].rsplit('/', 1)[-1], item[2])[0]} · {full[0]}×{full[1]}"
-                    areas = self._areas(base, self._title(base, similar.title(im))) if self.zones() else []
+                    areas = self._areas(base, self._title(base, similar.title(im))) if self.zones() else zones.Rules([], cfg["min_size"])
                 consider(at, im, *detector.analyse(im, False, areas))
                 moving.append(((area[2] - area[0]) * (area[3] - area[1]) if area else 0, at, im))
                 if self.stop_event.is_set():
@@ -1197,6 +1213,9 @@ class Library:
         return len(items)
 
     def _scan(self, quick, urgent=False):
+        if self._apply_size():  # première analyse après une mise à jour
+            self.learn(log=False)
+            self.classify()
         cfg = self.settings()
         engine = cfg["model"] + ("+zoom" if cfg["deep"] else "")
         if urgent:
@@ -1542,9 +1561,11 @@ class Library:
                 token = self._remember_list(self.select_ids(tab, camera, folder, media, subject))
         areas = self.zones()
 
-        def boxes(r):  # le dernier élément indique une détection ignorée
-            mine = areas.get(r["camera"], [])
-            return [[*b[:6], zones.ignored(b[2:6], mine)] for b in json.loads(r["boxes"])]
+        small = self.settings()["min_size"]
+
+        def boxes(r):  # le dernier élément indique une détection ignorée : 1 par une zone, 2 pour sa taille
+            rules = zones.Rules(areas.get(r["camera"], []), small)
+            return [[*b[:6], zones.hidden(b[2:6], rules)] for b in json.loads(r["boxes"])]
         items = [{**dict(r), "boxes": boxes(r), **({"ids": members[r["id"]]} if len(members.get(r["id"], ())) > 1 else {})} for r in rows]
         return {"count": count, "bytes": size, "list": token, "items": items, "groups": groups,
                 "ungrouped": self.group_older() if grouped else 0}

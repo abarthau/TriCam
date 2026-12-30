@@ -1,8 +1,24 @@
-"""Zones à ignorer, par caméra : une détection située dans une zone ne compte pas."""
+"""Détections à ignorer : celles situées dans une zone de la caméra, et celles qui sont trop petites."""
+from typing import NamedTuple
+
 import numpy as np
 
 COVER = 0.5  # part d'une détection qui doit être dans les zones pour l'ignorer
 MAX_ZONES = 20
+
+
+class Rules(NamedTuple):
+    zones: list = []
+    small: float = 0.0  # plus grand côté minimal d'une détection, en part de l'image
+
+
+def too_small(box, small):
+    return max(box[2] - box[0], box[3] - box[1]) < small
+
+
+def hidden(box, rules):
+    """0 : la détection (x1, y1, x2, y2) compte ; 1 : dans une zone à ignorer ; 2 : trop petite."""
+    return 1 if rules.zones and ignored(box, rules.zones) else 2 if too_small(box, rules.small) else 0
 
 
 def _overlap(box, zone):
@@ -27,13 +43,17 @@ def ignored(box, zones):
     return inside >= COVER * 144
 
 
-def adjust(scores, boxes, zones):
-    """Scores sans les détections ignorées. Rétablit aussi un score que d'anciennes zones avaient baissé."""
+def adjust(scores, boxes, rules):
+    """Scores sans les détections ignorées. Rétablit aussi un score que d'anciennes règles avaient baissé.
+
+    rules : Rules, ou seulement une liste de zones.
+    """
+    rules = rules if isinstance(rules, Rules) else Rules(rules)
     out = dict(scores)
     for group in out:
-        mine = [(b[1], bool(zones) and ignored(b[2:6], zones)) for b in boxes if b[0] == group]
-        if any(hidden for _, hidden in mine):
-            out[group] = max((s for s, hidden in mine if not hidden), default=0.0)
+        mine = [(b[1], bool(hidden(b[2:6], rules))) for b in boxes if b[0] == group]
+        if any(off for _, off in mine):
+            out[group] = max((s for s, off in mine if not off), default=0.0)
         elif mine and max(s for s, _ in mine) > (out[group] or 0.0) + 0.001:  # au-delà de l'arrondi
             out[group] = max(s for s, _ in mine)
     return out

@@ -407,3 +407,25 @@ def test_failed_move_is_tried_again(lib, monkeypatch):
     monkeypatch.setattr(L.time, "time", lambda: clock() + L.RETRY + 1)
     lib.tidy()
     assert not p.exists() and lib.stats()["refused"] is None
+
+
+def test_minimum_size_reclassifies(lib, monkeypatch):
+    boxes = {}
+    monkeypatch.setattr(L.Detector, "analyse", lambda self, im, deep, rules=(): (
+        {"person": 0.9, "vehicle": 0.0, "animal": 0.0}, [["person", 0.9, *boxes[round(im.getpixel((5, 5))[0] / 50)]]]))
+    boxes.update({1: [0.5, 0.5, 0.52, 0.55], 4: [0.4, 0.2, 0.5, 0.7]})
+    far, close = add(lib, "A26010508000010.jpg", 50), add(lib, "A26010509000010.jpg", 200)
+    lib.save_settings({"similar": False, "min_size": 0})
+    lib.scan()
+    kinds = lambda: {r["path"]: r["kind"] for r in lib.db.execute("SELECT path,kind FROM images")}
+    assert set(kinds().values()) == {"keep"}
+    lib.save_settings({"min_size": 0.08})
+    assert kinds() == {far.name: "false", close.name: "keep"}
+    assert [i["boxes"][0][6] for i in lib.list("false")["items"]] == [2]
+    lib.save_settings({"min_size": 0})
+    assert kinds()[far.name] == "keep"
+    # Après une mise à jour, le réglage par défaut s'applique à la première analyse.
+    with lib.db:
+        lib.db.execute("DELETE FROM settings WHERE key IN ('min_size','sized')")
+    lib.scan()
+    assert kinds() == {far.name: "false", close.name: "keep"}

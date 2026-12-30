@@ -169,3 +169,4 @@ button:has(.icon){white-space:nowrap}.card .zoom .icon{width:13px;height:13px;ma
 .card.stacked{overflow:visible;margin:0 6px 6px 0;box-shadow:3px 3px 0 -1px var(--card),3px 3px 0 0 var(--line),6px 6px 0 -1px var(--card),6px 6px 0 0 var(--line);content-visibility:visible}.card.stacked .open{border-radius:7px 7px 0 0;overflow:hidden}
 .card.inside,.card:has(+.inside){border-color:var(--accent);border-style:dashed}.fold{margin-top:6px;padding:3px 8px;font-size:13px}.fold .icon{width:16px;height:16px;vertical-align:-3px}
 #bar .check{display:inline-flex;align-items:center;gap:6px}
+#boxesBtn{margin-left:auto}#boxesBtn:focus:not(:focus-visible){outline:0}

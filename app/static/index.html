@@ -68,7 +68,7 @@
 <div id="tip" role="tooltip" popover="manual" hidden></div>
 
 <dialog id="viewer">
-  <div class="viewerTop"><span id="vTitle"></span><button data-v="close" data-icon="cross" data-tip="Revenir à la liste (Échap)">Fermer</button></div>
+  <div class="viewerTop"><span id="vTitle"></span><button id="boxesBtn"></button><button data-v="close" data-icon="cross" data-tip="Revenir à la liste (Échap)">Fermer</button></div>
   <div id="stage"><div id="frame"><img id="vImg" alt=""><div id="boxes"></div></div><video id="vVideo" controls hidden></video></div>
   <div class="viewerBar"><button data-v="prev" data-icon="left" data-tip="Image précédente (flèche gauche)">Précédente</button><span id="vActions"></span><button data-v="next" data-icon="right" data-tip="Image suivante (flèche droite)">Suivante</button></div>
 </dialog>
@@ -86,6 +86,8 @@
       <label data-tip="Entre ce seuil et le suivant, l'image est classée « à vérifier »">À vérifier à partir de <output id="lowOut"></output><input type="range" name="low" min="0.05" max="0.95" step="0.01"></label>
       <label data-tip="À partir de ce seuil, l'image est classée « à conserver »">À conserver à partir de <output id="highOut"></output><input type="range" name="high" min="0.05" max="0.95" step="0.01"></label>
       <p class="help">Sous le premier seuil, l'image est classée faux positif. Baissez-le pour être plus prudent.</p>
+      <label data-tip="Taille du plus grand côté, comparé à celui de l'image. Une personne debout qui occupe un dixième de la hauteur mesure 10 %. 0 % : désactivé">Ignorer les sujets plus petits que <output id="sizeOut"></output> de l'image<input type="range" name="min_size" min="0" max="0.3" step="0.01"></label>
+      <p class="help">Les détections minuscules sont souvent fausses. Baissez cette taille si une caméra surveille un endroit éloigné : un sujet ignoré classe l'image en faux positif.</p>
       <label data-tip="TriCam ajuste les seuils de chaque caméra et reconnaît les erreurs qui se répètent au même endroit" class="check"><input type="checkbox" name="learn"> Apprendre de mes corrections, caméra par caméra</label>
       <p class="help">Mettre à la corbeille une image « à conserver » ou « à vérifier » compte comme un faux positif. « À conserver » confirme un sujet. Une détection qui ressemble à deux autres écartées au même endroit baisse d'un cran : « à vérifier » au lieu de « à conserver », ou faux positif au lieu de « à vérifier ».</p>
       <div id="learned"></div>
@@ -110,7 +112,7 @@
       <p class="help">Plus de cœurs accélère l'analyse, mais ralentit les autres services de la machine. Changer le modèle ou l'analyse approfondie relance l'analyse de toutes les images.</p>
     </div>
     <div class="pane" data-name="Nettoyage" data-symbol="bin">
-      <label data-tip="Aucun sujet n'atteint 5 %, ou toutes les détections sont dans une zone à ignorer. Les images restent restaurables depuis la corbeille" class="check"><input type="checkbox" name="trash_empty"> Mettre à la corbeille les images où rien n'est détecté, y compris celles déjà analysées</label>
+      <label data-tip="Aucun sujet n'atteint 5 %, ou toutes les détections sont trop petites ou dans une zone à ignorer. Les images restent restaurables depuis la corbeille" class="check"><input type="checkbox" name="trash_empty"> Mettre à la corbeille les images où rien n'est détecté, y compris celles déjà analysées</label>
       <p class="help">Les images prises juste avant ou après un sujet restent à vérifier.</p>
       <label data-tip="Tous les faux positifs, détections faibles comprises. Ils restent restaurables depuis la corbeille" class="check"><input type="checkbox" name="auto_trash"> Mettre les faux positifs à la corbeille après chaque analyse</label>
       <label data-tip="Libère l'espace automatiquement. Les fichiers supprimés ne sont pas récupérables">Supprimer définitivement de la corbeille après <span><input type="number" name="retention_days" min="0" max="3650" required> jours (0 : jamais)</span></label>

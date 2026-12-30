@@ -189,6 +189,7 @@ class Settings(BaseModel):
     vehicle: bool
     animal: bool
     neighbour_seconds: int = Field(ge=0, le=600)
+    min_size: float = Field(0.08, ge=0, le=0.3)
     scan_minutes: int = Field(ge=0, le=10080)
     auto_trash: bool
     trash_empty: bool = False
