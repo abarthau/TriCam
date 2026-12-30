@@ -2,6 +2,12 @@
 
 # Versions
 
+## 1.13.1
+
+- L'analyse se suspend vraiment dès l'ouverture du direct. Elle continuait jusqu'à la fin d'une vidéo où rien ne bouge, d'une photo en analyse approfondie ou de la lecture d'un gros dossier.
+- **Arrêter l'analyse** agit aussi sans attendre la fin de la vidéo ou du dossier en cours.
+- L'état « Analyse suspendue pendant le direct » s'affiche environ une seconde après l'ouverture de l'onglet.
+
 ## 1.13.0
 
 - **Comptes** : créez des utilisateurs depuis l'interface, avec deux rôles. Un utilisateur trie et regarde ; un administrateur règle TriCam et gère les comptes.

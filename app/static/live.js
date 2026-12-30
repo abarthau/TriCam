@@ -46,6 +46,7 @@ async function saveLive() {
 async function followLive(shown, large) {
   const run = liveRun = new AbortController()
   phoneApp?.awake(true)
+  setTimeout(() => { if (liveRun === run) refresh().catch(() => {}) }, 1200) // montre vite que l'analyse est suspendue
   for (let pause = 1000; !run.signal.aborted; pause = Math.min(pause * 2, 15000)) {
     try {
       const r = await fetch('api/live/stream?' + new URLSearchParams({ids: shown.map(c => c.id).join(','), large}), {headers: {'X-TriCam': '1'}, signal: run.signal})

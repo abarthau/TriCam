@@ -245,6 +245,7 @@ class Library:
         self._sorting = False
         self._examples = {}  # caméra -> exemples pour learning.judge
         self._mp4_lock = threading.Lock()
+        self._scanner, self._waited = None, 0.0  # fil de l'analyse, et temps passé à attendre la fin du direct
         self._thumbing = threading.Semaphore(3)  # vignettes refaites en même temps, sans occuper tout le partage
         self._recover()
 
@@ -1185,7 +1186,11 @@ class Library:
                 folder = stack.pop()
                 try:
                     with os.scandir(folder) as it:
-                        for e in it:
+                        for n, e in enumerate(it, 1):
+                            if n % 50 == 0:  # un dossier peut contenir des dizaines de milliers de fichiers
+                                self._wait_live()
+                                if self.stop_event.is_set():
+                                    break
                             if e.is_dir(follow_symlinks=False):
                                 old = recent and re.fullmatch(r"20\d{6}|20\d\d-\d\d-\d\d", e.name) and e.name not in days
                                 if e.name not in SKIP_DIRS and not old:
@@ -1308,6 +1313,9 @@ class Library:
 
         try:
             for at, im, full in video.frames(path):
+                self._wait_live()  # à chaque image, même quand rien ne bouge
+                if self.stop_event.is_set():
+                    return {**got, "error": None}
                 got["full"], end = full, at
                 small = similar.shrink(im)
                 area = None if last is None else similar.changed(last, small)
@@ -1319,15 +1327,14 @@ class Library:
                     areas = self._areas(base, self._title(base, similar.title(im))) if self.zones() else zones.Rules([], cfg["min_size"])
                 consider(at, im, *detector.analyse(im, CHECK if cfg["deep"] else False, areas))
                 moving.append(((area[2] - area[0]) * (area[3] - area[1]) if area else 0, at, im))
-                self._wait_live()
-                if self.stop_event.is_set():
-                    return {**got, "error": None}
                 if best[0] >= max(0.7, *(high for _, high in self.limits(cfg).values())):  # sujet certain : inutile de lire la suite
                     break
             # Rien de sûr : zoom sur les trois moments où l'image change le plus.
             if best and cfg["deep"] and best[0] < 0.5:
                 for _, at, im in sorted(moving, key=lambda m: -m[0])[:3]:
                     consider(at, im, *detector.analyse(im, True, areas))
+                    if self.stop_event.is_set():
+                        return {**got, "error": None}
             if best is None:
                 return {**got, "error": "Vidéo vide ou illisible"}
         except FileNotFoundError:
@@ -1386,6 +1393,7 @@ class Library:
         if not self.scan_lock.acquire(timeout=0 if quick else 1):
             return False
         self.stop_event.clear()
+        self._scanner = threading.get_ident()
         self._lower_priority()
         self._teach_older()
         self._forced, paused = forced or quick, self.state["paused"]
@@ -1399,6 +1407,7 @@ class Library:
             if not quick:  # sinon la même ligne reviendrait toutes les deux minutes
                 self.log_event("scan", "Analyse interrompue", detail=str(exc), level="error")
         finally:
+            self._scanner = None
             self.state.update(running=False, phase="", eta=None)
             if self.stop_event.is_set():
                 self._urgent = []
@@ -1427,7 +1436,7 @@ class Library:
         return False
 
     def _wait_live(self):
-        """Suspend l'analyse pendant le direct, pour lui laisser le réseau. Renvoie la durée de l'attente."""
+        """Suspend l'analyse pendant le direct, pour lui laisser le réseau et le processeur."""
         since = time.time()
         try:
             while self.watched() and not self.stop_event.is_set():
@@ -1435,7 +1444,17 @@ class Library:
                 self.stop_event.wait(.3)
         finally:
             self.state["live"] = False
-        return time.time() - since
+            if threading.get_ident() == self._scanner:
+                self._waited += time.time() - since
+
+    def _pause_scan(self):
+        """Avant chaque passage du modèle. La détection en direct utilise le même et ne doit pas attendre."""
+        if threading.get_ident() == self._scanner:
+            self._wait_live()
+
+    def _clock(self):
+        """Heure sans les attentes dues au direct, pour estimer le temps restant."""
+        return time.time() - self._waited
 
     def _give_way(self):
         """Pendant que quelqu'un utilise TriCam, l'analyse fait une courte pause entre deux images."""
@@ -1455,6 +1474,7 @@ class Library:
         with self._loading:
             if self._detector is None or self._detector[0] != wanted:
                 self._detector = (wanted, Detector(self.models, *wanted))
+                self._detector[1].pause = self._pause_scan
                 self.state["engine"] = self._detector[1].info
             return self._detector[1]
 
@@ -1563,6 +1583,7 @@ class Library:
             return
         cfg = self.settings()
         # Tant que l'analyse n'est pas complète, une photo voisine peut encore changer un verdict.
+        self._wait_live()
         if complete and not self.state["paused"] and cfg["auto_trash"]:
             with self.lock:  # sauf les favoris et les images à relire après un changement de zones
                 unsure = {r[0] for r in self.db.execute("SELECT id FROM images WHERE model='' UNION ALL SELECT id FROM images WHERE fav=1")}
@@ -1671,7 +1692,8 @@ class Library:
         """Analyse une liste de fichiers. Renvoie (identifiants enregistrés, nombre de lectures impossibles)."""
         detector = self.detector(cfg)
         stored, unread, refs, span = set(), 0, {}, None
-        started = last = watched = time.time()
+        started, last = self._clock(), time.time()
+        watched = last
         spent = {False: [0, 0.0], True: [0, 0.0]}  # par type (vidéo ?) : nombre, durée
         left = {True: sum(map(self._is_video, todo))}
         left[False] = len(todo) - left[True]
@@ -1680,7 +1702,7 @@ class Library:
         with ThreadPoolExecutor(4) as pool:
             fresh = None
             while not self.stop_event.is_set():
-                started += self._wait_live()  # l'attente ne compte pas dans le temps restant
+                self._wait_live()
                 if not self._allowed():
                     self.state["paused"] = True
                     break
@@ -1714,7 +1736,7 @@ class Library:
                     break
                 self._give_way()
                 got = queue.popleft().result()
-                item, is_video, begun, ref = got["item"], self._is_video(got["item"]), time.time(), None
+                item, is_video, begun, ref = got["item"], self._is_video(got["item"]), self._clock(), None
                 if is_video:
                     got = self._analyse_video(item, detector, cfg)
                 elif got["im"] is not None:
@@ -1730,10 +1752,10 @@ class Library:
                 elif got["error"] is None and not self.stop_event.is_set():
                     unread += 1
                 self._urgent_left.discard(item[0])
-                now = time.time()
+                now, clock = time.time(), self._clock()
                 spent[is_video][0] += 1
                 # Pour une photo, on compte aussi l'attente du réseau.
-                spent[is_video][1] = spent[is_video][1] + now - begun if is_video else now - started - spent[True][1]
+                spent[is_video][1] = spent[is_video][1] + clock - begun if is_video else clock - started - spent[True][1]
                 left[is_video] -= 1
                 pace = {k: s / n if n else None for k, (n, s) in spent.items()}
                 eta = None if any(left[k] and pace[k] is None for k in left) else sum(left[k] * (pace[k] or 0) for k in left)

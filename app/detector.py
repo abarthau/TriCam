@@ -69,6 +69,8 @@ def _inside(box, area):
 
 
 class Detector:
+    pause = staticmethod(lambda: None)  # appelée avant chaque passage du modèle, voir Library.detector
+
     def __init__(self, model_dir: Path, model: str, threads: int = 0, engine: str = "cpu"):
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = threads or int(os.getenv("TRICAM_THREADS", "0"))
@@ -199,6 +201,7 @@ class Detector:
 
     def detect(self, tensor: np.ndarray, size):
         """Renvoie ({groupe: score max}, [[groupe, score, x1, y1, x2, y2]…]), boîtes en 0..1."""
+        self.pause()
         with self.turn:
             p = self.run(tensor)[0]
         centre = (p[:, :2] + self.cells) * self.strides
