@@ -29,6 +29,9 @@ Une caméra qui détecte les mouvements se déclenche aussi pour la pluie, les f
 - **Apprendre de vos corrections** : TriCam ajuste ses seuils pour chaque caméra et reconnaît les erreurs qui se répètent au même endroit.
 - **Regrouper** les images semblables, pour trier toute une série d'un coup.
 - **Ignorer des zones** : entourez un arbre ou un drapeau, ses détections ne comptent plus. TriCam propose lui-même des zones.
+- **Parcourir les jours** : chaque liste est séparée par date. Repliez un jour, ou sélectionnez-le d'un clic.
+- **Zoomer, retoucher, partager** : rognez, éclaircissez une image de nuit, enregistrez une copie ou envoyez-la sur votre téléphone. L'original ne change jamais.
+- **Garder l'important** : des favoris et des archives pour les images à retrouver.
 - **Nettoyer sans risque** : les fichiers écartés vont dans une corbeille, d'où ils peuvent être restaurés. Par défaut, rien n'est déplacé ni supprimé sans votre action.
 - **Lire les vidéos**, y compris les `.264` et `.265` propres à certaines caméras.
 - **Aller vite** : les photos quasi identiques d'une rafale sont traitées ensemble, et l'analyse peut se limiter à certaines heures.
@@ -51,6 +54,10 @@ Une caméra qui détecte les mouvements se déclenche aussi pour la pluie, les f
 
 ![Lecture d'une vidéo](docs/images/videos.gif)
 
+**Retoucher** une copie : cadre, lumière, contraste, couleurs :
+
+![Retouche d'une image](docs/images/retouche.png)
+
 **Choisir une apparence**, claire ou sombre :
 
 ![Choix d'un skin](docs/images/skins.gif)
@@ -71,6 +78,26 @@ Il faut Docker, sur un NAS, un mini-PC ou un serveur (amd64 ou arm64).
 | dans un dossier de la machine Docker | [`docker-compose.yml`](docker-compose.yml) |
 | sur un partage réseau (box, NAS…) | [`docker-compose.smb.yml`](docker-compose.smb.yml) |
 
+### Essai rapide
+
+Les images sont dans un dossier de la machine Docker ? Récupérez le fichier :
+
+```sh
+mkdir tricam && cd tricam
+curl -O https://raw.githubusercontent.com/abarthau/TriCam/main/docker-compose.yml
+```
+
+Créez à côté un fichier `.env`, avec votre dossier, un mot de passe, et le compte qui a le droit de lire et de déplacer ces fichiers :
+
+```ini
+IMAGES_PATH=/volume1/cameras
+TRICAM_PASSWORD=choisissez-un-mot-de-passe
+PUID=1000
+PGID=1000
+```
+
+Lancez `docker compose up -d`, puis ouvrez `http://<machine>:8080` et connectez-vous avec `admin`. Cliquez sur **Analyser maintenant** : rien n'est déplacé tant que vous ne le demandez pas.
+
 Le pas à pas, les variables et le dépannage sont dans le [guide d'installation](docs/INSTALL.fr.md). <a id="mettre-à-jour"></a>Pour [mettre à jour](docs/INSTALL.fr.md#mettre-à-jour), il suffit de télécharger à nouveau l'image.
 
 ## Limites
@@ -80,7 +107,7 @@ Le pas à pas, les variables et le dépannage sont dans le [guide d'installation
 
 ## Vie privée et sécurité
 
-TriCam ne contacte l'extérieur que pour chercher une mise à jour sur GitHub, ce qui se désactive, et pour envoyer les alertes que vous configurez. Une alerte contient le nom de la caméra, le sujet et l'heure, jamais l'image.
+TriCam ne contacte l'extérieur que pour chercher une mise à jour sur GitHub, ce qui se désactive, et pour envoyer les alertes que vous configurez. Une alerte contient le nom de la caméra, le sujet et l'heure, jamais l'image. Une image ne sort de TriCam que si vous la partagez vous-même, par exemple vers votre téléphone avec ntfy.
 
 L'interface est protégée par un mot de passe, mais en HTTP : ne l'exposez pas directement sur Internet. Les protections du navigateur sont comparées aux recommandations de l'ANSSI dans une [grille](docs/GRILLE-ANSSI.md), écarts compris. C'est une auto-évaluation, pas une certification. Voir [Sécurité](SECURITY.fr.md).
 

@@ -29,6 +29,9 @@ A motion-detecting camera also triggers on rain, leaves, insects and reflections
 - **Learn from your corrections**: TriCam adjusts its thresholds for each camera and recognises mistakes that repeat in the same place.
 - **Group** similar images, to sort a whole series at once.
 - **Ignore zones**: outline a tree or a flag and its detections no longer count. TriCam suggests zones itself.
+- **Go through the days**: every list is separated by date. Fold a day, or select it in one click.
+- **Zoom, edit and share**: crop, brighten a night image, save a copy or send it to your phone. The original never changes.
+- **Keep what matters**: favourites and an archive for the images you want to find again.
 - **Clean up safely**: discarded files go to a trash folder and can be restored. By default, nothing is moved or deleted unless you ask.
 - **Read videos**, including the `.264` and `.265` formats specific to some cameras.
 - **Work fast**: near-identical photos from a burst are processed together, and the analysis can be limited to certain hours.
@@ -51,6 +54,10 @@ A motion-detecting camera also triggers on rain, leaves, insects and reflections
 
 ![Playing a video](docs/images/en/videos.gif)
 
+**Edit** a copy: crop, light, contrast, colours:
+
+![Editing an image](docs/images/en/retouche.png)
+
 **Choose a look**, light or dark:
 
 ![Choosing a skin](docs/images/en/skins.gif)
@@ -71,6 +78,26 @@ You need Docker on a NAS, a mini PC or a server (amd64 or arm64).
 | in a folder on the Docker machine | [`docker-compose.yml`](docker-compose.yml) |
 | on a network share (router, NAS…) | [`docker-compose.smb.yml`](docker-compose.smb.yml) |
 
+### Quick start
+
+Are the images in a folder on the Docker machine? Get the file:
+
+```sh
+mkdir tricam && cd tricam
+curl -O https://raw.githubusercontent.com/abarthau/TriCam/main/docker-compose.yml
+```
+
+Next to it, create a `.env` file with your folder, a password, and the account allowed to read and move these files:
+
+```ini
+IMAGES_PATH=/volume1/cameras
+TRICAM_PASSWORD=choose-a-password
+PUID=1000
+PGID=1000
+```
+
+Run `docker compose up -d`, then open `http://<machine>:8080` and sign in as `admin`. Click **Analyse now**: nothing is moved unless you ask.
+
 Step-by-step instructions, variables and troubleshooting are in the [installation guide](docs/INSTALL.md). <a id="mettre-à-jour"></a>To [update](docs/INSTALL.md#update), just pull the image again.
 
 ## Limits
@@ -80,7 +107,7 @@ Step-by-step instructions, variables and troubleshooting are in the [installatio
 
 ## Privacy and security
 
-TriCam contacts the outside world only to look for an update on GitHub, which can be turned off, and to send the alerts you set up. An alert contains the camera name, the subject and the time, never the image.
+TriCam contacts the outside world only to look for an update on GitHub, which can be turned off, and to send the alerts you set up. An alert contains the camera name, the subject and the time, never the image. An image only leaves TriCam when you share it yourself, for example to your phone through ntfy.
 
 The interface is password-protected but uses HTTP: do not expose it directly to the internet. Its browser protections are compared with the recommendations of ANSSI, the French cybersecurity agency, in a [grid](docs/ANSSI-GRID.md) that also lists the gaps. This is a self-assessment, not a certification. See [Security](SECURITY.md).
 

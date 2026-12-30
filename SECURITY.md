@@ -16,6 +16,7 @@ Only the latest published version receives fixes.
 |---|---|---|
 | GitHub | Twice a day, unless you turn it off | Reads the latest version number. GitHub sees your IP address. |
 | Your alert service | When an alert you created is triggered | Camera name, subject, date and time. Never the image. |
+| Your ntfy server | When you send an image yourself with **Share** | The chosen image, the camera name, the date and time. On a public server, anyone who knows the topic name can see it. |
 
 There are no usage statistics, no account and no resource loaded from another site.
 
@@ -36,7 +37,7 @@ ANSSI is the French national cybersecurity agency. **TriCam has not been audited
 | Alert keys | **Partial** | Never sent back to the interface or written to the log, but stored in clear text in the `tricam-data` volume. |
 | Least privilege | Done | The container does not run as administrator. It only sees the folders you give it. |
 | Deletion | Done | By default, nothing is deleted without an action. The trash lets you go back until it is emptied. |
-| Logging | Done | Analyses, deletions, settings and alerts are in the **Journal** tab. |
+| Logging | Done | Analyses, deletions, settings and alerts are in the **Log** tab. |
 | Components | Done | Models checked by SHA-256 fingerprint. Dependabot, CodeQL and Trivy watch the dependencies, the code and the image. |
 
 ## Protect your installation

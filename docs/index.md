@@ -11,7 +11,7 @@ TriCam trie les photos et vidéos envoyées par FTP par des caméras de surveill
 ![Mettre les faux positifs à la corbeille](images/trier.gif)
 
 - Il cherche une personne, un véhicule ou un animal dans chaque fichier.
-- L'analyse se fait sur votre machine, sans carte graphique. Aucune image n'est envoyée sur Internet.
+- L'analyse se fait sur votre machine, sans carte graphique. Aucune image ne sort de TriCam, sauf si vous la partagez vous-même.
 - Les fichiers écartés vont dans une corbeille et restent restaurables tant que vous ne la videz pas.
 - L'interface web s'installe avec Docker ou Portainer.
 
