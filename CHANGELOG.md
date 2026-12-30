@@ -10,6 +10,8 @@
 - Mouse selection: hold the button down and drag to select a range of images.
 - Opening an image no longer changes the current selection.
 - Detection: deep analysis takes a second, closer look at uncertain detections. Fewer pieces of furniture, covers and shadows mistaken for subjects. At the first analysis, TriCam reads again the images already classified on an uncertain detection.
+- Faster interface with large catalogues: images leave the list as soon as you click, and files are then moved several at a time. If a move fails, the image comes back with a message. Lists appear without waiting for an action or the analysis to finish.
+- While you use TriCam, the analysis slows down to make room.
 - Similar images: groups are stricter about light, position and number of subjects. They are rebuilt the first time you use them.
 
 ## 1.8.0

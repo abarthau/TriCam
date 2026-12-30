@@ -52,7 +52,7 @@ def test_older_doubtful_images_are_read_once_more(lib):  # noqa: F811
         add(lib, f"A260105{hour:02d}000010.jpg", grey)
     lib.scan()
     lib.set_override([i["id"] for i in lib.list("review")["items"] if "07000010" in i["path"]], "keep")
-    with lib.db:
+    with lib.lock, lib.db:
         lib.db.execute("DELETE FROM settings WHERE key='checked'")
     FakeDetector.calls = 0
     lib.scan()

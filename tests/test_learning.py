@@ -21,7 +21,7 @@ def add(lib, name, person=0.0, animal=0.0, gap=60):
     p.write_bytes(b"x" * 10)
     st = p.stat()
     n = lib.db.execute("SELECT COUNT(*) FROM images").fetchone()[0]
-    with lib.db:
+    with lib.lock, lib.db:
         return lib.db.execute("INSERT INTO images(path,folder,camera,source,taken,size,mtime,model,person,vehicle,animal) VALUES(?,'','c','c',?,?,?,'m',?,0,?)",
                               (name, time.time() - 1e6 + n * gap, 10, st.st_mtime, person, animal)).lastrowid
 

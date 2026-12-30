@@ -125,7 +125,8 @@ def test_auto_trash_and_retention(lib):
     lib.save_settings({"auto_trash": True, "retention_days": 7})
     lib.scan()
     assert lib.stats()["tabs"]["trash"]["count"] == 1 and keep.exists()
-    lib.db.execute("UPDATE images SET trashed_at=trashed_at-8*86400 WHERE trashed_at IS NOT NULL")
+    with lib.lock, lib.db:
+        lib.db.execute("UPDATE images SET trashed_at=trashed_at-8*86400 WHERE trashed_at IS NOT NULL")
     lib.scan()
     assert "trash" not in lib.stats()["tabs"] and keep.exists()
 
@@ -236,7 +237,8 @@ def test_events_and_freed_space(lib):
     assert (d["freed"][-1]["freed"], d["freed"][-1]["count"], len(d["freed"])) == (total, 2, 7)
     assert sum(f["freed"] for f in lib.dashboard(0, "autre")["freed"]) == 0
     assert sum(f["freed"] for f in lib.dashboard(0)["freed"]) == total
-    lib.db.execute("UPDATE freed SET at=at-10*86400")
+    with lib.lock, lib.db:
+        lib.db.execute("UPDATE freed SET at=at-10*86400")
     assert sum(f["freed"] for f in lib.dashboard(7)["freed"]) == 0
     assert sum(f["freed"] for f in lib.dashboard(30)["freed"]) == total
 
@@ -289,7 +291,8 @@ def test_partial_classify_matches_full(lib):
     full = verdicts(lib)
     t = [r[0] for r in lib.db.execute("SELECT taken FROM images ORDER BY taken")]
     for i in range(len(t)):
-        lib.db.execute("UPDATE images SET verdict='pending', near=0 WHERE taken=?", (t[i],))
+        with lib.lock, lib.db:
+            lib.db.execute("UPDATE images SET verdict='pending', near=0 WHERE taken=?", (t[i],))
         lib.classify((t[i], t[i]))
         assert verdicts(lib) == full
 
@@ -366,11 +369,11 @@ def test_empty_image_waits_for_its_unread_neighbours(lib):
     p = add(lib, "A26010508000010.jpg", 0)
     lib.scan()
     lib.save_settings({"trash_empty": True})
-    with lib.db:
+    with lib.lock, lib.db:
         lib.db.execute("INSERT INTO waiting VALUES('voisine.jpg',?,1,1,0)", (L.parse_name(p.name, 0)[1] + 3,))
     lib._trash_empty()
     assert p.exists()
-    with lib.db:
+    with lib.lock, lib.db:
         lib.db.execute("DELETE FROM waiting")
     lib._trash_empty(quick=True)  # ne sait rien des vieux fichiers : ne décide pas
     assert p.exists()
@@ -383,7 +386,7 @@ def test_videos_and_unreadable_files_hold_nothing_back(lib):
     lib.scan()
     lib.save_settings({"trash_empty": True})
     taken = L.parse_name(p.name, 0)[1]
-    with lib.db:
+    with lib.lock, lib.db:
         lib.db.execute("INSERT INTO waiting VALUES('A260105_080001_080010.264',?,1,1,0),('illisible.jpg',?,1,1,2)", (taken + 1, taken + 2))
     lib._listed_at = 0  # comme après un redémarrage
     lib.tidy()
@@ -425,7 +428,7 @@ def test_minimum_size_reclassifies(lib, monkeypatch):
     lib.save_settings({"min_size": 0})
     assert kinds()[far.name] == "keep"
     # Après une mise à jour, le réglage par défaut s'applique à la première analyse.
-    with lib.db:
+    with lib.lock, lib.db:
         lib.db.execute("DELETE FROM settings WHERE key IN ('min_size','sized')")
     lib.scan()
     assert kinds() == {far.name: "false", close.name: "keep"}

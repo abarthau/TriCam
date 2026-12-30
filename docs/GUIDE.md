@@ -48,6 +48,8 @@ Clicking an image selects it. For a range, hold the mouse button down and drag t
 | Space | Play the video |
 | C | Hide or show the frames |
 
+Images leave the list as soon as you click, and the files are moved just after. A message tells you when it is done. If a move fails, the image comes back to the list. If TriCam stops before the end, the remaining images stay where they are.
+
 ## Archive and favourites
 
 **Archive** files images away from *To keep*, so that only new ones remain there. The files do not move on the share, and statistics still count these images. **Move back to "To keep"**, in the *Archive* tab, does the reverse.
@@ -144,6 +146,8 @@ Each change is announced and recorded in the **Log**. Alerts take this into acco
 - **Videos**: about one frame per second is analysed, up to the first certain detection.
 - **Deep analysis**: zooms in on images without a certain detection. It finds partly hidden people, but takes up to three times longer. It also takes a close look at each uncertain detection: if the subject is not found again, its score drops. A detection of at least 50% always stays *to review*, and is never dismissed outright.
 - **Model**: the fast model is about twice as fast, but less accurate.
+
+While you use TriCam, the analysis slows down to keep the interface fast. It returns to full speed a few seconds after your last action.
 
 Supported formats: `.jpg`, `.jpeg`, `.png`, `.264`, `.265`, `.avi`, `.mp4`, `.mkv` and `.mov`.
 

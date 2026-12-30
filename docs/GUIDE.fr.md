@@ -48,6 +48,8 @@ Un clic sur une image la sélectionne. Pour une série, gardez le bouton de la s
 | Espace | Lire la vidéo |
 | C | Masquer ou afficher les cadres |
 
+Les images quittent la liste dès le clic, et les fichiers sont déplacés juste après. Un message annonce la fin. Si un déplacement échoue, l'image revient dans la liste. Si TriCam s'arrête avant la fin, les images restantes ne bougent pas.
+
 ## Archives et favoris
 
 **Archiver** range des images hors de *À conserver*, pour n'y laisser que les nouvelles. Les fichiers ne bougent pas sur le partage, et les statistiques comptent toujours ces images. **Remettre dans « À conserver »**, dans l'onglet *Archives*, fait l'inverse.
@@ -144,6 +146,8 @@ Chaque changement est annoncé et noté dans le **Journal**. Les alertes en tien
 - **Vidéos** : une image par seconde environ est analysée, jusqu'à la première détection certaine.
 - **Analyse approfondie** : elle zoome sur les images sans détection sûre. Elle retrouve des personnes en partie cachées, mais prend jusqu'à trois fois plus de temps. Elle regarde aussi de près chaque détection incertaine : si le sujet ne s'y retrouve pas, son score baisse. Une détection d'au moins 50 % reste toujours *à vérifier*, jamais écartée d'office.
 - **Modèle** : le modèle rapide est environ deux fois plus rapide, mais moins précis.
+
+Pendant que vous utilisez TriCam, l'analyse ralentit pour garder l'interface rapide. Elle reprend son rythme quelques secondes après votre dernière action.
 
 Formats lus : `.jpg`, `.jpeg`, `.png`, `.264`, `.265`, `.avi`, `.mp4`, `.mkv` et `.mov`.
 

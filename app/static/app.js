@@ -60,21 +60,27 @@ const filters = () => ({...($('camera').value && {camera: $('camera').value}), .
 const idsOf = i => i.ids || [i.id]
 const loaded = () => items.filter(i => !i.inside).length
 
-async function load(append = false) {
+function summary() {
+  $('summary').textContent = plural(listed.count) + (listed.bytes === null ? '' : `, ${bytes(listed.bytes)}`) + (listed.groups === null ? '' : `, ${P(total, '{n} groupe', '{n} groupes')}`) + (listed.ungrouped ? ` (${T('regroupement en cours, reste {n}', {n: plural(listed.ungrouped)})})` : '')
+}
+
+// auto : rafraîchissement automatique, qui ne demande pas à l'analyse de laisser la place.
+async function load(append = false, auto = false) {
   const page = {dashboard: loadDashboard, journal: loadJournal, timeline: loadTimeline}[tab]
   $('dash').hidden = tab !== 'dashboard'; $('journal').hidden = tab !== 'journal'; $('timeline').hidden = tab !== 'timeline'; $('gallery').hidden = !!page
   if (page) { items = []; selected.clear(); total = 0; return page() }
   const mine = ++request
-  const r = await api('images?' + new URLSearchParams({tab, offset: append ? loaded() : 0, limit: PAGE, ...filters(), ...($('grouped').checked && {grouped: true})}))
+  const r = await api('images?' + new URLSearchParams({tab, offset: append ? loaded() : 0, limit: PAGE, ...filters(), ...($('grouped').checked && {grouped: true}), ...(auto && {auto: 1})}))
   if (mine !== request || $('gallery').hidden) return
-  if (!append) { items = []; selected.clear(); lastPick = null; listed = {list: r.list, count: r.count, favorites: r.favorites} }
+  if (!append) { items = []; selected.clear(); lastPick = null; listed = {list: r.list, favorites: r.favorites} }
+  Object.assign(listed, {count: r.count, bytes: r.bytes, groups: r.groups, ungrouped: r.ungrouped})
   const known = new Set(items.map(i => i.id))
   items.push(...r.items.filter(i => !known.has(i.id)))
   total = r.groups ?? r.count
-  $('summary').textContent = `${plural(r.count)}, ${bytes(r.bytes)}` + (r.groups === null ? '' : `, ${P(r.groups, '{n} groupe', '{n} groupes')}`) + (r.ungrouped ? ` (${T('regroupement en cours, reste {n}', {n: plural(r.ungrouped)})})` : '')
+  summary()
   render()
   clearTimeout(groupTimer)
-  if (r.ungrouped) groupTimer = setTimeout(guard(async () => { if (mine === request && idle()) await load() }), 5000) // les groupes se forment peu à peu
+  if (r.ungrouped) groupTimer = setTimeout(guard(async () => { if (mine === request && idle()) await load(false, true) }), 5000) // les groupes se forment peu à peu
 }
 
 function why(i) {
@@ -218,15 +224,67 @@ function fold(it) {
   lastPick = null; render(); $('grid').children[at]?.querySelector('.fold')?.focus()
 }
 const adjusted = r => r.adjusted?.length ? ' ' + T('Seuils ajustés : {list}.', {list: S(r.adjusted.join(' ; '))}) : ''
+// Actions confiées au serveur : l'écran change tout de suite, le résultat arrive avec les totaux.
+const jobs = new Map()
+let jobTimer
+function follow(job, verb) {
+  if (!job) return
+  jobs.set(job, verb); clearTimeout(jobTimer)
+  const look = async () => { try { await refresh() } catch {} if (jobs.size) jobTimer = setTimeout(look, 700) }
+  jobTimer = setTimeout(look, 250)
+}
+async function finished() {
+  let again = false
+  for (const r of stats.jobs) {
+    if (!jobs.has(r.job)) continue
+    const verb = jobs.get(r.job); jobs.delete(r.job)
+    const text = (verb ? T('{verb} : {n}', {verb, n: plural(r.done)}) + (r.failed ? `, ${T('{n} en échec : {reason}', {n: r.failed, reason: S(r.errors[0])})}` : '.') : '') + adjusted(r)
+    if (text) toast(text.trim())
+    again ||= r.failed || r.adjusted.length || idle()
+  }
+  // Une image dont le déplacement a échoué revient dans la liste. La sélection en cours n'est jamais perdue.
+  if (again && !selected.size && !$('viewer').open) await load(false, true)
+}
+// Retire des images de la liste affichée, sans la recharger : la page ne bouge pas.
+async function drop(ids) {
+  const gone = new Set(ids), left = []
+  let cards = 0, size = 0, exact = true
+  for (const i of items) {
+    const mine = idsOf(i), out = mine.filter(x => gone.has(x)).length
+    if (!out) { left.push(i); continue }
+    if (out < mine.length || i.first || i.inside) return load()  // groupe entamé ou déplié : le serveur le recompose
+    cards++; size += i.size; exact &&= !i.ids
+    if (i.fav && listed.favorites) listed.favorites--
+  }
+  request++; items = left; total -= cards; listed.count -= gone.size
+  listed.bytes = exact && listed.bytes !== null ? listed.bytes - size : null
+  selected.clear(); lastPick = null
+  if (total > 0 && items.length < Math.min(total, PAGE / 2)) return load()
+  summary(); render()
+}
 async function run(url, body, verb) {
+  if (['trash', 'restore', 'purge'].includes(url)) {
+    const r = await send(url, {...body, background: true})
+    if (!r) return
+    follow(r.job, verb)
+    return body.ids ? drop(body.ids) : load()
+  }
   const watch = setInterval(() => refresh().catch(() => {}), 1500) // avancement des grosses sélections
   let r
   try { r = await send(url, body) } catch (e) { await load().catch(() => {}); throw e } finally { clearInterval(watch) }
   if (!r) return
   toast(T('{verb} : {n}', {verb, n: plural(r.done)}) + (r.failed ? `, ${T('{n} en échec : {reason}', {n: r.failed, reason: S(r.errors[0])})}` : '.') + adjusted(r))
-  await refresh(); await load()
+  // Une étoile de plus ne change pas la liste ; tout le reste en fait sortir les images.
+  if (url === 'favorite' && body.value !== false) { const on = new Set(body.ids); for (const i of items) if (on.has(i.id) && !i.fav) { i.fav = 1; listed.favorites++ } selected.clear(); render() }
+  else if (body.ids) await drop(body.ids)
+  else await load()
+  await refresh()
 }
-const mark = async (ids, value) => { const r = await api('override', 'POST', {ids, value}); toast((value === 'keep' ? T('Classement : à conserver.') : T('Classement : faux positif.')) + adjusted(r)); await refresh(); await load() }
+const mark = async (ids, value) => {
+  const r = await api('override', 'POST', {ids, value, background: true})
+  toast(value === 'keep' ? T('Classement : à conserver.') : T('Classement : faux positif.')); follow(r.job)
+  await (tab === 'favorite' ? load() : drop(ids))
+}
 const PURGE_TEXT = T('Les fichiers seront supprimés définitivement. Cette action est irréversible.')
 
 function renderActions() {
@@ -270,10 +328,11 @@ function options(select, first, values, label = v => v) {
   if (values.includes(old)) select.value = old
 }
 
-async function go(k) { tab = k; await refresh(); await load() }
+async function go(k) { tab = k; await Promise.all([refresh(), load()]) }
 
 async function refresh() {
   stats = await api('stats')
+  if (jobs.size) finished().catch(e => toast(e.message))
   $('hint').textContent = TABS.find(t => t[0] === tab)[2] + (tab === 'false' && stats.refused ? ' ' + T('Mise à la corbeille automatique en échec pour {n} ({reason}). Nouvel essai dans quelques minutes.', {n: plural(stats.refused.count), reason: S(stats.refused.reason)}) : '')
   updateProgress()
   $('tabs').replaceChildren(...TABS.filter(([k]) => k !== 'error' || stats.tabs.error || tab === 'error').map(([k, name, , symbol, tip]) => {
@@ -341,10 +400,10 @@ async function decide(action) {
   deciding = true
   try {
     const it = items[current]
-    const r = action === 'keep' ? await api('override', 'POST', {ids: [it.id], value: 'keep'}) : action === 'unarchive' ? await api('archive', 'POST', {ids: [it.id], value: false}) : await send(action, {ids: [it.id]})
+    const r = action === 'keep' ? await api('override', 'POST', {ids: [it.id], value: 'keep', background: true}) : action === 'unarchive' ? await api('archive', 'POST', {ids: [it.id], value: false}) : await send(action, {ids: [it.id], background: true})
     if (!r) return
     if (r.failed) throw new Error(r.errors[0])
-    if (r.adjusted?.length) toast(adjusted(r).trim())
+    follow(r.job, action === 'trash' ? T('Mise à la corbeille') : action === 'restore' ? T('Restauration') : '')
     if (action === 'keep' && (tab === 'keep' || tab === 'favorite')) { it.override = 'keep'; return step(1) }
     selected.delete(it.id); listed.count--; if (it.fav) listed.favorites--
     const next = items[current + 1]
@@ -356,7 +415,7 @@ async function decide(action) {
       if (it.first && next?.inside) { delete next.inside; next.first = it.first } else if (!it.inside) total--
     }
     if (!items.length && total) await load()
-    render(); await refresh()
+    render(); summary()
     if (items.length) show(Math.min(current, items.length - 1)); else $('viewer').close()
   } finally { deciding = false }
 }
@@ -405,7 +464,7 @@ async function tick() {
     await refresh()
     const running = stats.scan.running
     // Ne recharge pas la grille pendant une sélection ou une lecture en cours.
-    if ((running || wasRunning) && idle()) await load()
+    if ((running || wasRunning) && idle()) await load(false, true)
     wasRunning = running
   } catch (e) { $('scan').textContent = T('Connexion perdue : {reason}', {reason: e.message}) }
   setTimeout(tick, stats?.scan.running ? 3000 : 15000)

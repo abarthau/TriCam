@@ -10,6 +10,8 @@
 - Sélection à la souris : gardez le bouton enfoncé et glissez pour sélectionner une série d'images.
 - Ouvrir une image en grand ne change plus la sélection en cours.
 - Détections : l'analyse approfondie regarde une seconde fois, de près, celles qui sont incertaines. Moins de meubles, de bâches et d'ombres pris pour des sujets. À la première analyse, TriCam relit les images déjà classées sur une détection incertaine.
+- Interface plus rapide sur les gros catalogues : les images quittent la liste dès le clic, et les fichiers sont déplacés ensuite, plusieurs à la fois. Si un déplacement échoue, l'image revient avec un message. Les listes s'affichent sans attendre la fin d'une action ou de l'analyse.
+- Pendant que vous utilisez TriCam, l'analyse ralentit pour laisser la place.
 - Images semblables : les groupes sont plus stricts sur la lumière, la position et le nombre de sujets. Ils sont refaits à la première utilisation.
 
 ## 1.8.0

@@ -35,7 +35,7 @@ def test_same_scene_same_subject(lib):  # noqa: F811
 def test_images_from_an_older_version_are_grouped_later(lib):  # noqa: F811
     names = [shoot(lib, d) for d in (1, 2, 3)]
     lib.scan()
-    with lib.db:
+    with lib.lock, lib.db:
         lib.db.execute("UPDATE images SET look=NULL,batch=NULL,leader=NULL")
     (lib.thumbs / f"{lib.list('false')['items'][0]['id']}.jpg").unlink()
     found, r = groups(lib, "false")
@@ -57,7 +57,7 @@ def test_looks_of_the_previous_version_are_rebuilt(lib):  # noqa: F811
     from app import library as L
     names = [shoot(lib, d) for d in (1, 2)]
     lib.scan()
-    with lib.db:
+    with lib.lock, lib.db:
         lib.db.execute("UPDATE images SET look=zeroblob(192)")
     again = L.Library(lib.root, lib.data, lib.models)
     assert again.list("false", grouped=True)["ungrouped"] == 2

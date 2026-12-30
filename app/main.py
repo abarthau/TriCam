@@ -95,6 +95,7 @@ async def lifespan(_):
     task = asyncio.create_task(scheduler())
     yield
     task.cancel()
+    library._closing = True  # une action groupée s'arrête au lot en cours : le reste ne bouge pas
     library.stop_event.set()
 
 
@@ -133,6 +134,9 @@ async def guard(request: Request, call_next):
     # Empêche un autre site ouvert dans le navigateur de déclencher une action.
     if request.method not in ("GET", "HEAD") and request.headers.get("x-tricam") != "1":
         return Response("En-tête X-TriCam manquant", status_code=403)
+    # Une vraie action, et non un rafraîchissement automatique : l'analyse laisse la place un instant.
+    if request.method != "GET" or request.url.path == "/api/images" and "auto" not in request.query_params:
+        library.touched = time.monotonic()
     response = await call_next(request)
     response.headers.setdefault("Cache-Control", "no-cache")
     return response
@@ -148,6 +152,7 @@ class Selection(BaseModel):
     subject: Subject | None = None
     expected: int | None = None
     shown: str | None = None  # jeton de la liste affichée
+    background: bool = False  # répondre tout de suite ; le résultat arrive dans /api/stats
     favorites: bool = False  # mettre aussi les favoris choisis à la corbeille
 
 
@@ -163,6 +168,7 @@ class Favorite(BaseModel):
 class Override(BaseModel):
     ids: list[int]
     value: Literal["keep", "false"] | None
+    background: bool = False
 
 
 HOUR = r"^([01]\d|2[0-3]):[0-5]\d$"
@@ -417,7 +423,8 @@ def stop():
 
 @app.post("/api/override")
 def override(body: Override):
-    return {"done": len(body.ids), "adjusted": library.set_override(body.ids, body.value)}
+    result = library.set_override(body.ids, body.value, body.background)
+    return {"done": len(body.ids), **({"job": result, "adjusted": []} if body.background else {"adjusted": result})}
 
 
 @app.post("/api/trash")
@@ -428,7 +435,7 @@ def trash(sel: Selection):
             ids = [i for i in ids if i not in favorites]
         elif not sel.favorites:  # l'interface demande confirmation
             return {"done": 0, "failed": 0, "errors": [], "adjusted": [], "favorites": len(favorites)}
-    return library.trash(ids)
+    return library.later(library.trash, ids) if sel.background else library.trash(ids)
 
 
 @app.post("/api/archive")
@@ -443,12 +450,14 @@ def favorite(body: Favorite):
 
 @app.post("/api/restore")
 def restore(sel: Selection):
-    return library.restore(resolve(sel, ("trash",)))
+    ids = resolve(sel, ("trash",))
+    return library.later(library.restore, ids) if sel.background else library.restore(ids)
 
 
 @app.post("/api/purge")
 def purge(sel: Selection):
-    return library.purge(ids=resolve(sel, ("trash",)))
+    ids = resolve(sel, ("trash",))
+    return library.later(library.purge, ids) if sel.background else library.purge(ids)
 
 
 def public(cfg):
