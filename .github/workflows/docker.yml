@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   pull_request:
+permissions:
+  contents: read
 jobs:
   tests:
     runs-on: ubuntu-latest
@@ -74,3 +76,19 @@ jobs:
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/tricam"
           version=$(sed -nE 's/^__version__ = "(.*)"/\1/p' app/__init__.py)
           for tag in intel "$version-intel"; do docker tag tricam:intel "$image:$tag"; docker push "$image:$tag"; done
+  # Une version par numéro : rien ne se passe si celle de app/__init__.py existe déjà.
+  release:
+    needs: [image, intel]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          version=$(sed -nE 's/^__version__ = "(.*)"/\1/p' app/__init__.py)
+          if gh release view "v$version" >/dev/null 2>&1; then echo "v$version existe déjà"; exit 0; fi
+          python3 .github/notes.py "$version" > notes.md
+          gh release create "v$version" --target "$GITHUB_SHA" --title "TriCam $version" --notes-file notes.md

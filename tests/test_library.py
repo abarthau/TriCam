@@ -174,8 +174,14 @@ def test_api(tmp_path, monkeypatch):
     assert c.put("/api/settings", json={**cfg, "theme": "inconnu"}).status_code == 422
     assert c.post("/api/trash", json={**body, "expected": 5}).status_code == 409
     assert c.post("/api/trash", json={"tab": "keep", "expected": 0}).status_code == 400
-    assert c.post("/api/trash", json=body).json()["done"] == 1
+    # Une image arrivée après l'affichage de la liste n'est ni bloquante ni emportée.
+    shown = c.get("/api/images", params={"tab": "false"}).json()["list"]
+    add(M.library, "A26010509000010.jpg", 0)
+    M.library.scan()
+    assert c.post("/api/trash", json={"tab": "false", "shown": "inconnu"}).status_code == 409
+    assert c.post("/api/trash", json={"tab": "false", "shown": shown}).json()["done"] == 1
     assert c.get("/api/images", params={"tab": "trash"}).json()["count"] == 1
+    assert c.get("/api/images", params={"tab": "false"}).json()["count"] == 1
     M.library.db.close()
 
 
@@ -315,3 +321,35 @@ def test_upgrade_from_previous_database(tmp_path):
         lib = L.Library(tmp_path, tmp_path / "data", tmp_path)
         assert lib.stats()["tabs"] == {"keep": {"count": 1, "bytes": 10}}
         lib.db.close()
+
+
+def test_empty_images_go_to_trash_during_the_scan(lib):
+    old = add(lib, "A26010407000010.jpg", 0)
+    lib.scan()
+    lib.save_settings({"trash_empty": True})
+    alone, weak = add(lib, "A26010508000010.jpg", 0), add(lib, "A26010509000010.jpg", 30)
+    beside, someone = add(lib, "A26010510000010.jpg", 0), add(lib, "A26010510000310.jpg", 250)
+    lib.scan()
+    assert not alone.exists()
+    # Restent : une image d'avant le réglage, une détection faible, la voisine d'un sujet et le sujet.
+    assert old.exists() and weak.exists() and beside.exists() and someone.exists()
+    assert lib.corrections()["rejected"] == 0
+
+
+def test_empty_image_waits_for_its_unread_neighbours(lib):
+    lib.save_settings({"trash_empty": True})
+    p = add(lib, "A26010508000010.jpg", 0)
+    moment = L.parse_name(p.name, 0)[1]
+    st = p.stat()
+    with lib.db:
+        i = lib.db.execute("INSERT INTO images(path,folder,camera,taken,size,mtime,model,verdict) VALUES(?,'','c',?,?,?,'m','false')",
+                           (p.name, moment, st.st_size, st.st_mtime)).lastrowid
+    lib._empty[i] = moment
+    lib._ahead[int(moment) + 3] = 1
+    lib._trash_empty()
+    assert p.exists() and i in lib._empty
+    lib._ahead.clear()
+    lib._trash_empty(quick=True)  # ne sait rien des vieux fichiers : ne décide pas
+    assert p.exists()
+    lib._trash_empty()
+    assert not p.exists()

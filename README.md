@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-1f6f5c"></a>
+  <a href="LICENSE"><img alt="GPL-3.0 licence" src="https://img.shields.io/badge/licence-GPL--3.0-1f6f5c"></a>
   <a href="https://github.com/abarthau/TriCam/actions/workflows/docker.yml"><img alt="Tests and Docker image" src="https://github.com/abarthau/TriCam/actions/workflows/docker.yml/badge.svg"></a>
   <a href="https://github.com/abarthau/TriCam/pkgs/container/tricam"><img alt="Docker amd64 and arm64" src="https://img.shields.io/badge/docker-amd64%20%7C%20arm64-2496ed"></a>
   <a href="https://paypal.me/ThankYouCaVino"><img alt="Donate" src="https://img.shields.io/badge/donate-PayPal-ffc24b"></a>
@@ -92,4 +92,8 @@ TriCam is free. A donation is welcome, never required: [paypal.me/ThankYouCaVino
 
 ## Licences
 
-Code under the [MIT licence](LICENSE). [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) models under Apache 2.0. Video reading with PyAV (BSD) and FFmpeg.
+Copyright © 2026 the TriCam contributors.
+
+TriCam is free software, distributed under the [GNU General Public License, version 3](LICENSE) (GPL-3.0), without any warranty. If you distribute a modified version, you must provide its source code under the same licence. Versions 1.5.0 and earlier were published under the MIT licence.
+
+[YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) models under Apache 2.0. Video reading with PyAV (BSD) and FFmpeg.

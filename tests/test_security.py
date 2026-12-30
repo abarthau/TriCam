@@ -55,3 +55,28 @@ def test_page_code():
     assert SCRIPTS.count("target: '_blank'") == SCRIPTS.count("rel: 'noopener noreferrer'") == 1
     assert set(re.findall(r"localStorage\.\w+\('([^']+)'", SCRIPTS)) == {"tricam-look"}
     assert all(p.read_text("utf8").startswith("'use strict'") for p in STATIC.glob("*.js"))
+
+
+def test_folder_browser_stays_in_place(tmp_path):
+    from app.library import Library
+    for name in ("sources/jardin/2026", "sources-privees/secret", "img"):
+        (tmp_path / name).mkdir(parents=True)
+    lib = Library(tmp_path / "img", tmp_path / "data", tmp_path, tmp_path / "sources")
+    assert lib.subfolders()["folders"] == ["jardin"] and lib.subfolders("jardin")["folders"] == ["2026"]
+    for path in ("..", "../sources-privees", "jardin/../../img", str(tmp_path), "absent"):
+        with pytest.raises(ValueError):
+            lib.subfolders(path)
+    lib.db.close()
+
+
+def test_errors_do_not_show_internal_paths(caplog):
+    from app.library import failure
+    text = failure("2026/a.jpg", PermissionError(13, "Permission denied", "/images/2026/a.jpg"))
+    assert text == "2026/a.jpg : accès refusé" and "/images" in caplog.text
+
+
+def test_changelogs_describe_the_current_version():
+    import runpy
+    from app import __version__
+    notes = runpy.run_path(str(STATIC.parent.parent / ".github" / "notes.py"))["notes"]
+    assert __version__ in notes(__version__) and "## " not in notes(__version__)

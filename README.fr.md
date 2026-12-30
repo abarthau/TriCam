@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="Licence MIT" src="https://img.shields.io/badge/licence-MIT-1f6f5c"></a>
+  <a href="LICENSE"><img alt="Licence GPL-3.0" src="https://img.shields.io/badge/licence-GPL--3.0-1f6f5c"></a>
   <a href="https://github.com/abarthau/TriCam/actions/workflows/docker.yml"><img alt="Tests et image Docker" src="https://github.com/abarthau/TriCam/actions/workflows/docker.yml/badge.svg"></a>
   <a href="https://github.com/abarthau/TriCam/pkgs/container/tricam"><img alt="Docker amd64 et arm64" src="https://img.shields.io/badge/docker-amd64%20%7C%20arm64-2496ed"></a>
   <a href="https://paypal.me/ThankYouCaVino"><img alt="Faire un don" src="https://img.shields.io/badge/don-PayPal-ffc24b"></a>
@@ -91,4 +91,8 @@ TriCam est gratuit. Un don est bienvenu, jamais obligatoire : [paypal.me/ThankYo
 
 ## Licences
 
-Code sous [licence MIT](LICENSE). Modèles [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) sous licence Apache 2.0. Lecture des vidéos avec PyAV (BSD) et FFmpeg.
+Copyright © 2026 les contributeurs de TriCam.
+
+TriCam est un logiciel libre, distribué sous [licence publique générale GNU, version 3](LICENSE) (GPL-3.0), sans aucune garantie. Si vous distribuez une version modifiée, vous devez en fournir le code source sous la même licence. Les versions 1.5.0 et antérieures ont été publiées sous licence MIT.
+
+Modèles [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) sous licence Apache 2.0. Lecture des vidéos avec PyAV (BSD) et FFmpeg.

@@ -27,6 +27,6 @@ To run the application without Docker, put `yolox_m.onnx` and `yolox_s.onnx` (ad
 
 On each push to `main`, the "Image Docker" workflow runs the tests, then publishes `ghcr.io/abarthau/tricam:latest` (amd64 and arm64) and `:intel` (amd64).
 
-Increase the number in `app/__init__.py` and complete the [changelog](CHANGELOG.md): this number triggers the update notice in TriCam.
+Increase the number in `app/__init__.py` and complete the [changelog](CHANGELOG.md): this number triggers the update notice in TriCam. Once the images are published, the workflow creates the GitHub release with the notes from both changelogs. It fails if either does not describe the version.
 
 In a fork, the image is published under the fork owner's name. Adapt the `image:` line in the `docker-compose` files.

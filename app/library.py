@@ -1,14 +1,16 @@
 """Catalogue des images : analyse, classement, corbeille."""
+import errno
 import io
 import json
 import logging
 import os
 import re
+import secrets
 import shutil
 import sqlite3
 import threading
 import time
-from collections import deque
+from collections import Counter, OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -35,7 +37,7 @@ SETTING_NAMES = {
     "folders": "répertoires ajoutés", "watch_minutes": "recherche des nouveautés (min)", "alerts": "alertes",
     "model": "modèle", "deep": "analyse approfondie", "threads": "cœurs utilisés", "low": "seuil « à vérifier »", "high": "seuil « à conserver »",
     "person": "personnes", "vehicle": "véhicules", "animal": "animaux", "neighbour_seconds": "images voisines (s)",
-    "scan_minutes": "intervalle d'analyse (min)", "auto_trash": "corbeille automatique",
+    "scan_minutes": "intervalle d'analyse (min)", "auto_trash": "corbeille automatique", "trash_empty": "corbeille pendant l'analyse",
     "retention_days": "suppression automatique (jours)", "update_check": "vérification des mises à jour",
     "theme": "skin", "thumb_size": "taille des vignettes",
     "learn": "seuils ajustés selon les corrections",
@@ -54,6 +56,7 @@ DEFAULTS = {
     "neighbour_seconds": 5,
     "scan_minutes": 60,
     "auto_trash": False,
+    "trash_empty": False,
     "retention_days": 0,
     "update_check": True,
     "theme": "auto",
@@ -94,6 +97,11 @@ DERIVED = {"kind": "TEXT GENERATED ALWAYS AS (COALESCE(override,verdict)) VIRTUA
            # 1 : personne, 2 : véhicule, 4 : animal ; 0 : rien, comme le texte « Rien détecté ».
            "subjects": "INTEGER GENERATED ALWAYS AS ((COALESCE(person,0)>=0.05)+2*(COALESCE(vehicle,0)>=0.05)"
                        "+4*(COALESCE(animal,0)>=0.05)) VIRTUAL"}
+# Messages montrés dans l'interface. Le détail technique, avec ses chemins, reste dans les journaux.
+REASONS = {errno.EACCES: "accès refusé", errno.EPERM: "accès refusé", errno.EROFS: "partage en lecture seule",
+           errno.ENOENT: "fichier introuvable", errno.ENOSPC: "disque plein",
+           errno.EEXIST: "un fichier du même nom existe déjà", errno.ESTALE: "fichier modifié depuis son analyse",
+           errno.ENOTDIR: "corbeille inaccessible"}
 SUBJECT_BITS = {"person": 1, "vehicle": 2, "animal": 4}
 # source : caméra reconnue d'après le nom du fichier, la taille de l'image et le nom incrusté.
 # camera : nom affiché ; plusieurs sources peuvent porter le même.
@@ -110,6 +118,11 @@ CREATE INDEX IF NOT EXISTS by_camera_time ON images(camera, taken);
 CREATE INDEX IF NOT EXISTS by_folder ON images(folder);
 CREATE INDEX IF NOT EXISTS by_source ON images(source, title);
 """
+
+
+def failure(path, exc):
+    log.warning("Échec pour %s : %s", path, exc)
+    return f"{path} : {REASONS.get(exc.errno, 'erreur du partage')}"
 
 
 def parse_name(name: str, mtime: float):
@@ -160,6 +173,9 @@ class Library:
         self.stop_event = threading.Event()
         self.state = {"running": False, "phase": "", "done": 0, "total": 0, "message": "", "finished_at": None, "eta": None,
                       "quick": False, "paused": False, "engine": None}
+        self._lists = OrderedDict()  # listes montrées récemment : jeton -> identifiants
+        self._empty = {}  # images sans sujet qui attendent la corbeille : identifiant -> instant
+        self._ahead = Counter()  # instants, à la seconde, des fichiers encore à analyser
         self._detector = None
         self._alerted = {}  # (alerte, caméra) -> instant du dernier envoi
         self._sender = ThreadPoolExecutor(1)
@@ -194,15 +210,21 @@ class Library:
         """Répertoires que l'on peut ajouter, sous le dossier prévu à cet effet."""
         if not self.sources or not self.sources.is_dir():
             return {"available": False, "folders": []}
-        base = (self.sources / path).resolve()
-        if not base.is_relative_to(self.sources.resolve()) or not base.is_dir():
-            raise ValueError("Répertoire introuvable.")
+
+        def inside(folder):
+            with os.scandir(folder) as it:
+                return {e.name: e.path for e in it if e.is_dir(follow_symlinks=False)
+                        and e.name not in SKIP_DIRS and not e.name.startswith(".")}
         try:
-            names = sorted(e.name for e in os.scandir(base) if e.is_dir(follow_symlinks=False)
-                           and e.name not in SKIP_DIRS and not e.name.startswith("."))
+            # Le chemin demandé n'est jamais ouvert : on ne suit que des dossiers réellement présents.
+            found = inside(self.sources)
+            for part in filter(None, path.split("/")):
+                if part not in found:
+                    raise ValueError("Répertoire introuvable.")
+                found = inside(found[part])
         except OSError as exc:
             raise ValueError(f"Répertoire illisible : {exc.strerror}") from None
-        return {"available": True, "folders": names[:500]}
+        return {"available": True, "folders": sorted(found)[:500]}
 
     def _check_folders(self, folders):
         clean = []
@@ -837,6 +859,7 @@ class Library:
                 gone.append(r["id"])
         self._forget(gone)
         self.state.update(phase="analysing", total=len(todo), done=0)
+        self._ahead = Counter(int(self._taken(i)) for i in todo) if cfg["trash_empty"] else Counter()
         stored, unread = self._run(todo, engine, cfg, quick) if todo else (set(), 0)
         if unread:
             complete = set()
@@ -846,6 +869,8 @@ class Library:
         if (stored or gone) and not quick:
             self.classify()
         stopped = self.stop_event.is_set()
+        if not stopped:
+            self._trash_empty(quick)
         if quick:
             if stored:
                 self.log_event("scan", NEW, len(stored))
@@ -875,6 +900,27 @@ class Library:
         if not self.state["paused"]:
             self._identify_older()
 
+    def _trash_empty(self, quick=False):
+        """Met à la corbeille les images de cette analyse où rien n'est détecté, si le réglage le demande."""
+        cfg = self.settings()
+        if not cfg["trash_empty"]:
+            self._empty.clear()
+            return
+        window, ready = cfg["neighbour_seconds"], []
+        for i, taken in list(self._empty.items()):
+            # Une voisine encore à analyser, ou en cours d'envoi, peut montrer un sujet : on attend.
+            # Une recherche rapide ne connaît que les fichiers de la dernière heure.
+            if time.time() - taken < window + 2 * MIN_AGE or quick and time.time() - taken > 3000:
+                continue
+            if window and any(self._ahead[t] for t in range(int(taken) - window, int(taken) + window + 1)):
+                continue
+            del self._empty[i]
+            row = self.get(i)
+            if row and row["kind"] == "false" and not row["subjects"] and not row["override"] and not row["trashed_at"]:
+                ready.append(i)
+        if ready:
+            self.trash(ready, auto=True, quiet=True)
+
     def _run(self, todo, engine, cfg, quick):
         """Analyse une liste de fichiers. Renvoie (identifiants enregistrés, nombre de lectures impossibles)."""
         detector = self._get_detector(cfg)
@@ -901,6 +947,8 @@ class Library:
                     waiting.extendleft(reversed(new))
                     for i in new:
                         left[self._is_video(i)] += 1
+                        if cfg["trash_empty"]:
+                            self._ahead[int(self._taken(i))] += 1
                     self.state["total"] += len(new)
                     fresh, watched = None, time.time()
                 while len(queue) < 16 and waiting:
@@ -916,6 +964,8 @@ class Library:
                 if got["im"] is not None or got["error"]:
                     image_id, camera, taken = self._store(got, engine)
                     stored.add(image_id)
+                    if cfg["trash_empty"] and got["im"] is not None and max(got["scores"].values()) < 0.05:
+                        self._empty[image_id] = taken
                     if ref:
                         refs[ref[0]] = {**ref[1], "id": image_id}
                     span = (min(span[0], taken), max(span[1], taken)) if span else (taken, taken)
@@ -923,6 +973,8 @@ class Library:
                         self._alert(camera, taken, got["scores"], is_video, cfg)
                 elif got["error"] is None and not self.stop_event.is_set():
                     unread += 1
+                if cfg["trash_empty"] and (got["im"] is not None or got["error"]):  # un fichier illisible sera relu
+                    self._ahead[int(self._taken(item))] -= 1
                 now = time.time()
                 spent[is_video][0] += 1
                 # Pour une photo, on compte aussi l'attente du réseau.
@@ -933,6 +985,7 @@ class Library:
                 self.state.update(done=self.state["done"] + 1, eta=eta)
                 if span and now - last > 5:
                     self.classify(span)
+                    self._trash_empty(quick)
                     span, last = None, now
             for future in queue:
                 future.cancel()
@@ -978,6 +1031,24 @@ class Library:
         with self.lock:
             return [r[0] for r in self.db.execute(f"SELECT id FROM images WHERE {where}", args)]
 
+    def _remember_list(self, ids):
+        """Retient les images d'une liste : une action groupée ne touchera que celles-là."""
+        token = secrets.token_hex(8)
+        with self.lock:
+            self._lists[token] = np.array(ids, np.int64)
+            while len(self._lists) > 40:
+                self._lists.popitem(last=False)
+        return token
+
+    def listed(self, token, *filters):
+        """Images de la liste montrée qui répondent toujours aux filtres ; None si elle est oubliée."""
+        with self.lock:
+            shown = self._lists.get(token)
+            if shown is None:
+                return None
+            shown = set(shown.tolist())
+            return [i for i in self.select_ids(*filters) if i in shown]
+
     def list(self, tab, camera=None, folder=None, offset=0, limit=100, media=None, subject=None):
         where, args = self._where(tab, camera, folder, media, subject)
         with self.lock:
@@ -987,7 +1058,10 @@ class Library:
                 media,duration,moment,same_as
                 FROM images WHERE id IN (SELECT id FROM images WHERE {where} ORDER BY taken DESC,id DESC LIMIT ? OFFSET ?)
                 ORDER BY taken DESC,id DESC""", (*args, limit, offset)).fetchall()
-        return {"count": count, "bytes": size, "items": [{**dict(r), "boxes": json.loads(r["boxes"])} for r in rows]}
+            token = None
+            if offset == 0 and tab in ("false", "review", "trash"):
+                token = self._remember_list(self.select_ids(tab, camera, folder, media, subject))
+        return {"count": count, "bytes": size, "list": token, "items": [{**dict(r), "boxes": json.loads(r["boxes"])} for r in rows]}
 
     def stats(self):
         cfg = self.settings()
@@ -1136,13 +1210,13 @@ class Library:
         if os.path.lexists(target):
             target = target.with_name(f"{target.stem}~{image_id}{target.suffix}")
         if os.path.lexists(target):
-            raise FileExistsError("nom déjà pris dans la corbeille")
+            raise FileExistsError(errno.EEXIST, "nom déjà pris dans la corbeille")
         return target
 
-    def trash(self, ids, auto=False):
-        """Déplace des images dans la corbeille, sur le même partage."""
+    def trash(self, ids, auto=False, quiet=False):
+        """Déplace des images dans la corbeille, sur le même partage. quiet : sans barre d'avancement."""
         done, size, errors = 0, 0, []
-        for i in self._each("Mise à la corbeille", ids):
+        for i in ids if quiet else self._each("Mise à la corbeille", ids):
             with self.lock:
                 r = self.get(i)
                 if not r or r["trashed_at"]:
@@ -1152,8 +1226,8 @@ class Library:
                 try:
                     st = source.stat()
                     if st.st_size != r["size"] or abs(st.st_mtime - r["mtime"]) >= 2:
-                        raise OSError("fichier modifié depuis son analyse")
-                    target = self._free_name(r["path"], i)
+                        raise OSError(errno.ESTALE, "fichier modifié depuis son analyse")
+                    target = self._free_name(r["path"], r["id"])
                     prefix = r["path"].partition("/")[0] + "/" if r["path"].startswith(EXTRA) else ""
                     target.parent.mkdir(parents=True, exist_ok=True)
                     os.rename(source, target)
@@ -1165,7 +1239,7 @@ class Library:
                     done += 1
                     size += r["size"]
                 except OSError as exc:
-                    errors.append(f"{r['path']} : {exc}")
+                    errors.append(failure(r["path"], exc))
         self._log_action("trash", "Mise à la corbeille" + (" automatique" if auto else ""), done, size, errors)
         return {"done": done, "errors": errors[:20], "failed": len(errors), "adjusted": [] if auto else self._corrected()}
 
@@ -1180,7 +1254,7 @@ class Library:
                 target = self._file(r["path"])
                 try:
                     if os.path.lexists(target):
-                        raise FileExistsError("un fichier du même nom existe déjà")
+                        raise FileExistsError(errno.EEXIST, "un fichier du même nom existe déjà")
                     target.parent.mkdir(parents=True, exist_ok=True)
                     os.rename(self._file(r["trash_path"]), target)
                     with self.db:
@@ -1189,7 +1263,7 @@ class Library:
                     done += 1
                     size += r["size"]
                 except OSError as exc:
-                    errors.append(f"{r['path']} : {exc}")
+                    errors.append(failure(r["path"], exc))
         self._log_action("restore", "Restauration", done, size, errors)
         self._prune_trash()
         return {"done": done, "errors": errors[:20], "failed": len(errors), "adjusted": self._corrected()}
@@ -1210,7 +1284,7 @@ class Library:
                 try:
                     # Un partage démonté ne doit pas passer pour une suppression réussie.
                     if not (self._locate(current["trash_path"])[0] / TRASH).is_dir():
-                        raise OSError("corbeille inaccessible")
+                        raise OSError(errno.ENOTDIR, "corbeille inaccessible")
                     try:
                         self._file(current["trash_path"]).unlink()
                         size = current["size"]
@@ -1223,7 +1297,7 @@ class Library:
                         n, b = freed.get(who, (0, 0))
                         freed[who] = (n + 1, b + size)
                 except OSError as exc:
-                    errors.append(f"{r['trash_path']} : {exc}")
+                    errors.append(failure(r["trash_path"], exc))
         with self.lock, self.db:
             self.db.executemany("INSERT INTO freed(at,camera,source,count,bytes) VALUES(?,?,?,?,?)",
                                 [(time.time(), *who, n, b) for who, (n, b) in freed.items()])
