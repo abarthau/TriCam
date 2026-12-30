@@ -86,7 +86,7 @@ Un bouton « Tout… » ne concerne que la liste affichée : les images arrivée
 
 Pour automatiser, ouvrez *Réglages > Nettoyage* :
 
-- mettre à la corbeille les **images où rien n'est détecté** : aucun sujet n'atteint 5 %, ou toutes les détections sont dans une [zone à ignorer](#zones-à-ignorer). Les images déjà analysées partent à l'analyse suivante. Une image très récente, ou dont une voisine reste à analyser, attend un peu ;
+- mettre à la corbeille les **images où rien n'est détecté** : aucun sujet n'atteint 5 %, ou toutes les détections sont dans une [zone à ignorer](#zones-à-ignorer). Les images déjà analysées partent aussi, peu après l'enregistrement du réglage. Une image très récente, ou dont une photo voisine reste à analyser, attend un peu ;
 - **après chaque analyse**, mettre à la corbeille tous les faux positifs, détections faibles comprises ;
 - **supprimer** le contenu de la corbeille après un certain nombre de jours.
 

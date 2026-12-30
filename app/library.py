@@ -29,6 +29,7 @@ EXTENSIONS = PHOTOS + video.EXTENSIONS
 EXTRA = "::"  # début du chemin des fichiers d'un répertoire ajouté : « ::nom/fichier »
 NEW = "Nouveaux fichiers analysés"
 MAX_TITLES = 12
+RETRY = 600  # secondes avant de retenter une mise à la corbeille automatique ratée
 MIN_AGE = 60  # secondes : ne pas lire un fichier encore en cours d'envoi FTP
 MAX_EVENTS = 5000
 MERGE_SECONDS = 300  # des actions identiques et rapprochées forment une seule ligne du journal
@@ -194,7 +195,8 @@ class Library:
         self._urgent = []  # fichiers d'une période à analyser en premier, demandée dans l'interface
         self._urgent_left = set()  # ceux que l'analyse en cours n'a pas encore traités
         self._listed_at = 0.0  # début de la dernière lecture des dossiers
-        self._refused = set()  # mises à la corbeille automatiques en échec pendant cette analyse
+        self._refused = {}  # mises à la corbeille automatiques en échec : image -> (moment, raison)
+        self._emptying = threading.Lock()
         self._detector = None
         self._alerted = {}  # (alerte, caméra) -> instant du dernier envoi
         self._sender = ThreadPoolExecutor(1)
@@ -1172,7 +1174,7 @@ class Library:
                 old = [(r[0],) for r in self.db.execute("SELECT path FROM waiting")
                        if (r[0].partition("/")[0] + "/" if r[0].startswith(EXTRA) else "") in complete]
                 self.db.executemany("DELETE FROM waiting WHERE path=?", old)
-                self._write_settings({"listed": time.time()})
+                self._write_settings({"listed": self._listed_at or time.time()})
             self.db.executemany("INSERT OR REPLACE INTO waiting VALUES(?,?,?,?,?)", rows)
 
     def reanalyse(self, start, end, everything=False):
@@ -1199,7 +1201,6 @@ class Library:
         engine = cfg["model"] + ("+zoom" if cfg["deep"] else "")
         if urgent:
             self.state.update(phase="analysing", total=len(self._urgent))
-            self._refused.clear()
             stored, unread = self._run([], engine, cfg, False)
             if unread:
                 self.state["message"] = f"{unread} fichier(s) illisible(s), nouvel essai à la prochaine analyse."
@@ -1226,7 +1227,6 @@ class Library:
         self._forget(gone)
         self._set_waiting(todo, known, () if quick else complete)
         self.state.update(phase="analysing", total=len(todo), done=0)
-        self._refused.clear()
         stored, unread = self._run(todo, engine, cfg, quick) if todo or self._urgent else (set(), 0)
         if unread:
             complete = set()
@@ -1269,7 +1269,21 @@ class Library:
         if not self.state["paused"]:
             self._identify_older()
 
+    def tidy(self):
+        """Mise à la corbeille des images vides entre deux analyses, par petits lots."""
+        while not self.state["running"] and not self._closing and self._trash_empty(limit=100):
+            pass
+
     def _trash_empty(self, quick=False, limit=None):
+        """Renvoie le nombre d'images déplacées."""
+        if not self._emptying.acquire(blocking=False):
+            return 0
+        try:
+            return self._move_empty(quick, limit)
+        finally:
+            self._emptying.release()
+
+    def _move_empty(self, quick, limit):
         """Met à la corbeille les faux positifs où rien n'est détecté, si le réglage le demande.
 
         Le réglage et la liste sont relus à chaque appel : cocher la case agit même pendant une analyse,
@@ -1277,18 +1291,26 @@ class Library:
         """
         cfg = self.settings()
         if not cfg["trash_empty"]:
-            return
+            self._refused.clear()
+            return 0
         window, now = cfg["neighbour_seconds"], time.time()
         # Un fichier arrivé après la lecture des dossiers peut être le voisin d'une image très récente.
-        newest = self._listed_at - window - 2 * MIN_AGE
+        with self.lock:
+            listed = self.db.execute("SELECT value FROM settings WHERE key='listed'").fetchone()
+        newest = max(self._listed_at, json.loads(listed[0]) if listed else 0) - window - 2 * MIN_AGE
+        # Un déplacement raté (coupure du partage) est retenté un peu plus tard.
+        self._refused = {i: v for i, v in self._refused.items() if now - v[0] < RETRY}
+        # Les vidéos passent en dernier et un fichier illisible peut le rester : on n'attend ni l'un ni l'autre.
+        videos = " ".join(f"AND lower(w.path) NOT LIKE '%{x}'" for x in video.EXTENSIONS)
         # Une recherche rapide ne connaît que les fichiers de la dernière heure.
         oldest = now - 3000 if quick else 0
         ready, mounted = [], {}
         with self.lock:
-            # Une voisine, ou l'image elle-même, encore à analyser peut montrer un sujet : on attend.
+            # Une photo voisine, ou l'image elle-même, encore à analyser peut montrer un sujet : on attend.
             rows = self.db.execute("SELECT id,path FROM images i WHERE trashed=0 AND kind='false' AND subjects=0 AND model<>'' "
-                                   "AND taken BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM waiting w "
-                                   "WHERE w.taken BETWEEN i.taken-? AND i.taken+?) ORDER BY taken DESC",
+                                   "AND taken BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM waiting w WHERE w.path=i.path) "
+                                   "AND NOT EXISTS (SELECT 1 FROM waiting w WHERE w.taken BETWEEN i.taken-? AND i.taken+? "
+                                   f"AND w.known<>2 {videos}) ORDER BY taken DESC",
                                    (oldest, newest, window + 1, window + 1))
             for r in rows:
                 if r["id"] in self._refused:
@@ -1300,10 +1322,14 @@ class Library:
                     ready.append(r["id"])
                     if len(ready) == limit:
                         break
-        if ready:
-            self.trash(ready, auto=True, quiet=limit is not None or len(ready) < 100)
+        if not ready:
+            return 0
+        done = self.trash(ready, auto=True, quiet=limit is not None or len(ready) < 100)
+        if done["failed"]:
+            reason = done["errors"][0].rpartition(" : ")[2]
             with self.lock:
-                self._refused.update(i for i in ready if (r := self.get(i)) and not r["trashed_at"])
+                self._refused.update({i: (now, reason) for i in ready if (r := self.get(i)) and not r["trashed_at"]})
+        return done["done"]
 
     def _run(self, todo, engine, cfg, quick):
         """Analyse une liste de fichiers. Renvoie (identifiants enregistrés, nombre de lectures impossibles)."""
@@ -1544,6 +1570,7 @@ class Library:
         done = sum(r["n"] for r in rows if r["t"] != "trash") - again
         return {"tabs": {r["t"]: {"count": r["n"], "bytes": r["b"]} for r in rows},
                 "cameras": cameras, "folders": folders,
+                "refused": {"count": len(refused), "reason": refused[0][1]} if (refused := list(self._refused.values())) else None,
                 "files": {"done": done, "total": done + waiting, "listed": json.loads(listed[0]) if listed else None}}
 
     # ---------- frise ----------

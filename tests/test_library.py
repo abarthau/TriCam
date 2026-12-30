@@ -376,3 +376,34 @@ def test_empty_image_waits_for_its_unread_neighbours(lib):
     assert p.exists()
     lib._trash_empty()
     assert not p.exists()
+
+
+def test_videos_and_unreadable_files_hold_nothing_back(lib):
+    p = add(lib, "A26010508000010.jpg", 0)
+    lib.scan()
+    lib.save_settings({"trash_empty": True})
+    taken = L.parse_name(p.name, 0)[1]
+    with lib.db:
+        lib.db.execute("INSERT INTO waiting VALUES('A260105_080001_080010.264',?,1,1,0),('illisible.jpg',?,1,1,2)", (taken + 1, taken + 2))
+    lib._listed_at = 0  # comme après un redémarrage
+    lib.tidy()
+    assert not p.exists()
+
+
+def test_failed_move_is_tried_again(lib, monkeypatch):
+    p = add(lib, "A26010508000010.jpg", 0)
+    lib.scan()
+    lib.save_settings({"trash_empty": True})
+    real, clock = os.rename, time.time
+
+    def broken(*_):
+        raise OSError(5, "partage coupé")
+    monkeypatch.setattr(L.os, "rename", broken)
+    lib.tidy()
+    assert p.exists() and lib.stats()["refused"] == {"count": 1, "reason": "erreur du partage"}
+    monkeypatch.setattr(L.os, "rename", real)
+    lib.tidy()
+    assert p.exists()  # pas d'essais en boucle
+    monkeypatch.setattr(L.time, "time", lambda: clock() + L.RETRY + 1)
+    lib.tidy()
+    assert not p.exists() and lib.stats()["refused"] is None

@@ -1,6 +1,7 @@
 'use strict'
 // Textes anglais de l'interface. Un texte absent reste en français ; tests/test_language.py le signale.
 const EN = {
+"Mise à la corbeille automatique en échec pour {n} ({reason}). Nouvel essai dans quelques minutes.": "Automatic move to the trash failed for {n} ({reason}). Trying again in a few minutes.",
 "Regrouper les semblables": "Group similar images",
 "Une seule vignette pour les images de même aspect d'une caméra, prises à quelques jours d'intervalle": "One thumbnail for images from a camera that look alike, taken within a few days",
 "{n} groupe": "{n} group",

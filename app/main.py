@@ -49,6 +49,11 @@ def start_scan(quick=False, forced=False):
     return True
 
 
+def tidying():
+    if not library.state["running"]:
+        threading.Thread(target=library.tidy, daemon=True).start()
+
+
 def start_urgent():
     """Analyse la période demandée : par l'analyse en cours s'il y en a une, sinon par une analyse à part."""
     def work():
@@ -60,7 +65,7 @@ def start_urgent():
 
 
 async def scheduler():
-    watched = 0
+    watched = tidied = 0
     while True:
         cfg = await asyncio.to_thread(library.settings)
         if cfg["update_check"] and updates.due():
@@ -78,6 +83,9 @@ async def scheduler():
             # Les alertes demandent de voir vite les nouveaux fichiers, même hors des plages d'analyse.
             watched = now
             start_scan(quick=True)
+        elif now - tidied >= 300:  # images vides restées en place : partage coupé, case cochée hors analyse...
+            tidied = now
+            tidying()
         await asyncio.sleep(20)
 
 
@@ -440,9 +448,11 @@ def get_settings():
 @app.put("/api/settings")
 def put_settings(body: Settings):
     try:
-        return public(library.save_settings(body.model_dump(by_alias=True)))
+        saved = public(library.save_settings(body.model_dump(by_alias=True)))
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+    tidying()
+    return saved
 
 
 app.mount("/", StaticFiles(directory=BASE / "static", html=True))

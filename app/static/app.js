@@ -178,10 +178,11 @@ function options(select, first, values, label = v => v) {
   if (values.includes(old)) select.value = old
 }
 
-async function go(k) { tab = k; $('hint').textContent = TABS.find(t => t[0] === k)[2]; await refresh(); await load() }
+async function go(k) { tab = k; await refresh(); await load() }
 
 async function refresh() {
   stats = await api('stats')
+  $('hint').textContent = TABS.find(t => t[0] === tab)[2] + (tab === 'false' && stats.refused ? ' ' + T('Mise à la corbeille automatique en échec pour {n} ({reason}). Nouvel essai dans quelques minutes.', {n: plural(stats.refused.count), reason: S(stats.refused.reason)}) : '')
   updateProgress()
   $('tabs').replaceChildren(...TABS.filter(([k]) => k !== 'error' || stats.tabs.error || tab === 'error').map(([k, name, , symbol, tip]) => {
     const b = tipped(el('button', {onclick: guard(() => go(k))}, icon(symbol), name, ...(['dashboard', 'timeline', 'journal'].includes(k) ? [] : [el('small', {textContent: nf.format(stats.tabs[k]?.count || 0)})])), tip)

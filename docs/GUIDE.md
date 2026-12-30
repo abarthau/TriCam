@@ -86,7 +86,7 @@ An "all" button only applies to the list on screen: images that arrived since st
 
 To automate, open *Settings > Clean-up*:
 
-- move **images where nothing is detected** to the trash: no subject reaches 5%, or every detection is in an [ignored zone](#ignored-zones). Images already analysed are moved at the next analysis. A very recent image, or one with a neighbour still to analyse, waits a little;
+- move **images where nothing is detected** to the trash: no subject reaches 5%, or every detection is in an [ignored zone](#ignored-zones). Images already analysed are moved too, shortly after you save the setting. A very recent image, or one with a nearby photo still to analyse, waits a little;
 - **after each analysis**, move all false positives to the trash, weak detections included;
 - **delete** the content of the trash after a number of days.
 
