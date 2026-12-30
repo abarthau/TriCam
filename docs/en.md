@@ -7,6 +7,8 @@ lang: en
 
 [Français](index.md) · **English**
 
+> **Like me, do you have cheap cameras that spam you as soon as it rains or the wind picks up?** And are their images starting to take up a lot of space on your FTP server, your NAS or elsewhere? TriCam is here to help.
+
 TriCam sorts the photos and videos that security cameras upload over FTP, and sets aside false positives: rain, foliage, insects, reflections.
 
 ![Moving false positives to the trash](images/en/trier.gif)

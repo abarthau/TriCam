@@ -14,7 +14,9 @@
   <a href="https://paypal.me/ThankYouCaVino"><img alt="Faire un don" src="https://img.shields.io/badge/don-PayPal-ffc24b"></a>
 </p>
 
-Une caméra qui détecte les mouvements se déclenche aussi pour la pluie, les feuilles, les insectes et les reflets. **TriCam** cherche une personne, un véhicule ou un animal dans chaque fichier qu'elle envoie par FTP, et met de côté ceux qui ne montrent rien.
+> **Comme moi, tu as des caméras bas de gamme qui te spamment dès qu'il pleut ou qu'il y a du vent ?** Et leurs images commencent à prendre beaucoup de place sur ton FTP, ton NAS ou ailleurs ? TriCam est là pour t'aider.
+
+La pluie et le vent ne sont pas seuls en cause : les feuilles, les insectes et les reflets déclenchent aussi les caméras. **TriCam** cherche une personne, un véhicule ou un animal dans chaque fichier qu'elles envoient par FTP, et met de côté ceux qui ne montrent rien.
 
 **Vos images restent chez vous.** L'analyse se fait sur votre machine, sans carte graphique ni compte en ligne.
 

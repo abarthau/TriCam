@@ -14,7 +14,9 @@
   <a href="https://paypal.me/ThankYouCaVino"><img alt="Donate" src="https://img.shields.io/badge/donate-PayPal-ffc24b"></a>
 </p>
 
-A motion-detecting camera also triggers on rain, leaves, insects and reflections. **TriCam** looks for a person, a vehicle or an animal in every file the camera uploads over FTP, and sets aside those that show nothing.
+> **Like me, do you have cheap cameras that spam you as soon as it rains or the wind picks up?** And are their images starting to take up a lot of space on your FTP server, your NAS or elsewhere? TriCam is here to help.
+
+Rain and wind are not the only culprits: leaves, insects and reflections also set cameras off. **TriCam** looks for a person, a vehicle or an animal in every file they upload over FTP, and sets aside those that show nothing.
 
 **Your images stay at home.** The analysis runs on your own machine, with no graphics card and no online account.
 

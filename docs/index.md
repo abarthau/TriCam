@@ -6,6 +6,8 @@ title: TriCam
 
 **Français** · [English](en.md)
 
+> **Comme moi, tu as des caméras bas de gamme qui te spamment dès qu'il pleut ou qu'il y a du vent ?** Et leurs images commencent à prendre beaucoup de place sur ton FTP, ton NAS ou ailleurs ? TriCam est là pour t'aider.
+
 TriCam trie les photos et vidéos envoyées par FTP par des caméras de surveillance, et écarte les faux positifs : pluie, feuillage, insectes, reflets.
 
 ![Mettre les faux positifs à la corbeille](images/trier.gif)
