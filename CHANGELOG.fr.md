@@ -2,6 +2,14 @@
 
 # Versions
 
+## 1.12.0
+
+- **Vidéos** : elles passent maintenant tout au long de l'analyse, une toutes les dix photos. Avant, elles attendaient la fin de toutes les photos et n'étaient jamais atteintes sur un gros partage.
+- **Détection en direct** : une caméra surveillée déclenche vos alertes (Jeedom, ntfy, webhook) en quelques secondes, sans attendre son fichier. À activer caméra par caméra dans *Réglages > Direct*. Un véhicule garé ne prévient pas en boucle.
+- **Vu en direct** : l'onglet Direct montre les derniers sujets vus, et les encadre à l'image.
+- **ONVIF** : TriCam demande à la caméra ses adresses, l'oriente, zoome, rappelle ses positions et peut suivre son signal de mouvement.
+- **D-Link** : orientation des modèles sans ONVIF, comme la DCS-5020L.
+
 ## 1.11.0
 
 - **Direct** : un onglet pour regarder vos caméras réseau (RTSP, RTMP, HTTP/MJPEG ou HLS), en mosaïque ou une par une, avec plein écran et photo. Elles s'ajoutent dans *Réglages > Direct*. Sans son ni enregistrement.

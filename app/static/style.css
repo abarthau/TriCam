@@ -228,3 +228,14 @@ kbd,.keysList dt{font:inherit;font-weight:600;border:1px solid var(--line);borde
 .liveTile.off canvas{opacity:.35}.liveOpen{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:none;border-radius:8px;outline-offset:-3px}
 .codes{padding-left:18px;overflow-wrap:anywhere}
 #addLive+.more{margin-bottom:22px}
+.liveFrames{position:absolute;inset:0;pointer-events:none}
+.livePad{position:absolute;right:10px;bottom:10px;display:grid;grid-template:repeat(3,44px)/repeat(4,44px);gap:3px;touch-action:none;user-select:none;-webkit-user-select:none}
+.livePad button{width:44px;height:44px;padding:0;display:grid;place-items:center;border:0;border-radius:8px;background:#000a;color:#fff;font-size:22px;touch-action:none}.livePad button:active{background:#1f6f5c}.livePad .icon{margin:0}
+.livePad .up{grid-area:1/2}.livePad .left{grid-area:2/1}.livePad .right{grid-area:2/3}.livePad .down{grid-area:3/2}.livePad .in{grid-area:1/4}.livePad .out{grid-area:3/4}
+#lSeen{margin-top:22px}#lSeen h2{margin:0;font-size:18px}#lNotes p{margin:4px 0;color:var(--dim)}#lNotes .bad{color:var(--danger)}
+#lItems{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(46%,190px),1fr));gap:12px;margin-top:12px}
+.seenItem{display:flex;flex-direction:column;gap:2px;align-items:stretch;padding:0 0 8px;overflow:hidden;text-align:left;white-space:normal}.seenItem img{width:100%;aspect-ratio:16/9;object-fit:cover;background:#000;margin-bottom:6px}.seenItem b,.seenItem span{padding:0 10px}.seenItem span{color:var(--dim);font-size:13px}
+#seen{max-width:min(96vw,1000px)}#seenFrame{position:relative;margin-top:10px}#seenFrame img{display:block;width:min(100%,960px);max-width:100%;min-width:min(80vw,640px)}#seenFrame canvas{position:absolute;inset:0;width:100%;height:100%}
+#liveList fieldset small{display:block;color:var(--dim);margin-top:6px}
+#lGrid.alone{position:relative}#liveList fieldset{min-width:0}#liveList select{min-width:0;max-width:100%}
+@media(max-width:700px){#lGrid.alone:not(:fullscreen){flex-direction:column;align-items:center}#lGrid.alone:not(:fullscreen) .livePad{position:static;margin:10px 0}#lGrid.alone:not(:fullscreen) .livePad button{background:#fff2}}

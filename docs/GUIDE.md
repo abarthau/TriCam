@@ -231,6 +231,27 @@ In *Settings > Live*, add each camera with its address, then click **Test**. The
 - TriCam does not carry sound and records nothing.
 - The user name and password stay on the server. If the camera's address changes, you have to enter them again.
 
+### Steer a camera
+
+- **ONVIF**: enter the camera's IP address in **ONVIF address**, with its user name, then click **Query with ONVIF**. TriCam fills in the stream addresses and says whether the camera can be steered. ONVIF sometimes has to be turned on in the camera's app, with a separate account. The port may differ from 80: add it in that case, for example `192.168.1.20:8000`.
+- **D-Link without ONVIF** (DCS-5020L and similar): enter the stream address, for example `http://ADDRESS/mjpeg.cgi`, and choose **D-Link** under **Steering**. The camera moves in small steps and has no zoom.
+
+Then open the camera full size: the arrows move it for as long as you hold them. The **Go to…** list recalls the positions saved in the camera.
+
+### Detect live
+
+Tick **Monitor this camera all the time** in *Settings > Live*. TriCam looks at about one image per second and, if a subject appears, triggers the alerts in *Settings > Alerts*, with their hours and cameras. For Jeedom, there is nothing else to set up.
+
+- **Zones and thresholds from**: choose the same camera from your files. Live detection then uses its zones to ignore, thresholds and alerts, and the file of the same scene does not alert a second time during the alert's pause.
+- **Light stream**: fill it in if the camera has one, about 640 pixels wide. That is the one analysed.
+- **Look when the camera reports motion**: the stream is only read during motion announced over ONVIF. It is the lightest setting, but it depends on the camera's own detection. If the signal is lost, TriCam goes back to reading all the time.
+
+To limit false alerts, an unclear subject must be seen twice, a vehicle that is already parked is ignored, and the same subject is only reported again after a minute without seeing it.
+
+The latest subjects appear below the video, under **Seen live**: a hundred images at most, kept for seven days. **Erase all** deletes them.
+
+**Good to know**: a monitored camera is read day and night. Start with one and check the load on the NAS. It is a help, not an alarm system. If the camera's view goes beyond your property, video surveillance rules apply.
+
 ## Receive alerts
 
 ![Settings, alerts tab](images/en/reglages-alertes.png)

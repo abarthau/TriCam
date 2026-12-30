@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import live, notify, updates
+from . import dlink, live, notify, onvif, updates, watch
 from .library import Library
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -24,7 +24,8 @@ BASE = Path(__file__).parent
 USER, PASSWORD = os.getenv("TRICAM_USER", "admin"), os.getenv("TRICAM_PASSWORD", "")
 library = Library(os.getenv("TRICAM_IMAGES", "/images"), os.getenv("TRICAM_DATA", "/data"),
                   os.getenv("TRICAM_MODELS", "/models"), os.getenv("TRICAM_SOURCES", "/sources"))
-direct = live.Live(library.settings)
+lookout = watch.Guard(library)
+direct = live.Live(library.settings, lookout.view)
 library.watched = direct.watched  # l'analyse laisse le réseau aux caméras regardées
 
 Tab = Literal["false", "review", "keep", "archive", "favorite", "error", "trash"]
@@ -110,9 +111,11 @@ async def lifespan(_):
     end_live_on_exit()
     library.log_event("system", "TriCam démarré", detail=f"Version {updates.__version__}")
     task = asyncio.create_task(scheduler())
+    await asyncio.to_thread(lookout.refresh)
     yield
     task.cancel()
     direct.close()
+    await asyncio.to_thread(lookout.close)
     library._closing = True  # une action groupée s'arrête au lot en cours : le reste ne bouge pas
     library.stop_event.set()
 
@@ -237,6 +240,27 @@ class LiveCamera(BaseModel):
     user: str = Field("", max_length=100)
     key: str = Field("", max_length=200)
     keep_key: bool = False
+    onvif: str = Field("", max_length=300)  # vide : caméra lue seulement par son flux
+    profile: str = Field("", max_length=100)
+    steer: Literal["", "onvif", "dlink"] = ""
+    low_url: str = Field("", pattern=r"(?i)^\s*((rtsps?|https?|rtmp)://[^\s]+)?\s*$", max_length=500)
+    watch: bool = False
+    trigger: Literal["image", "camera"] = "image"
+    camera: str = Field("", max_length=60)  # caméra des fichiers dont elle reprend le nom, les zones et les seuils
+
+
+class OnvifCamera(BaseModel):
+    id: str = Field(pattern=r"^[a-z0-9]{1,20}$")
+    onvif: str = Field(min_length=1, max_length=300)
+    user: str = Field("", max_length=100)
+    key: str = Field("", max_length=200)
+    keep_key: bool = False
+
+
+class Move(BaseModel):
+    pan: float = Field(0, ge=-1, le=1)
+    tilt: float = Field(0, ge=-1, le=1)
+    zoom: float = Field(0, ge=-1, le=1)
 
 
 class Settings(BaseModel):
@@ -481,7 +505,72 @@ async def share(alert_id: str, image_id: int, request: Request):
 
 @app.get("/api/live")
 def live_cameras():
-    return [{"id": c["id"], "name": c["name"]} for c in library.settings()["live"]]
+    return [{"id": c["id"], "name": c["name"], "steer": c["steer"], "watch": c["watch"]} for c in library.settings()["live"]]
+
+
+@app.post("/api/live/onvif")
+def ask_onvif(body: OnvifCamera):
+    try:
+        return onvif.describe(library.with_onvif_login(body.model_dump()))
+    except (ValueError, PermissionError) as exc:
+        raise HTTPException(400, str(exc))
+
+
+def steer(cam_id, order, *args):
+    """Transmet un ordre à une caméra orientable."""
+    cam = next((c for c in library.settings()["live"] if c["id"] == cam_id), None)
+    if cam is None:
+        raise HTTPException(404, "Caméra introuvable")
+    if not cam["steer"]:
+        raise HTTPException(400, "La caméra ne propose pas cette fonction.")
+    if order != "presets":
+        lookout.moved(cam_id)
+    try:
+        return getattr(dlink if cam["steer"] == "dlink" else onvif, order)(cam, *args)
+    except (ValueError, PermissionError) as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.post("/api/live/{cam_id}/move")
+def move_camera(cam_id: str, body: Move):
+    steer(cam_id, "move", body.pan, body.tilt, body.zoom)
+    return {"ok": True}
+
+
+@app.post("/api/live/{cam_id}/stop")
+def stop_camera(cam_id: str):
+    steer(cam_id, "stop")
+    return {"ok": True}
+
+
+@app.get("/api/live/{cam_id}/presets")
+def camera_presets(cam_id: str):
+    return steer(cam_id, "presets")
+
+
+@app.post("/api/live/{cam_id}/presets")
+def go_to_preset(cam_id: str, token: Annotated[str, Body(embed=True, min_length=1, max_length=100)]):
+    steer(cam_id, "go_to", token)
+    return {"ok": True}
+
+
+@app.get("/api/sightings")
+def sightings():
+    return {"cameras": lookout.states(), "items": library.sightings()}
+
+
+@app.get("/api/sightings/{sighting_id}")
+def sighting_image(sighting_id: int):
+    data = library.sighting_image(sighting_id)
+    if data is None:
+        raise HTTPException(404, "Image introuvable")
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.delete("/api/sightings")
+def forget_sightings():
+    library.forget_sightings()
+    return {"ok": True}
 
 
 @app.get("/api/live/stream")
@@ -621,6 +710,7 @@ def put_settings(body: Settings):
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     direct.refresh()
+    lookout.refresh()
     tidying()
     return saved
 

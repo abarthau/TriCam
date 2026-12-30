@@ -17,6 +17,8 @@ from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsp
 import av
 
 log = logging.getLogger("tricam")
+# Champs ajoutés après la première version de la vue en direct.
+ADDED = {"onvif": "", "profile": "", "steer": "", "low_url": "", "watch": False, "trigger": "image", "camera": ""}
 PORTS = {"rtsp": 554, "rtsps": 322, "http": 80, "https": 443, "rtmp": 1935}
 # Un flux ne peut pas renvoyer FFmpeg vers un fichier local ou un autre protocole.
 PROTOCOLS = {"rtsp": "rtsp,rtp,rtcp,tcp,udp", "rtsps": "rtsps,rtsp,rtp,rtcp,tcp,udp,tls", "http": "http,https,tcp,tls,crypto",
@@ -204,7 +206,8 @@ class Source(threading.Thread):
 
 
 class Live:
-    def __init__(self, settings):
+    def __init__(self, settings, view=lambda cam_id: (0, [])):
+        self.view = view  # dernières détections d'une caméra surveillée, voir watch.py
         self.settings, self.sources, self.lock, self.closing = settings, {}, threading.Lock(), False
         self.mode, self.viewers, self.left_at = "auto", 0, -1e9
 
@@ -261,11 +264,11 @@ class Live:
             source.left_at = time.monotonic()
 
     async def stream(self, ids, large):
-        """Suite de messages : rang de la caméra, genre (0 image, 1 état), taille, contenu."""
+        """Suite de messages : rang de la caméra, genre (0 image, 1 état, 2 détections), taille, contenu."""
         self.refresh()
         cams = {c["id"]: c for c in self.settings()["live"]}
         held = [(k, self._hold(cams[i], large)) for k, i in enumerate(ids) if i in cams]
-        seen, told = {}, {}
+        seen, told, framed = {}, {}, {}
         self.viewers += bool(held)
         try:
             while held and not self.closing and not any(s.halt.is_set() for _, s in held):
@@ -274,6 +277,10 @@ class Live:
                         told[k] = s.state
                         text = json.dumps(s.state).encode()
                         yield struct.pack(">BBI", k, 1, len(text)) + text
+                    number, boxes = self.view(s.cam["id"])
+                    if framed.get(k, 0) != number:
+                        framed[k], text = number, json.dumps([[b[0], *b[2:6]] for b in boxes]).encode()
+                        yield struct.pack(">BBI", k, 2, len(text)) + text
                     if s.number and seen.get(k) != s.number:
                         seen[k], data = s.number, s.jpeg
                         yield struct.pack(">BBI", k, 0, len(data)) + data

@@ -17,11 +17,12 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from queue import Empty, LifoQueue
+from urllib.parse import urlsplit
 
 import numpy as np
 from PIL import Image
 
-from . import live, learning, notify, similar, video, zones
+from . import live, learning, notify, onvif, similar, video, zones
 from .detector import CHECK, DOUBT, MODELS, SURE, Detector, load_image
 
 log = logging.getLogger("tricam")
@@ -36,6 +37,8 @@ RETRY = 600  # secondes avant de retenter une mise à la corbeille automatique r
 MIN_AGE = 60  # secondes : ne pas lire un fichier encore en cours d'envoi FTP
 MAX_EVENTS = 5000
 BATCH = 32  # fichiers déplacés avant d'enregistrer le résultat
+ONE_VIDEO_IN = 10  # une vidéo demande à peu près le temps de dix photos
+SIGHTINGS, SIGHTING_DAYS = 100, 7  # détections en direct gardées : nombre et durée
 PAUSE = 2  # secondes laissées à l'interface après chaque action, entre deux images analysées
 MOVERS = 8  # déplacements simultanés : le temps se passe surtout à attendre le réseau
 MERGE_SECONDS = 300  # des actions identiques et rapprochées forment une seule ligne du journal
@@ -102,6 +105,10 @@ CREATE TABLE IF NOT EXISTS names(source TEXT PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS feedback(
   path TEXT PRIMARY KEY, at REAL NOT NULL, wanted INTEGER NOT NULL, model TEXT NOT NULL,
   person REAL, vehicle REAL, animal REAL);
+-- Sujets vus en direct, avec une petite image. Seuls les derniers sont gardés (voir sighting).
+CREATE TABLE IF NOT EXISTS sightings(
+  id INTEGER PRIMARY KEY, at REAL NOT NULL, live TEXT NOT NULL, camera TEXT NOT NULL, subjects TEXT NOT NULL,
+  boxes TEXT NOT NULL, jpeg BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 -- Fichiers du partage qui restent à analyser. known : 0 nouveau, 1 déjà au catalogue, 2 au catalogue mais illisible.
 CREATE TABLE IF NOT EXISTS waiting(
@@ -229,6 +236,7 @@ class Library:
         self._refused = {}  # mises à la corbeille automatiques en échec : image -> (moment, raison)
         self._emptying = threading.Lock()
         self._detector = None
+        self._loading = threading.Lock()
         self._alerted = {}  # (alerte, caméra) -> instant du dernier envoi
         self._sender = ThreadPoolExecutor(1)
         self._teacher = ThreadPoolExecutor(1)  # compare les images aux corrections, en arrière-plan
@@ -386,8 +394,14 @@ class Library:
                 for table in ("images", "freed"):
                     self.db.execute(f"UPDATE {table} SET camera=? WHERE source=?", (new, source))
                 changes.append((old, new))
-            # Les alertes et les zones d'une caméra suivent son nouveau nom.
-            stored, areas = self.settings()["alerts"], self.zones()
+            # Les alertes, les zones et la détection en direct d'une caméra suivent son nouveau nom.
+            stored, areas, lives = self.settings()["alerts"], self.zones(), self.settings()["live"]
+            for old, new in changes:
+                for c in lives:
+                    if c["camera"] == old:
+                        c["camera"] = new
+            if changes and lives:
+                self._write_settings({"live": lives})
             for old, new in changes:
                 if old in areas:
                     areas[new] = areas.get(new, []) + [z for z in areas[old] if z not in areas.get(new, [])]
@@ -694,7 +708,9 @@ class Library:
     def settings(self):
         with self._read() as db:
             stored = {r["key"]: json.loads(r["value"]) for r in db.execute("SELECT * FROM settings")}
-        return {**DEFAULTS, **{k: v for k, v in stored.items() if k in DEFAULTS}}
+        cfg = {**DEFAULTS, **{k: v for k, v in stored.items() if k in DEFAULTS}}
+        cfg["live"] = [{**live.ADDED, **c} for c in cfg["live"]]
+        return cfg
 
     def save_settings(self, new: dict):
         old = self.settings()
@@ -752,17 +768,36 @@ class Library:
 
     def with_login(self, cam):
         """Caméra en direct prête à enregistrer : identifiants séparés de l'adresse, ou repris s'ils sont déjà connus."""
-        cam = dict(cam)
+        cam = {**live.ADDED, **cam}
         keep = cam.pop("keep_key", False)
         cam["url"], user, key = live.split_address(cam["url"])
+        cam["onvif"] = onvif.clean(cam["onvif"])
+        cam["low_url"] = live.split_address(cam["low_url"])[0] if cam["low_url"].strip() else ""
+        if not cam["onvif"]:
+            cam |= {"steer": "" if cam["steer"] == "onvif" else cam["steer"], "profile": "", "trigger": "image"}
+        cam["camera"] = cam["camera"].strip()
         cam["user"], cam["key"] = cam["user"] or user, cam["key"] or key
         saved = next((c for c in self.settings()["live"] if c["id"] == cam["id"]), None)
         if keep and saved and not cam["user"] and not cam["key"]:
             # Des identifiants ne partent jamais vers une autre machine que celle pour laquelle ils ont été saisis.
-            if live.host_of(saved["url"]) != live.host_of(cam["url"]):
+            if live.host_of(saved["url"]) != live.host_of(cam["url"]) or not self._machines(cam) <= self._machines(saved):
                 raise ValueError(f"Caméra « {cam['name']} » : l'adresse a changé, saisissez de nouveau les identifiants.")
             cam["user"], cam["key"] = saved["user"], saved["key"]
         return cam
+
+    @staticmethod
+    def _machines(cam):
+        return {urlsplit(cam[k]).hostname for k in ("url", "onvif", "low_url") if cam.get(k)}
+
+    def with_onvif_login(self, ask):
+        """Même règle pour interroger une caméra en ONVIF, avant que l'adresse de son flux soit connue."""
+        ask = {**ask, "onvif": onvif.clean(ask["onvif"])}
+        saved = next((c for c in self.settings()["live"] if c["id"] == ask["id"]), None)
+        if ask["keep_key"] and saved and not ask["user"] and not ask["key"]:
+            if urlsplit(ask["onvif"]).hostname not in self._machines(saved):
+                raise ValueError("L'adresse a changé, saisissez de nouveau les identifiants.")
+            ask["user"], ask["key"] = saved["user"], saved["key"]
+        return ask
 
     # ---------- alertes ----------
     def alerts_active(self):
@@ -774,18 +809,54 @@ class Library:
         hints = got.get("hints") if cfg["learn"] else None
         boxes = got.get("boxes", [])
         found = self._levels(camera, got["scores"], boxes, hints or [0] * len(boxes), self.limits(cfg, camera), self.zones(), cfg["min_size"])
-        subjects = [g for g in GROUP_COLUMNS if found[g] == 2]
+        self._notify(camera, taken, [g for g in GROUP_COLUMNS if found[g] == 2], cfg, "video" if is_video else "image")
+
+    def _notify(self, camera, taken, subjects, cfg, media):
+        """media : "image", "video" ou "live". La pause évite aussi un doublon entre le direct et le fichier de la même scène."""
         for a in cfg["alerts"]:
             found, slot = notify.matches(a, camera, taken, subjects), (a["id"], camera)
             if not found or abs(taken - self._alerted.get(slot, 0)) < a["pause"] * 60:
                 continue
             self._alerted[slot] = taken
-            self._sender.submit(self._send, a, camera, taken, found, is_video)
+            self._sender.submit(self._send, a, camera, taken, found, media)
 
-    def _send(self, alert, camera, taken, subjects, is_video):
+    # ---------- détection en direct ----------
+    def sighting(self, live_id, camera, at, subjects, boxes, im, cfg):
+        """Garde l'image d'un sujet vu en direct, puis prévient."""
+        im = im.copy()
+        im.thumbnail((640, 640))
+        out = io.BytesIO()
+        im.save(out, "JPEG", quality=78)
+        with self.lock, self.db:
+            self.db.execute("INSERT INTO sightings(at,live,camera,subjects,boxes,jpeg) VALUES(?,?,?,?,?,?)",
+                            (at, live_id, camera, json.dumps(subjects), json.dumps(boxes), out.getvalue()))
+            self._drop_sightings(at)
+        self._notify(camera, at, subjects, cfg, "live")
+
+    def _drop_sightings(self, now):
+        self.db.execute("DELETE FROM sightings WHERE at<? OR id<=(SELECT MAX(id) FROM sightings)-?", (now - SIGHTING_DAYS * 86400, SIGHTINGS))
+
+    def sightings(self):
+        with self._read() as db:
+            rows = db.execute("SELECT id,at,live,camera,subjects,boxes FROM sightings WHERE at>=? ORDER BY id DESC LIMIT ?",
+                              (time.time() - SIGHTING_DAYS * 86400, SIGHTINGS)).fetchall()
+        return [{**dict(r), "subjects": json.loads(r["subjects"]), "boxes": json.loads(r["boxes"])} for r in rows]
+
+    def sighting_image(self, sighting_id):
+        with self._read() as db:
+            row = db.execute("SELECT jpeg FROM sightings WHERE id=?", (sighting_id,)).fetchone()
+        return row[0] if row else None
+
+    def forget_sightings(self):
+        with self.lock, self.db:
+            count = self.db.execute("DELETE FROM sightings").rowcount
+        if count:
+            self.log_event("system", "Détections en direct effacées", count)
+
+    def _send(self, alert, camera, taken, subjects, media):
         what = ", ".join(notify.NAMES[s] for s in subjects)
         try:
-            notify.send(alert, camera, taken, subjects, is_video, self.settings()["language"])
+            notify.send(alert, camera, taken, subjects, media, self.settings()["language"])
             self.log_event("alert", f"Alerte « {alert['name']} » envoyée", detail=f"{camera} : {what}")
         except ValueError as exc:
             self.log_event("alert", f"Alerte « {alert['name']} » non envoyée", detail=f"{camera} : {what}. {exc}", level="error")
@@ -1125,7 +1196,7 @@ class Library:
         return files, complete
 
     def _pending(self, files, engine, known, trashed, recent=False):
-        """Fichiers à analyser : photos puis vidéos, les plus récentes d'abord."""
+        """Fichiers à analyser, les plus récents d'abord."""
         now, todo = time.time(), []
         for item in files:
             rel, size, mtime = item
@@ -1139,8 +1210,25 @@ class Library:
             if recent and now - self._taken(item) > notify.MAX_AGE:
                 continue
             todo.append(item)
-        todo.sort(key=lambda f: (self._is_video(f), -self._taken(f)))
-        return todo
+        return self._in_turn(todo, one_in=0 if recent else ONE_VIDEO_IN)
+
+    @classmethod
+    def _in_turn(cls, items, one_in):
+        """Les plus récents d'abord, avec une vidéo après chaque série de `one_in` photos.
+
+        Des caméras actives ajoutent sans cesse des photos : placées toutes à la fin, les vidéos ne passeraient jamais.
+        one_in=0 : photos puis vidéos, pour que les alertes sur les nouveaux fichiers partent au plus vite.
+        """
+        items = sorted(items, key=lambda f: -cls._taken(f))
+        photos, videos = [f for f in items if not cls._is_video(f)], [f for f in items if cls._is_video(f)]
+        if not one_in:
+            return photos + videos
+        out = []
+        for start in range(0, len(photos), one_in):
+            out += photos[start:start + one_in]
+            if start // one_in < len(videos):
+                out.append(videos[start // one_in])
+        return out + videos[-(-len(photos) // one_in):]
 
     @staticmethod
     def _is_video(item):
@@ -1350,12 +1438,14 @@ class Library:
                 "SELECT id,path,size,mtime,model,override,error FROM images WHERE trashed_at IS NULL")},
                 {r[0] for r in db.execute("SELECT path FROM images WHERE trashed_at IS NOT NULL")})
 
-    def _get_detector(self, cfg):
+    def detector(self, cfg):
+        """Un seul modèle en mémoire, partagé par l'analyse des fichiers et la détection en direct."""
         wanted = (cfg["model"], cfg["threads"], cfg["engine"])
-        if self._detector is None or self._detector[0] != wanted:
-            self._detector = (wanted, Detector(self.models, *wanted))
-            self.state["engine"] = self._detector[1].info
-        return self._detector[1]
+        with self._loading:
+            if self._detector is None or self._detector[0] != wanted:
+                self._detector = (wanted, Detector(self.models, *wanted))
+                self.state["engine"] = self._detector[1].info
+            return self._detector[1]
 
     def _set_waiting(self, todo, known, complete=()):
         """Note les fichiers à analyser. La liste des racines lues en entier (`complete`) est remplacée."""
@@ -1567,7 +1657,7 @@ class Library:
 
     def _run(self, todo, engine, cfg, quick):
         """Analyse une liste de fichiers. Renvoie (identifiants enregistrés, nombre de lectures impossibles)."""
-        detector = self._get_detector(cfg)
+        detector = self.detector(cfg)
         stored, unread, refs, span = set(), 0, {}, None
         started = last = watched = time.time()
         spent = {False: [0, 0.0], True: [0, 0.0]}  # par type (vidéo ?) : nombre, durée
@@ -1586,7 +1676,7 @@ class Library:
                     with self.lock:
                         first, self._urgent = self._urgent, []
                     reading = {f.result()["item"][0] for f in queue}
-                    first = sorted((i for i in first if i[0] not in reading), key=lambda i: (self._is_video(i), -self._taken(i)))
+                    first = self._in_turn((i for i in first if i[0] not in reading), ONE_VIDEO_IN)
                     asked = {i[0] for i in first}
                     self._urgent_left |= asked
                     waiting = deque(first + [i for i in waiting if i[0] not in asked])

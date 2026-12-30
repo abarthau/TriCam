@@ -31,7 +31,8 @@ Une caméra qui détecte les mouvements se déclenche aussi pour la pluie, les f
 - **Ignorer des zones** : entourez un arbre ou un drapeau, ses détections ne comptent plus. TriCam propose lui-même des zones.
 - **Parcourir les jours** : chaque liste est séparée par date. Repliez un jour, ou sélectionnez-le d'un clic.
 - **Zoomer, retoucher, partager** : rognez, améliorez une image de nuit en un clic, enregistrez une copie ou envoyez-la sur votre téléphone. L'original ne change jamais.
-- **Regarder en direct** vos caméras réseau (RTSP, HTTP), en mosaïque ou en plein écran.
+- **Regarder en direct** vos caméras réseau (RTSP, HTTP), en mosaïque ou en plein écran, et les orienter (ONVIF, D-Link).
+- **Détecter en direct** et prévenir Jeedom en quelques secondes, pour les caméras que vous choisissez.
 - **Garder l'important** : des favoris et des archives pour les images à retrouver.
 - **Nettoyer sans risque** : les fichiers écartés vont dans une corbeille, d'où ils peuvent être restaurés. Par défaut, rien n'est déplacé ni supprimé sans votre action.
 - **Lire les vidéos**, y compris les `.264` et `.265` propres à certaines caméras.
@@ -106,7 +107,7 @@ Le pas à pas, les variables et le dépannage sont dans le [guide d'installation
 ## Limites
 
 - La détection n'est pas infaillible : une personne floue, lointaine ou en partie cachée peut être manquée. Parcourez les premiers résultats avant d'activer la mise à la corbeille automatique.
-- TriCam trie des fichiers déjà enregistrés. Il montre les caméras en direct mais n'enregistre pas : ce n'est ni un système d'alarme ni un enregistreur.
+- TriCam trie des fichiers déjà enregistrés. Il montre et surveille les caméras en direct, mais n'enregistre pas de vidéo : ce n'est ni un système d'alarme ni un enregistreur.
 
 ## Vie privée et sécurité
 

@@ -354,7 +354,7 @@ def test_alert_rules():
 
 
 def test_unreachable_service_is_logged(lib):
-    lib._send(alert(), "X", time.time(), ["person"], False)
+    lib._send(alert(), "X", time.time(), ["person"], "image")
     assert lib.events("alert")["items"][0]["level"] == "error"
 
 
@@ -402,3 +402,14 @@ def test_four_digit_year_wins_over_end_time():
     from app.library import parse_name
     assert parse_name("CAM2-20261228_180531_180536.mp4", 0) == ("CAM2", datetime(2026, 12, 28, 18, 5, 31).timestamp())
     assert parse_name("A260105_080109_080122.264", 0) == ("A", datetime(2026, 1, 5, 8, 1, 9).timestamp())
+
+
+def test_videos_do_not_wait_for_every_photo():
+    files = [(f"cam-2026010112{n // 60:02}{n % 60:02}.jpg", 1, 0) for n in range(25)]
+    files += [(f"20260101/record/A260101_1200{n:02}_120059.{x}", 1, 0) for n, x in enumerate(("264", "265", "264", "264", "265"))]
+    order = L.Library._in_turn(files, 10)
+    assert sorted(order) == sorted(files)
+    assert [n for n, f in enumerate(order) if L.Library._is_video(f)] == [10, 21, 27, 28, 29]
+    assert order[0] == files[24] and order[10] == files[29], "les plus récents d'abord"
+    assert [L.Library._is_video(f) for f in L.Library._in_turn(files, 0)] == [False] * 25 + [True] * 5
+    assert L.Library._in_turn([], 10) == [] and L.Library._in_turn(files[25:], 10) == files[:24:-1]

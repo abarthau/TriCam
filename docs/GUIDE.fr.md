@@ -231,6 +231,27 @@ Dans *Réglages > Direct*, ajoutez chaque caméra avec son adresse, puis cliquez
 - TriCam ne transmet pas le son et n'enregistre rien.
 - L'identifiant et le mot de passe restent sur le serveur. Si la caméra change d'adresse, il faut les saisir de nouveau.
 
+### Orienter une caméra
+
+- **ONVIF** : saisissez l'adresse IP de la caméra dans **Adresse ONVIF**, avec son identifiant, puis cliquez sur **Interroger en ONVIF**. TriCam remplit les adresses du flux et indique si la caméra s'oriente. L'ONVIF s'active parfois dans l'application de la caméra, avec un compte à part. Le port peut être différent de 80 : ajoutez-le alors, par exemple `192.168.1.20:8000`.
+- **D-Link sans ONVIF** (DCS-5020L et proches) : saisissez l'adresse du flux, par exemple `http://ADRESSE/mjpeg.cgi`, et choisissez **D-Link** dans **Orientation**. La caméra avance par petits pas et n'a pas de zoom.
+
+Ouvrez ensuite la caméra en grand : les flèches la font bouger tant que vous les tenez. La liste **Aller à…** rappelle les positions enregistrées dans la caméra.
+
+### Détecter en direct
+
+Cochez **Surveiller cette caméra en permanence** dans *Réglages > Direct*. TriCam regarde environ une image par seconde et, si un sujet apparaît, déclenche les alertes de *Réglages > Alertes*, avec leurs heures et leurs caméras. Pour Jeedom, rien d'autre à régler.
+
+- **Zones et seuils de** : choisissez la même caméra dans vos fichiers. Le direct reprend alors ses zones à ignorer, ses seuils et ses alertes, et le fichier de la même scène ne prévient pas une seconde fois pendant la pause de l'alerte.
+- **Flux léger** : renseignez-le si la caméra en a un, d'environ 640 points de large. C'est lui qui est analysé.
+- **Regarder quand la caméra signale un mouvement** : le flux n'est lu que pendant les mouvements annoncés en ONVIF. C'est le réglage le plus économe, mais il dépend de la détection de la caméra. Si le signal se perd, TriCam repasse en lecture permanente.
+
+Pour limiter les fausses alertes, un sujet peu net doit être vu deux fois, un véhicule déjà garé est ignoré, et un même sujet n'est signalé de nouveau qu'après une minute d'absence.
+
+Les derniers sujets apparaissent sous la vidéo, dans **Vu en direct** : cent images au plus, gardées sept jours. **Tout effacer** les supprime.
+
+**À savoir** : une caméra surveillée est lue jour et nuit. Commencez par une seule et regardez la charge du NAS. C'est une aide, pas un système d'alarme. Si le champ de la caméra dépasse votre propriété, les règles sur la vidéosurveillance s'appliquent.
+
 ## Recevoir des alertes
 
 ![Réglages, onglet Alertes](images/reglages-alertes.png)

@@ -7,6 +7,7 @@ import threading
 import time
 from fractions import Fraction
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qsl
 
 import av
 from PIL import Image, ImageDraw
@@ -32,6 +33,16 @@ class Http(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def do_POST(self):
+        """Orientation à la manière des D-Link."""
+        body = self.rfile.read(int(self.headers["Content-Length"])).decode()
+        good = self.headers.get("Authorization") == LOGIN
+        if good:
+            self.server.orders.append(dict(parse_qsl(body)))
+        self.send_response(200 if good else 401)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def do_GET(self):
         if self.path.startswith("/404"):
@@ -137,7 +148,7 @@ class RtspServer(socketserver.ThreadingTCPServer):
 
 def start(kind, port=0, size=(640, 360)):
     server = RtspServer(("127.0.0.1", port), Rtsp) if kind == "rtsp" else ThreadingHTTPServer(("127.0.0.1", port), Http)
-    server.opened, server.size = 0, size
+    server.opened, server.size, server.orders = 0, size, []
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 

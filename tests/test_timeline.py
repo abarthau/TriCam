@@ -100,7 +100,7 @@ def test_period_ignores_scan_hours_and_errors_do_not_loop(lib, monkeypatch):  # 
     lib.reanalyse(at(5), at(6), everything=True)
     assert lib.scan(urgent=True) and lib.period(at(5), at(6))["wait"] == 0
     lib.reanalyse(at(5), at(6), everything=True)
-    monkeypatch.setattr(lib, "_get_detector", lambda cfg: 1 / 0)
+    monkeypatch.setattr(lib, "detector", lambda cfg: 1 / 0)
     lib.scan(urgent=True)
     assert not lib._urgent and lib.period(at(5), at(6))["wait"] == 1  # reste à analyser plus tard
 

@@ -17,7 +17,7 @@ Only the latest published version receives fixes.
 | GitHub | Twice a day, unless you turn it off | Reads the latest version number. GitHub sees your IP address. |
 | Your alert service | When an alert you created is triggered | Camera name, subject, date and time. Never the image. |
 | Your ntfy server | When you send an image yourself with **Share** | The chosen image, the camera name, the date and time. On a public server, anyone who knows the topic name can see it. |
-| Your network cameras | While someone is watching the **Live** tab, or when you click **Test** | The user name and password entered for that camera, unencrypted if its address starts with `rtsp://` or `http://` |
+| Your network cameras | While someone is watching the **Live** tab or steering a camera, when you click **Test** or **Query with ONVIF**, and all the time for a monitored camera | The user name and password entered for that camera, unencrypted if its address starts with `rtsp://` or `http://` |
 
 There are no usage statistics, no account and no resource loaded from another site.
 

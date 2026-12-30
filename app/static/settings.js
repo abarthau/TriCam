@@ -151,7 +151,7 @@ function showAlerts(openId) {
       row(keyLabel, field('password', a.key, v => { a.key = v }, {autocomplete: 'new-password', placeholder: a.keep_key ? T('Clé enregistrée') : '', required: a.kind.startsWith('jeedom') && !a.keep_key})),
       ...(targetLabel ? [row(targetLabel, field('text', a.target, v => { a.target = v }, {required: true, inputMode: 'numeric', pattern: '\\d+'}))] : []),
       el('fieldset', {}, el('legend', {textContent: T('Prévenir pour')}), ...Object.entries({person: T('Une personne'), animal: T('Un animal'), vehicle: T('Un véhicule')}).map(([k, t]) => check(t, a.subjects.includes(k), toggle('subjects', k)))),
-      el('fieldset', {}, el('legend', {textContent: T('Caméras (aucune cochée : toutes)')}), ...[...new Set([...stats.cameras, ...a.cameras])].map(c => check(c, a.cameras.includes(c), toggle('cameras', c)))),
+      el('fieldset', {}, el('legend', {textContent: T('Caméras (aucune cochée : toutes)')}), ...[...new Set([...stats.cameras, ...draft.live.filter(c => c.watch).map(c => c.camera || c.name), ...a.cameras])].map(c => check(c, a.cameras.includes(c), toggle('cameras', c)))),
       el('p', {}, T('Chaque jour'), ...timeRange(a), T(' (deux heures égales : toute la journée)')),
       el('p', {}, T('Au plus une alerte toutes les '), field('number', a.pause, v => { a.pause = +v }, {min: 0, max: 1440, required: true}), T(' min par caméra')),
       el('div', {className: 'line'}, el('span', {}, smallButton(T('Envoyer un essai'), async () => {
@@ -167,6 +167,7 @@ $('addAlert').onclick = () => {
   showAlerts(id)
 }
 
+const choice = (options, value, set) => { const x = el('select', {}, ...options.map(([v, t]) => el('option', {value: v, textContent: t, selected: v === value}))); x.onchange = () => set(x.value); return x }
 // Caméras en direct : ni l'identifiant ni le mot de passe ne reviennent du serveur.
 function showLiveList(openId) {
   $('addLive').hidden = draft.live.length >= 16
@@ -174,13 +175,33 @@ function showLiveList(openId) {
     const head = el('summary', {textContent: c.name || T('Sans nom')}), result = el('p', {className: 'note'}), known = c.keep_key ? T('Enregistré') : ''
     result.setAttribute('role', 'status')
     const row = (text, x) => el('label', {className: 'row2'}, el('span', {textContent: text}), x)
+    const note = text => el('small', {textContent: text})
+    const tick = (text, on, set) => { const x = el('input', {type: 'checkbox', checked: on}); x.onchange = () => set(x.checked); return el('label', {className: 'inline'}, x, ` ${text}`) }
     const swap = by => () => { draft.live.splice(i + by, 0, ...draft.live.splice(i, 1)); showLiveList(c.id) }
     return el('details', {className: 'alert', open: c.id === openId}, head,
       row(T('Nom'), field('text', c.name, v => { c.name = v; head.textContent = v || T('Sans nom') }, {required: true, maxLength: 40})),
+      row(T('Adresse ONVIF (facultatif)'), field('text', c.onvif, v => { c.onvif = v }, {maxLength: 300, inputMode: 'url', autocomplete: 'off', spellcheck: false, placeholder: '192.168.1.20'})),
       row(T('Adresse du flux'), field('text', c.url, v => { c.url = v }, {required: true, maxLength: 500, inputMode: 'url', autocomplete: 'off', spellcheck: false, placeholder: 'rtsp://192.168.1.20:554/stream1', pattern: ' *([Rr][Tt][Ss][Pp][Ss]?|[Hh][Tt][Tt][Pp][Ss]?|[Rr][Tt][Mm][Pp])://.+', title: T('Une adresse qui commence par rtsp, rtmp ou http')})),
       row(T('Identifiant'), field('text', c.user, v => { c.user = v }, {autocomplete: 'off', maxLength: 100, placeholder: known})),
       row(T('Mot de passe'), field('password', c.key, v => { c.key = v }, {autocomplete: 'new-password', maxLength: 200, placeholder: known})),
+      row(T('Flux léger (facultatif)'), field('text', c.low_url, v => { c.low_url = v }, {maxLength: 500, inputMode: 'url', autocomplete: 'off', spellcheck: false, pattern: ' *([Rr][Tt][Ss][Pp][Ss]?|[Hh][Tt][Tt][Pp][Ss]?|[Rr][Tt][Mm][Pp])://.+', title: T('Une adresse qui commence par rtsp, rtmp ou http')})),
+      row(T('Orientation'), choice([['', T('aucune')], ['onvif', 'ONVIF'], ['dlink', T('D-Link (DCS-5020L et proches)')]], c.steer, v => { c.steer = v })),
+      el('fieldset', {}, el('legend', {textContent: T('Détection en direct')}),
+        tick(T('Surveiller cette caméra en permanence et déclencher mes alertes'), c.watch, v => { c.watch = v; showLiveList(c.id) }),
+        ...(c.watch ? [
+          row(T('Regarder'), choice([['image', T("dès que l'image change")], ['camera', T('quand la caméra signale un mouvement (ONVIF)')]], c.trigger, v => { c.trigger = v })),
+          row(T('Zones et seuils de'), choice([['', T('aucune autre caméra')], ...new Set([...stats.cameras, ...(c.camera ? [c.camera] : [])])].map(x => Array.isArray(x) ? x : [x, x]), c.camera, v => { c.camera = v })),
+          note(T('Choisissez ici la même caméra dans vos fichiers : ses zones à ignorer, ses seuils et ses alertes serviront aussi en direct.'))] : [])),
       el('div', {className: 'line'}, el('span', {},
+        smallButton(T('Interroger en ONVIF'), async () => {
+          if (!c.onvif.trim()) { result.textContent = T("Saisissez d'abord l'adresse ONVIF, souvent l'adresse IP de la caméra."); return }
+          result.textContent = T('Connexion…')
+          try {
+            const r = await api('live/onvif', 'POST', {id: c.id, onvif: c.onvif, user: c.user, key: c.key, keep_key: c.keep_key})
+            Object.assign(c, {url: r.url, low_url: r.low_url, steer: r.ptz ? 'onvif' : c.steer === 'onvif' ? '' : c.steer, profile: r.profile}); showLiveList(c.id)
+            $('liveList').children[i].querySelector('.note').textContent = [`${r.maker} ${r.model}`.trim(), `${r.width} × ${r.height}`, ...(r.low_width ? [T('flux léger {w} × {h}', {w: r.low_width, h: r.low_height})] : []), r.ptz ? T('orientable') : T('non orientable')].join(', ') + '. ' + T('Vérifiez avec Tester, puis enregistrez.')
+          } catch (e) { result.textContent = e.message }
+        }, '', 'wand', T('Demande à la caméra ses adresses et ses fonctions, sans rien modifier')), ' ',
         smallButton(T('Tester'), async () => {
           result.textContent = T('Connexion…')
           try { const r = await api('live/test', 'POST', {...c, url: c.url.trim()}); result.textContent = T('Image reçue : {w} × {h}, {codec}.', {w: r.width, h: r.height, codec: r.codec}) } catch (e) { result.textContent = e.message }
@@ -191,7 +212,7 @@ function showLiveList(openId) {
 }
 $('addLive').onclick = () => {
   const id = `c${Date.now().toString(36)}`
-  draft.live.push({id, name: T('Caméra {n}', {n: draft.live.length + 1}), url: '', user: '', key: '', keep_key: false}); showLiveList(id)
+  draft.live.push({id, name: T('Caméra {n}', {n: draft.live.length + 1}), url: '', user: '', key: '', keep_key: false, onvif: '', profile: '', steer: '', low_url: '', watch: false, trigger: 'image', camera: ''}); showLiveList(id)
 }
 
 // Commande à distance : les adresses contiennent la clé, que le serveur ne garde pas. Elles ne s'affichent donc qu'une fois.

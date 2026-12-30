@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 1.12.0
+
+- **Videos**: they are now processed throughout the analysis, one after every ten photos. Before, they waited for every photo to finish and were never reached on a large share.
+- **Live detection**: a monitored camera triggers your alerts (Jeedom, ntfy, webhook) within seconds, without waiting for its file. Turn it on camera by camera in *Settings > Live*. A parked vehicle does not alert over and over.
+- **Seen live**: the Live tab shows the latest subjects seen, and outlines them in the picture.
+- **ONVIF**: TriCam asks the camera for its addresses, steers it, zooms, recalls its positions and can follow its motion signal.
+- **D-Link**: steering for models without ONVIF, such as the DCS-5020L.
+
 ## 1.11.0
 
 - **Live**: a tab to watch your network cameras (RTSP, RTMP, HTTP/MJPEG or HLS), as a grid or one at a time, with full screen and snapshots. Add them in *Settings > Live*. No sound and no recording.

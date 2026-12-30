@@ -17,7 +17,7 @@ Seule la dernière version publiée est corrigée.
 | GitHub | Deux fois par jour, sauf si vous le désactivez | Lecture du numéro de la dernière version. GitHub voit votre adresse IP. |
 | Votre service d'alerte | Quand une alerte que vous avez créée se déclenche | Nom de la caméra, sujet, date et heure. Jamais l'image. |
 | Votre serveur ntfy | Quand vous envoyez vous-même une image avec **Partager** | L'image choisie, le nom de la caméra, la date et l'heure. Sur un serveur public, toute personne qui connaît le nom du sujet peut la voir. |
-| Vos caméras réseau | Pendant que quelqu'un regarde l'onglet **Direct**, ou quand vous cliquez sur **Tester** | L'identifiant et le mot de passe saisis pour cette caméra, en clair si son adresse commence par `rtsp://` ou `http://` |
+| Vos caméras réseau | Pendant que quelqu'un regarde l'onglet **Direct** ou oriente une caméra, quand vous cliquez sur **Tester** ou **Interroger en ONVIF**, et en permanence pour une caméra surveillée | L'identifiant et le mot de passe saisis pour cette caméra, en clair si son adresse commence par `rtsp://` ou `http://` |
 
 Il n'y a ni statistique d'utilisation, ni compte, ni ressource chargée depuis un autre site.
 

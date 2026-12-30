@@ -31,7 +31,8 @@ A motion-detecting camera also triggers on rain, leaves, insects and reflections
 - **Ignore zones**: outline a tree or a flag and its detections no longer count. TriCam suggests zones itself.
 - **Go through the days**: every list is separated by date. Fold a day, or select it in one click.
 - **Zoom, edit and share**: crop, enhance a night image in one click, save a copy or send it to your phone. The original never changes.
-- **Watch live** your network cameras (RTSP, HTTP), as a grid or full screen.
+- **Watch live** your network cameras (RTSP, HTTP), as a grid or full screen, and steer them (ONVIF, D-Link).
+- **Detect live** and notify Jeedom within seconds, for the cameras you choose.
 - **Keep what matters**: favourites and an archive for the images you want to find again.
 - **Clean up safely**: discarded files go to a trash folder and can be restored. By default, nothing is moved or deleted unless you ask.
 - **Read videos**, including the `.264` and `.265` formats specific to some cameras.
@@ -106,7 +107,7 @@ Step-by-step instructions, variables and troubleshooting are in the [installatio
 ## Limits
 
 - Detection is not infallible: a blurred, distant or partly hidden person can be missed. Look through the first results before turning on automatic trashing.
-- TriCam sorts files that are already recorded. It shows cameras live but does not record: it is neither an alarm system nor a recorder.
+- TriCam sorts files that are already recorded. It shows and monitors cameras live, but does not record video: it is neither an alarm system nor a recorder.
 
 ## Privacy and security
 

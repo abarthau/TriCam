@@ -46,6 +46,11 @@
 <section id="live" hidden>
   <div id="lBar" class="filters"></div>
   <div id="lGrid"></div>
+  <section id="lSeen" hidden>
+    <div class="line"><h2>Vu en direct</h2><button type="button" id="seenClear" data-icon="bin" data-tip="Efface ces images de TriCam. Les fichiers de vos caméras ne changent pas">Tout effacer</button></div>
+    <div id="lNotes" role="status"></div>
+    <div id="lItems"></div>
+  </section>
 </section>
 <section id="journal" hidden>
   <div class="filters"><label data-icon="filter" data-tip="N'afficher qu'un type d'évènement">Type <select id="jKind">
@@ -116,7 +121,7 @@
         <div id="hours"></div>
       </section>
       <section class="group"><h3>Quoi analyser</h3>
-        <label class="opt"><span>Vidéos<small>Analysées après les photos : .264, .265, .avi, .mp4, .mkv et .mov</small></span><input type="checkbox" class="switch" name="videos"></label>
+        <label class="opt"><span>Vidéos<small>Une vidéo toutes les dix photos : .264, .265, .avi, .mp4, .mkv et .mov</small></span><input type="checkbox" class="switch" name="videos"></label>
         <p class="note" id="videoInfo" hidden>Votre image Docker est trop ancienne pour lire les vidéos : mettez-la à jour.</p>
         <label class="opt"><span>Analyse approfondie<small>Zoome sur les images sans détection sûre. Jusqu'à 3 fois plus long</small></span><input type="checkbox" class="switch" name="deep"></label>
         <label class="opt"><span>Modèle<small>Le précis se trompe moins, le rapide convient aux petites machines</small></span><select name="model"><option value="yolox_m">Précis (recommandé)</option><option value="yolox_s">Rapide (2 fois plus rapide)</option></select></label>
@@ -164,10 +169,11 @@
       </section>
     </div>
     <div class="pane" data-name="Direct" data-symbol="play">
-      <p class="lead">Regardez vos caméras réseau dans l'onglet Direct. TriCam lit leur flux, sans son et sans enregistrer. Pendant ce temps, l'analyse est suspendue pour laisser le réseau aux caméras.</p>
+      <p class="lead">Regardez vos caméras réseau dans l'onglet Direct. TriCam lit leur flux, sans son et sans enregistrer de vidéo. Pendant ce temps, l'analyse des fichiers est suspendue pour laisser le réseau aux caméras.</p>
       <div id="liveList"></div>
       <button type="button" id="addLive" data-icon="plus" data-tip="Jusqu'à seize caméras">Ajouter une caméra</button>
       <details class="more"><summary>Trouver l'adresse de ma caméra</summary><p>Elle est dans la notice ou l'application de la caméra, souvent sous le nom RTSP ou ONVIF. Il faut parfois l'activer. Exemples, à adapter :</p><ul class="codes"><li><code>rtsp://192.168.1.20:554/stream1</code></li><li><code>rtsp://192.168.1.20/Streaming/Channels/102</code></li></ul><p>Si la caméra propose un second flux plus léger, choisissez-le : il ménage votre serveur.</p></details>
+      <details class="more"><summary>Détecter en direct : à savoir</summary><p>Une caméra surveillée est lue en permanence, même sans spectateur. Commencez par une seule et regardez la charge de votre serveur. TriCam garde une petite image de chaque sujet vu : les cent dernières, sept jours au plus. C'est une aide, pas un système d'alarme : une coupure du réseau ou du serveur arrête la surveillance.</p></details>
       <section class="group"><h3>Mosaïque</h3>
         <label class="opt"><span>Fluidité<small>Automatique : fluide jusqu'à quatre caméras. Économe : une image toutes les quelques secondes, pour ménager le processeur</small></span><select name="live_mode"><option value="auto">Automatique</option><option value="smooth">Fluide</option><option value="light">Économe</option></select></label>
         <p class="note">Une caméra ouverte seule est toujours fluide.</p>
@@ -255,6 +261,10 @@
   <div class="row"><button type="button" id="zCancel" autofocus data-icon="cross">Annuler</button><button type="button" id="zSave" class="primary" data-icon="check" data-tip="Enregistre et reclasse les images de cette caméra">Enregistrer</button></div>
 </dialog>
 
+<dialog id="seen">
+  <div class="viewerTop"><span id="seenTitle"></span><button type="button" id="seenClose" data-icon="cross">Fermer</button></div>
+  <div id="seenFrame"><img id="seenImg" alt=""><canvas id="seenBoxes"></canvas></div>
+</dialog>
 <dialog id="confirm"><form method="dialog"><h2 id="cTitle"></h2><p id="cText"></p>
   <div class="row"><button value="no" data-icon="cross">Annuler</button><button id="cOk" value="yes"></button></div></form></dialog>
 <div id="toast" role="status" popover="manual"></div>

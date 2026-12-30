@@ -1,6 +1,7 @@
 """Détection d'objets avec YOLOX, sur le processeur (ONNX Runtime) ou un circuit graphique Intel."""
 import io
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -75,6 +76,7 @@ class Detector:
             str(Path(model_dir) / f"{model}.onnx"), opts, providers=["CPUExecutionProvider"]
         )
         self.input = self.session.get_inputs()[0].name
+        self.turn = threading.Lock()  # l'analyse des fichiers et la détection en direct passent chacune à leur tour
         self.run = lambda x: self.session.run(None, {self.input: x})[0]
         self.info = "Processeur"
         if engine != "cpu":
@@ -197,7 +199,8 @@ class Detector:
 
     def detect(self, tensor: np.ndarray, size):
         """Renvoie ({groupe: score max}, [[groupe, score, x1, y1, x2, y2]…]), boîtes en 0..1."""
-        p = self.run(tensor)[0]
+        with self.turn:
+            p = self.run(tensor)[0]
         centre = (p[:, :2] + self.cells) * self.strides
         half = np.exp(p[:, 2:4]) * self.strides / 2
         r = min(SIZE / size[0], SIZE / size[1])

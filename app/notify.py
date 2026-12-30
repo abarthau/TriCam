@@ -8,6 +8,8 @@ from datetime import datetime
 
 NAMES = {"person": "personne", "animal": "animal", "vehicle": "véhicule"}
 ENGLISH = {"person": "person", "animal": "animal", "vehicle": "vehicle"}
+MEDIA = {"image": "photo du", "video": "vidéo du", "live": "en direct le"}
+MEDIA_ENGLISH = {"image": "photo taken on", "video": "video taken on", "live": "live on"}
 KINDS = ("jeedom_scenario", "jeedom_cmd", "ntfy", "webhook")
 MAX_PHOTO = 15 * 1024 * 1024  # limite de ntfy pour une pièce jointe
 MAX_AGE = 3600  # une photo plus ancienne ne déclenche pas d'alerte
@@ -35,14 +37,15 @@ def matches(alert, camera, taken, subjects):
     return [s for s in subjects if s in alert["subjects"]]
 
 
-def request_for(alert, camera, taken, subjects, video=False, language="fr"):
+def request_for(alert, camera, taken, subjects, media="image", language="fr"):
+    """media : "image", "video" ou "live" (sujet vu en direct)."""
     what = " et ".join(NAMES[s] for s in subjects)
     at = datetime.fromtimestamp(taken)
     title = f"{what[:1].upper()}{what[1:]} : {camera}"
-    text = f"{title}, {'vidéo' if video else 'photo'} du {at:%d/%m/%Y à %H:%M:%S}"
+    text = f"{title}, {MEDIA[media]} {at:%d/%m/%Y à %H:%M:%S}"
     if language == "en":  # « sujet » reste en français plus bas : des scénarios Jeedom le comparent
         title = f"{' and '.join(ENGLISH[s] for s in subjects).capitalize()}: {camera}"
-        text = f"{title}, {'video' if video else 'photo'} taken on {at:%d/%m/%Y at %H:%M:%S}"
+        text = f"{title}, {MEDIA_ENGLISH[media]} {at:%d/%m/%Y at %H:%M:%S}"
     url = alert["url"].strip().rstrip("/")
     if alert["kind"].startswith("jeedom"):
         if not url.endswith("jeeApi.php"):
@@ -60,7 +63,7 @@ def request_for(alert, camera, taken, subjects, video=False, language="fr"):
     if alert["kind"] == "ntfy":
         return urllib.request.Request(url, text.encode(), {**headers, "Title": "TriCam", "Tags": "camera"})
     body = {"camera": camera, "subjects": subjects, "text": text, "taken": at.astimezone().isoformat(),
-            "media": "video" if video else "image"}
+            "media": media}
     return urllib.request.Request(url, json.dumps(body).encode(), {**headers, "Content-Type": "application/json"})
 
 
@@ -90,9 +93,9 @@ def deliver(request, timeout=10):
         raise ValueError(f"service injoignable ({reason})") from None
 
 
-def send(alert, camera, taken, subjects, video=False, language="fr"):
+def send(alert, camera, taken, subjects, media="image", language="fr"):
     """Envoie l'alerte. Lève ValueError avec un message sans donnée secrète."""
-    answer = deliver(request_for(alert, camera, taken, subjects, video, language))
+    answer = deliver(request_for(alert, camera, taken, subjects, media, language))
     # Jeedom répond parfois 200 avec un texte d'erreur.
     if alert["kind"].startswith("jeedom") and any(w in answer.lower() for w in ("autoris", "authorized", "aucun", "erreur", "error")):
         raise ValueError(f"réponse de Jeedom : {answer[:120].replace(alert['key'] or chr(0), '***')}")
