@@ -210,20 +210,21 @@ class Library:
         """Répertoires que l'on peut ajouter, sous le dossier prévu à cet effet."""
         if not self.sources or not self.sources.is_dir():
             return {"available": False, "folders": []}
-        root = os.path.realpath(self.sources)
-        base = root
-        if path:
-            base = os.path.realpath(os.path.join(root, path))
-            if not base.startswith(root + os.sep):
-                raise ValueError("Répertoire introuvable.")
-        if not os.path.isdir(base):
-            raise ValueError("Répertoire introuvable.")
+
+        def inside(folder):
+            with os.scandir(folder) as it:
+                return {e.name: e.path for e in it if e.is_dir(follow_symlinks=False)
+                        and e.name not in SKIP_DIRS and not e.name.startswith(".")}
         try:
-            names = sorted(e.name for e in os.scandir(base) if e.is_dir(follow_symlinks=False)
-                           and e.name not in SKIP_DIRS and not e.name.startswith("."))
+            # Le chemin demandé n'est jamais ouvert : on ne suit que des dossiers réellement présents.
+            found = inside(self.sources)
+            for part in filter(None, path.split("/")):
+                if part not in found:
+                    raise ValueError("Répertoire introuvable.")
+                found = inside(found[part])
         except OSError as exc:
             raise ValueError(f"Répertoire illisible : {exc.strerror}") from None
-        return {"available": True, "folders": names[:500]}
+        return {"available": True, "folders": sorted(found)[:500]}
 
     def _check_folders(self, folders):
         clean = []
