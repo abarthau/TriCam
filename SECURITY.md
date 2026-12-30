@@ -19,7 +19,7 @@ Only the latest published version receives fixes.
 | Your ntfy server | When you send an image yourself with **Share** | The chosen image, the camera name, the date and time. On a public server, anyone who knows the topic name can see it. |
 | Your network cameras | While someone is watching the **Live** tab or steering a camera, when you click **Test** or **Query with ONVIF**, and all the time for a monitored camera | The user name and password entered for that camera, unencrypted if its address starts with `rtsp://` or `http://` |
 
-There are no usage statistics, no account and no resource loaded from another site.
+There are no usage statistics, no online account and no resource loaded from another site.
 
 ## ANSSI recommendations (self-assessment)
 
@@ -28,10 +28,12 @@ ANSSI is the French national cybersecurity agency. **TriCam has not been audited
 | Topic | Status | What TriCam does |
 |---|---|---|
 | Mandatory password | Done with the files provided | The stack refuses to start without `TRICAM_PASSWORD`. Started another way without a password, TriCam is open to everyone. |
-| Password strength | **Up to you** | TriCam does not check its length. Choose a long phrase. |
-| Password storage | **Partial** | It is read from the stack configuration, where it stays in clear text. It is never written to the log. |
-| Limiting attempts | **Partial** | Each wrong password waits one second and is noted in the container logs. There is no lockout after repeated failures. |
-| Multi-factor authentication | **Not available** | Single account. For more, put TriCam behind a proxy or VPN that provides it. |
+| Password strength | **Partial** | At least 10 characters for a password chosen in the interface. The one in the stack is not checked: choose a long phrase. |
+| Password storage | **Partial** | Only a scrypt fingerprint is stored. The first account's password also appears in clear text in the stack configuration: change it afterwards in your profile. |
+| Limiting attempts | Done | Each wrong password waits one second. After ten failures, the account is blocked for five minutes for that address. |
+| Multi-factor authentication | **Not available** | To get it, put TriCam behind a proxy or VPN that provides it. |
+| Sessions | Done | They close after thirty days without a visit. The cookie is invisible to scripts, and only its fingerprint is stored. Changing your password signs out your other devices. |
+| Rights | Done | A *user* account cannot reach the settings, the accounts or permanent deletion. The server checks this on every request. |
 | HTTPS | **Up to you** | TriCam serves HTTP. Without an HTTPS proxy, the password travels unencrypted on your network. |
 | Requests from another site | Done | Every action requires a header that another site cannot add. |
 | Browser protections | Done | Strict security policy, no external resource, display in a frame forbidden. |
@@ -44,7 +46,7 @@ ANSSI is the French national cybersecurity agency. **TriCam has not been audited
 
 ## Protect your installation
 
-1. Choose a long password that you use nowhere else.
+1. Choose a long password that you use nowhere else, and give each person an account rather than sharing yours.
 2. Do not open TriCam's port on your router.
 3. Give `SMB_USER` an account limited to the camera folder.
-4. Restrict access to the `tricam-data` volume: it holds thumbnails of your images your alert keys and your camera passwords.
+4. Restrict access to the `tricam-data` volume: it holds thumbnails of your images, your alert keys, your camera passwords, and the users' names and profile photos.

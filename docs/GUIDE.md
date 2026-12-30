@@ -290,9 +290,24 @@ In Jeedom, with the **Script** plugin, create a device and three HTTP commands: 
 - After a stop, alerts are no longer sent, since new files are not analysed. **Analyse now** also restarts automatic analysis.
 - If a key has leaked, **New addresses** replaces it and **Turn off** deletes it. TriCam only keeps a fingerprint of it.
 
+## Accounts and profile
+
+The button with your name, at the top of the page, opens **My profile**: display name, user name, photo and password. The photo is cropped to a square on your device and stays on your server. Changing your password signs out your other devices.
+
+An administrator also finds **Manage users** there, to add, edit or delete an account:
+
+| Role | Can |
+|---|---|
+| User | View, sort, move to trash and restore, start or stop the analysis, steer the cameras, manage their profile |
+| Administrator | All of the above, and change the settings, delete permanently, manage accounts |
+
+Everyone shares the same images, sorting and favourites. Only a user's language is their own.
+
+The first account is the one in the stack (`TRICAM_USER` and `TRICAM_PASSWORD`). Once changed in the interface, its password is no longer the one in the stack. If you forget it, see [Installation](INSTALL.md#troubleshooting).
+
 ## Android app
 
-The [app](https://github.com/abarthau/TriCam/blob/main/android/README.md) shows your TriCam server on a phone, with Android 10 or later. Enter TriCam's address, your user name and your password. Saved images go to the gallery, and **Share** opens the phone's menu. To change server: *Settings > System*, or a long press on the icon.
+The [app](https://github.com/abarthau/TriCam/blob/main/android/README.md) shows your TriCam server on a phone, with Android 10 or later. Enter TriCam's address, your user name and your password. Saved images go to the gallery, and **Share** opens the phone's menu. If you change your user name or password, the app asks for the new ones. To change server: *Settings > System*, or a long press on the icon.
 
 ## Follow what happens
 

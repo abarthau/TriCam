@@ -4,6 +4,11 @@
 
 ## 1.13.0
 
+- **Accounts**: create users from the interface, with two roles. A user sorts and views; an administrator sets up TriCam and manages accounts.
+- **My profile**: display name, user name, photo and password can be changed from the button with your name.
+- **Sign-in page** instead of the browser's own window, with sign-out. After the update, sign in once with the details from the stack.
+- **Forgotten password**: a new value for `TRICAM_PASSWORD` in the stack restores the first account.
+- **Android app 1.0.1**: choice of the profile photo. Version 1.0.0 keeps working.
 - **Unreadable files**: the **Unreadable** tab now lets you put them in the trash, one by one, by selection or all at once.
 - **Damaged videos**: TriCam skips the lost parts of a `.264` or `.265` file and reads the remaining images. The file is not modified. Those already reported as unreadable are read once more, at the next analysis.
 

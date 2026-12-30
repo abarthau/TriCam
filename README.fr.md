@@ -39,6 +39,7 @@ Une caméra qui détecte les mouvements se déclenche aussi pour la pluie, les f
 - **Aller vite** : les photos quasi identiques d'une rafale sont traitées ensemble, et l'analyse peut se limiter à certaines heures.
 - **Prévenir** Jeedom, ntfy ou un autre service quand une personne, un animal ou un véhicule est détecté.
 - **Commander depuis Jeedom** : démarrer ou arrêter l'analyse dans un scénario.
+- **Partager l'accès** : un compte par personne, avec photo de profil, et des réglages réservés aux administrateurs.
 - **Sur Android** : une [application](android/README.md) pour le direct et le tri.
 - **Suivre** : frise des fichiers analysés ou en attente, tableau de bord à composer, espace libéré, heures de passage, statistiques par caméra et journal.
 
@@ -113,7 +114,7 @@ Le pas à pas, les variables et le dépannage sont dans le [guide d'installation
 
 TriCam ne contacte l'extérieur que pour chercher une mise à jour sur GitHub, ce qui se désactive, et pour envoyer les alertes que vous configurez. Sur votre réseau, il lit les caméras que vous ajoutez à l'onglet Direct. Une alerte contient le nom de la caméra, le sujet et l'heure, jamais l'image. Une image ne sort de TriCam que si vous la partagez vous-même, par exemple vers votre téléphone avec ntfy.
 
-L'interface est protégée par un mot de passe, mais en HTTP : ne l'exposez pas directement sur Internet. Les protections du navigateur sont comparées aux recommandations de l'ANSSI dans une [grille](docs/GRILLE-ANSSI.md), écarts compris. C'est une auto-évaluation, pas une certification. Voir [Sécurité](SECURITY.fr.md).
+L'interface est protégée par des comptes et des mots de passe, mais en HTTP : ne l'exposez pas directement sur Internet. Les protections du navigateur sont comparées aux recommandations de l'ANSSI dans une [grille](docs/GRILLE-ANSSI.md), écarts compris. C'est une auto-évaluation, pas une certification. Voir [Sécurité](SECURITY.fr.md).
 
 Si vos caméras filment autre chose que votre propriété, d'autres règles s'appliquent : voir la [page de la CNIL](https://www.cnil.fr/fr/la-videosurveillance-videoprotection-chez-soi).
 

@@ -24,7 +24,7 @@ L'ANSSI publie un guide pour les développeurs web : [*Recommandations pour la m
 | R21, R22 | Provenance (Referer) | **Appliquée** : jamais envoyée | Oui |
 | R23, R24 | Pas de données sensibles dans le stockage du navigateur | **Appliquée** : seule l'apparence choisie y est gardée | Oui |
 | R25 | Interdire Web SQL | **Appliquée** | Oui |
-| R26 à R33 | Cookies | **Appliquée** : aucun cookie | Oui |
+| R26 à R33 | Cookies | **Appliquée** : un seul cookie, celui de la session, avec `HttpOnly` et `SameSite=Lax`. `Secure` est ajouté quand TriCam est servi en HTTPS | Oui |
 | R34 à R44 | Appels réseau, CORS, requêtes forgées | **Appliquée** : aucun autre site n'est autorisé, et toute action exige l'en-tête `X-TriCam` | Oui |
 | R45 | Liens externes | **Appliquée** : `rel="noopener noreferrer"` | Oui |
 | R46 | Isoler la page des autres fenêtres (COOP) | **Appliquée**. Les navigateurs ignorent cet en-tête sans HTTPS |  |

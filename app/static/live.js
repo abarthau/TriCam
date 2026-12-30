@@ -148,7 +148,7 @@ function liveBoxes(k, boxes) {
 setInterval(() => { if (tab === 'live' && liveRun) liveSeen(liveCams).catch(() => {}) }, 8000)
 async function liveSeen(cams) {
   const {cameras, items} = await api('sightings'), names = Object.fromEntries(cams.map(c => [c.id, c.name]))
-  $('lSeen').hidden = !items.length && !Object.keys(cameras).length; $('seenClear').hidden = !items.length
+  $('lSeen').hidden = !items.length && !Object.keys(cameras).length; $('seenClear').hidden = !items.length || !isAdmin()
   $('lNotes').replaceChildren(...Object.entries(cameras).map(([id, c]) => {
     const what = c.state === 'error' ? S(c.text) : c.state === 'asleep' ? T('en attente d\'un mouvement signalé par la caméra') : c.state === 'ok' ? T('surveillance en cours') : T('Connexion…')
     return el('p', {className: c.state === 'error' ? 'bad' : ''}, el('b', {textContent: names[id] || id}), ` : ${what}`, ...(c.signal === false ? [` (${T('signal de la caméra indisponible, le flux est lu en permanence')})`] : []))

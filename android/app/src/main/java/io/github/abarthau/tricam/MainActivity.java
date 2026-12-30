@@ -24,6 +24,7 @@ import android.webkit.HttpAuthHandler;
 import android.webkit.JavascriptInterface;
 import android.webkit.SslErrorHandler;
 import android.webkit.URLUtil;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -44,6 +45,8 @@ import java.io.OutputStream;
 public final class MainActivity extends Activity {
     static final String RELOAD = "io.github.abarthau.tricam.RELOAD", SERVER = "io.github.abarthau.tricam.SERVER";
     private FrameLayout root;
+    private static final int PICK = 1;
+    private ValueCallback<Uri[]> picked;
     private WebView web;
     private LinearLayout failure;
     private TextView reason;
@@ -234,7 +237,32 @@ public final class MainActivity extends Activity {
         }
     }
 
+    /** Photo de profil : Android montre son sélecteur, et la page ne reçoit que le fichier choisi. */
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK || picked == null) return;
+        picked.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+        picked = null;
+    }
+
     private final class Chrome extends WebChromeClient {
+        @Override
+        @SuppressWarnings("deprecation")
+        public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+            if (picked != null) picked.onReceiveValue(null);
+            picked = callback;
+            try {
+                startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICK);
+            } catch (ActivityNotFoundException e) {
+                picked = null;
+                Toast.makeText(MainActivity.this, R.string.no_app, Toast.LENGTH_SHORT).show();
+                return false;
+            }
+            return true;
+        }
+
         @Override
         public void onShowCustomView(View view, CustomViewCallback callback) {
             if (full != null) onHideCustomView();

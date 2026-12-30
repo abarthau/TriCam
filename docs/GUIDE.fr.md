@@ -290,9 +290,24 @@ Dans Jeedom, avec le plugin **Script**, créez un équipement et trois commandes
 - Après un arrêt, les alertes ne partent plus, puisque les nouveaux fichiers ne sont plus analysés. **Analyser maintenant** relance aussi l'analyse automatique.
 - Si une clé a fuité, **Nouvelles adresses** la remplace et **Désactiver** la supprime. TriCam n'en garde qu'une empreinte.
 
+## Comptes et profil
+
+Le bouton à votre nom, en haut de la page, ouvre **Mon profil** : nom affiché, identifiant, photo et mot de passe. La photo est recadrée en carré sur votre appareil et reste sur votre serveur. Changer de mot de passe déconnecte vos autres appareils.
+
+Un administrateur y trouve aussi **Gérer les utilisateurs**, pour ajouter, modifier ou supprimer un compte :
+
+| Rôle | Peut |
+|---|---|
+| Utilisateur | Regarder, trier, mettre à la corbeille et restaurer, lancer ou arrêter l'analyse, orienter les caméras, gérer son profil |
+| Administrateur | Tout cela, et changer les réglages, supprimer définitivement, gérer les comptes |
+
+Tous partagent les mêmes images, le même classement et les mêmes favoris. Seule la langue d'un utilisateur lui est propre.
+
+Le premier compte est celui de la stack (`TRICAM_USER` et `TRICAM_PASSWORD`). Une fois changé dans l'interface, son mot de passe n'est plus celui de la stack. En cas d'oubli, voir [Installation](INSTALL.fr.md#dépannage).
+
 ## Application Android
 
-L'[application](https://github.com/abarthau/TriCam/blob/main/android/README.md) affiche votre serveur TriCam sur un téléphone, avec Android 10 ou plus récent. Saisissez l'adresse de TriCam, votre identifiant et votre mot de passe. Les images enregistrées vont dans la galerie, et **Partager** ouvre le menu du téléphone. Pour changer de serveur : *Réglages > Système*, ou un appui long sur l'icône.
+L'[application](https://github.com/abarthau/TriCam/blob/main/android/README.md) affiche votre serveur TriCam sur un téléphone, avec Android 10 ou plus récent. Saisissez l'adresse de TriCam, votre identifiant et votre mot de passe. Les images enregistrées vont dans la galerie, et **Partager** ouvre le menu du téléphone. Si vous changez d'identifiant ou de mot de passe, l'application vous demande les nouveaux. Pour changer de serveur : *Réglages > Système*, ou un appui long sur l'icône.
 
 ## Suivre ce qui se passe
 

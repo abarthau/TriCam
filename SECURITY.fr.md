@@ -19,7 +19,7 @@ Seule la dernière version publiée est corrigée.
 | Votre serveur ntfy | Quand vous envoyez vous-même une image avec **Partager** | L'image choisie, le nom de la caméra, la date et l'heure. Sur un serveur public, toute personne qui connaît le nom du sujet peut la voir. |
 | Vos caméras réseau | Pendant que quelqu'un regarde l'onglet **Direct** ou oriente une caméra, quand vous cliquez sur **Tester** ou **Interroger en ONVIF**, et en permanence pour une caméra surveillée | L'identifiant et le mot de passe saisis pour cette caméra, en clair si son adresse commence par `rtsp://` ou `http://` |
 
-Il n'y a ni statistique d'utilisation, ni compte, ni ressource chargée depuis un autre site.
+Il n'y a ni statistique d'utilisation, ni compte en ligne, ni ressource chargée depuis un autre site.
 
 ## Recommandations de l'ANSSI (auto-évaluation)
 
@@ -28,10 +28,12 @@ Il n'y a ni statistique d'utilisation, ni compte, ni ressource chargée depuis u
 | Sujet | État | Ce que fait TriCam |
 |---|---|---|
 | Mot de passe obligatoire | Fait avec les fichiers fournis | La stack refuse de démarrer sans `TRICAM_PASSWORD`. Lancé autrement et sans mot de passe, TriCam est ouvert à tous. |
-| Robustesse du mot de passe | **À votre charge** | TriCam ne vérifie pas sa longueur. Choisissez une longue phrase. |
-| Stockage du mot de passe | **Partiel** | Il est lu dans la configuration de la stack, où il reste en clair. Il n'est jamais écrit dans le journal. |
-| Limitation des essais | **Partiel** | Chaque mauvais mot de passe attend une seconde et est noté dans les journaux du conteneur. Il n'y a pas de blocage après plusieurs échecs. |
-| Authentification multifacteur | **Non disponible** | Un seul compte. Pour plus, placez TriCam derrière un proxy ou un VPN qui l'apporte. |
+| Robustesse du mot de passe | **Partiel** | 10 caractères au moins pour un mot de passe choisi dans l'interface. Celui de la stack n'est pas contrôlé : choisissez une longue phrase. |
+| Stockage des mots de passe | **Partiel** | Seule une empreinte scrypt est enregistrée. Celui du premier compte figure aussi en clair dans la configuration de la stack : changez-le ensuite dans votre profil. |
+| Limitation des essais | Fait | Chaque mauvais mot de passe attend une seconde. Après dix échecs, le compte est bloqué cinq minutes pour cette adresse. |
+| Authentification multifacteur | **Non disponible** | Pour l'avoir, placez TriCam derrière un proxy ou un VPN qui l'apporte. |
+| Sessions | Fait | Trente jours sans visite les ferment. Le cookie est invisible pour les scripts, et seule son empreinte est enregistrée. Changer de mot de passe déconnecte les autres appareils. |
+| Droits | Fait | Un compte *utilisateur* n'accède ni aux réglages, ni aux comptes, ni à la suppression définitive. Le serveur le vérifie à chaque demande. |
 | HTTPS | **À votre charge** | TriCam sert du HTTP. Sans proxy HTTPS, le mot de passe circule sans chiffrement sur votre réseau. |
 | Requêtes venant d'un autre site | Fait | Toute action exige un en-tête qu'un autre site ne peut pas ajouter. |
 | Protections du navigateur | Fait | Politique de sécurité stricte, aucune ressource externe, affichage dans un cadre interdit. |
@@ -44,7 +46,7 @@ Il n'y a ni statistique d'utilisation, ni compte, ni ressource chargée depuis u
 
 ## Protéger votre installation
 
-1. Choisissez un mot de passe long, utilisé nulle part ailleurs.
+1. Choisissez un mot de passe long, utilisé nulle part ailleurs, et donnez un compte à chaque personne plutôt que de partager le vôtre.
 2. N'ouvrez pas le port de TriCam sur votre box.
 3. Donnez à `SMB_USER` un compte limité au dossier des caméras.
-4. Limitez l'accès au volume `tricam-data` : il contient des vignettes de vos images, les clés de vos alertes et les mots de passe de vos caméras.
+4. Limitez l'accès au volume `tricam-data` : il contient des vignettes de vos images, les clés de vos alertes, les mots de passe de vos caméras, et les noms et photos de profil des utilisateurs.

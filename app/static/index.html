@@ -20,6 +20,7 @@
   <button id="scanBtn"></button>
   <button id="langBtn"></button>
   <button id="helpBtn" data-icon="help" data-tip="Astuces et raccourcis (touche ?)">Aide</button>
+  <button id="meBtn"></button>
   <button id="settingsBtn" data-icon="gear" data-tip="Détection, horaires, caméras, alertes, apparence et langue">Réglages</button>
 </header>
 <nav id="tabs" aria-label="Catégories"></nav>
@@ -265,6 +266,46 @@
   <div class="viewerTop"><span id="seenTitle"></span><button type="button" id="seenClose" data-icon="cross">Fermer</button></div>
   <div id="seenFrame"><img id="seenImg" alt=""><canvas id="seenBoxes"></canvas></div>
 </dialog>
+<dialog id="profile">
+  <div class="viewerTop"><h2>Mon profil</h2><button type="button" id="mClose" data-icon="cross">Fermer</button></div>
+  <div class="who"><span id="mPhoto"></span><div>
+    <div class="buttons"><button type="button" id="mPick" data-icon="photo">Choisir une photo</button><button type="button" id="mForget" data-icon="bin">Retirer</button></div>
+    <input type="file" id="mFile" accept="image/*" hidden>
+    <span id="mRole" class="help"></span></div></div>
+  <form id="mForm" class="fields">
+    <label for="mName">Nom affiché</label><input type="text" id="mName" autocomplete="name" maxlength="60" required>
+    <label for="mLogin">Identifiant de connexion</label><input type="text" id="mLogin" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" required>
+    <p id="mError" class="bad" role="alert"></p>
+    <button class="primary">Enregistrer</button>
+  </form>
+  <details id="mChange"><summary>Changer de mot de passe</summary>
+    <form id="mPassword" class="fields">
+      <label for="wOld">Mot de passe actuel</label><input id="wOld" type="password" autocomplete="current-password" maxlength="200" required>
+      <label for="wNew">Nouveau mot de passe, 10 caractères au moins</label><input id="wNew" type="password" autocomplete="new-password" minlength="10" maxlength="200" required>
+      <label for="wAgain">Nouveau mot de passe, encore une fois</label><input id="wAgain" type="password" autocomplete="new-password" maxlength="200" required>
+      <p id="wError" class="bad" role="alert"></p>
+      <button class="primary">Changer le mot de passe</button>
+    </form></details>
+  <div class="row"><button type="button" id="mAccounts" data-icon="person">Gérer les utilisateurs</button><button type="button" id="mOut" data-icon="left">Se déconnecter</button></div>
+</dialog>
+
+<dialog id="accounts">
+  <div class="viewerTop"><h2>Utilisateurs</h2><button type="button" id="aClose" data-icon="cross">Fermer</button></div>
+  <p id="aOpen" class="help">TriCam est ouvert à tous ceux qui connaissent son adresse. Créez un premier compte, administrateur, pour le protéger.</p>
+  <div id="aList"></div>
+  <button type="button" id="aNew" data-icon="plus">Ajouter un utilisateur</button>
+  <form id="aForm" class="fields" autocomplete="off">
+    <h3 id="aTitle"></h3>
+    <label for="aName">Nom affiché</label><input type="text" id="aName" maxlength="60" autocomplete="off" required>
+    <label for="aLogin">Identifiant de connexion</label><input type="text" id="aLogin" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+    <div id="aRoleRow" class="fields"><label for="aRole">Rôle</label><select id="aRole"><option value="user">Utilisateur</option><option value="admin">Administrateur</option></select>
+      <p class="help">Un utilisateur regarde, trie, lance l'analyse et oriente les caméras. Seul un administrateur change les réglages, vide la corbeille et gère les comptes.</p></div>
+    <label for="aPass">Mot de passe, 10 caractères au moins</label><input id="aPass" type="password" autocomplete="new-password" minlength="10" maxlength="200">
+    <p id="aPassHelp" class="help">Laissez vide pour ne pas le changer. Un nouveau mot de passe déconnecte cette personne.</p>
+    <p id="aError" class="bad" role="alert"></p>
+    <div class="row"><button type="button" id="aCancel" data-icon="cross">Annuler</button><button class="primary" data-icon="check">Enregistrer</button></div>
+  </form>
+</dialog>
 <dialog id="confirm"><form method="dialog"><h2 id="cTitle"></h2><p id="cText"></p>
   <div class="row"><button value="no" data-icon="cross">Annuler</button><button id="cOk" value="yes"></button></div></form></dialog>
 <div id="toast" role="status" popover="manual"></div>
@@ -273,6 +314,7 @@
 <script src="dashboard.js"></script>
 <script src="journal.js"></script>
 <script src="app.js"></script>
+<script src="account.js"></script>
 <script src="settings.js"></script>
 <script src="zones.js"></script>
 <script src="editor.js"></script>

@@ -39,6 +39,7 @@ A motion-detecting camera also triggers on rain, leaves, insects and reflections
 - **Work fast**: near-identical photos from a burst are processed together, and the analysis can be limited to certain hours.
 - **Notify** Jeedom, ntfy or another service when a person, an animal or a vehicle is detected.
 - **Control from Jeedom**: start or stop analysis in a scenario.
+- **Share access**: one account per person, with a profile photo, and settings reserved for administrators.
 - **On Android**: an [app](android/README.md) for live view and sorting.
 - **Follow**: timeline of files analysed or waiting, a dashboard you can arrange, space freed, busy hours, statistics per camera and an event log.
 
@@ -113,7 +114,7 @@ Step-by-step instructions, variables and troubleshooting are in the [installatio
 
 TriCam contacts the outside world only to look for an update on GitHub, which can be turned off, and to send the alerts you set up. On your network, it reads the cameras you add to the Live tab. An alert contains the camera name, the subject and the time, never the image. An image only leaves TriCam when you share it yourself, for example to your phone through ntfy.
 
-The interface is password-protected but uses HTTP: do not expose it directly to the internet. Its browser protections are compared with the recommendations of ANSSI, the French cybersecurity agency, in a [grid](docs/ANSSI-GRID.md) that also lists the gaps. This is a self-assessment, not a certification. See [Security](SECURITY.md).
+The interface is protected by accounts and passwords but uses HTTP: do not expose it directly to the internet. Its browser protections are compared with the recommendations of ANSSI, the French cybersecurity agency, in a [grid](docs/ANSSI-GRID.md) that also lists the gaps. This is a self-assessment, not a certification. See [Security](SECURITY.md).
 
 If your cameras film anything beyond your own property, check the rules that apply in your country.
 

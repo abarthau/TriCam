@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TriCam</title>
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48 64x64">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="apple-touch-icon" href="favicon.png">
+<link rel="stylesheet" href="themes.css">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
+</head>
+<body class="welcome">
+<form id="login">
+  <img src="logo.svg" alt="" width="56" height="56">
+  <h1>TriCam</h1>
+  <label for="lUser">Identifiant</label><input type="text" id="lUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="60" required autofocus>
+  <label for="lPass">Mot de passe</label><input id="lPass" name="password" type="password" autocomplete="current-password" maxlength="200" required>
+  <p id="lError" role="alert"></p>
+  <button class="primary" id="lGo">Se connecter</button>
+</form>
+<div id="tip" role="tooltip" popover="manual" hidden></div>
+<script src="en.js"></script>
+<script src="ui.js"></script>
+<script src="login.js"></script>
+</body>
+</html>

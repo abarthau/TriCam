@@ -4,6 +4,11 @@
 
 ## 1.13.0
 
+- **Comptes** : créez des utilisateurs depuis l'interface, avec deux rôles. Un utilisateur trie et regarde ; un administrateur règle TriCam et gère les comptes.
+- **Mon profil** : nom affiché, identifiant, photo et mot de passe se changent depuis le bouton à votre nom.
+- **Page de connexion** à la place de la fenêtre du navigateur, avec déconnexion. Après la mise à jour, connectez-vous une fois avec les accès de la stack.
+- **Mot de passe oublié** : une nouvelle valeur de `TRICAM_PASSWORD` dans la stack rétablit le premier compte.
+- **Application Android 1.0.1** : choix de la photo de profil. La version 1.0.0 continue de fonctionner.
 - **Fichiers illisibles** : l'onglet **Illisibles** permet maintenant de les mettre à la corbeille, un par un, par sélection ou tous à la fois.
 - **Vidéos abîmées** : TriCam saute les passages perdus d'un fichier `.264` ou `.265` et lit les images restantes. Le fichier n'est pas modifié. Celles déjà déclarées illisibles sont relues une fois, à la prochaine analyse.
 

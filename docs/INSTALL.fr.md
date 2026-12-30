@@ -26,8 +26,8 @@ docker compose up -d
 
 | Variable | Rôle | Défaut |
 |---|---|---|
-| `TRICAM_PASSWORD` | Mot de passe de l'interface | obligatoire |
-| `TRICAM_USER` | Utilisateur de l'interface | `admin` |
+| `TRICAM_PASSWORD` | Mot de passe du premier compte | obligatoire |
+| `TRICAM_USER` | Identifiant du premier compte | `admin` |
 | `PORT` | Port de l'interface, à changer si 8080 est déjà pris | `8080` |
 | `PUID`, `PGID` | Compte utilisé pour lire et déplacer les fichiers | `1000` |
 | `TRICAM_THREADS` | Cœurs utilisés par l'analyse (`0` : tous), aussi modifiable dans les réglages | `2` |
@@ -94,4 +94,4 @@ L'interface est en HTTP. N'ouvrez pas son port sur votre box. Passez par un VPN,
 | Les fichiers ne peuvent pas être mis à la corbeille | Donnez à `PUID` et `PGID` un compte qui peut écrire dans le dossier. |
 | Aucune image n'apparaît | Vérifiez `IMAGES_PATH` ou `SMB_PATH`, puis consultez l'onglet **Journal**. |
 | Une vidéo `.265` ne se lit pas | Le navigateur n'accepte pas le H.265. Essayez-en un autre ; l'analyse, elle, fonctionne. |
-| Le mot de passe est refusé | Vérifiez `TRICAM_USER` et `TRICAM_PASSWORD` dans la stack, puis mettez-la à jour. |
+| Le mot de passe est refusé | Un administrateur peut en donner un nouveau dans *Utilisateurs*. Sinon, donnez à `TRICAM_PASSWORD` une valeur **différente** dans la stack et mettez-la à jour : le compte `TRICAM_USER` reprend ce mot de passe et redevient administrateur. |

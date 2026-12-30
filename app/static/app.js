@@ -25,6 +25,7 @@ function bytes(b) {
 }
 async function api(url, method = 'GET', body) {
   const r = await fetch('api/' + url, {method, headers: {'X-TriCam': '1', 'Content-Type': 'application/json'}, body: body && JSON.stringify(body)})
+  if (r.status === 401) location.reload() // session terminée : le serveur affiche la page de connexion
   if (!r.ok) {
     const e = await r.json().catch(() => ({}))
     throw new Error(typeof e.detail === 'string' ? S(e.detail) : T('Erreur {n}', {n: r.status}))
@@ -365,7 +366,7 @@ function renderActions() {
     a.push(button(T('Désélectionner'), () => { selected.clear(); render() }, '', 'cross', T('Annuler la sélection')))
     if (tab === 'trash') {
       a.push(button(T('Restaurer ({n})', {n: ids.length}), () => run('restore', {ids}, T('Restauration')), 'primary', 'undo', T('Remettre ces images à leur place, classées « à conserver »')))
-      a.push(button(T('Supprimer définitivement ({n})', {n: ids.length}), async () => await ask(T('Supprimer {n} ?', {n: plural(ids.length)}), PURGE_TEXT, T('Supprimer définitivement'), true) && run('purge', {ids}, T('Suppression définitive')), 'danger', 'bin', T('Libère l\'espace. Irréversible')))
+      if (isAdmin()) a.push(button(T('Supprimer définitivement ({n})', {n: ids.length}), async () => await ask(T('Supprimer {n} ?', {n: plural(ids.length)}), PURGE_TEXT, T('Supprimer définitivement'), true) && run('purge', {ids}, T('Suppression définitive')), 'danger', 'bin', T('Libère l\'espace. Irréversible')))
     } else {
       if (tab === 'error') { /* rien à classer dans un fichier illisible */ }
       else if (tab === 'favorite') a.push(button(T('Retirer des favoris ({n})', {n: ids.length}), () => run('favorite', {ids, value: false}, T('Retrait des favoris')), '', 'star', T('Enlever l\'étoile de ces images')))
@@ -386,7 +387,7 @@ function renderActions() {
       await ask(T('Mettre {n} à la corbeille ?', {n: plural(total - spared)}), T('Vous pourrez les restaurer depuis la corbeille.') + (spared ? ' ' + T('Vos favoris restent en place.') : '') + later, T('Mettre à la corbeille')) && run('trash', all, T('Mise à la corbeille')), tab === 'false' ? 'primary' : '', 'bin', T('Toute la liste, y compris les images non affichées. Les filtres sont respectés')))
     if (tab === 'trash') {
       a.push(button(T('Tout restaurer'), async () => await ask(T('Restaurer {n} ?', {n: plural(total)}), T('Elles seront classées « à conserver ».') + later, T('Restaurer'), false, 'undo') && run('restore', all, T('Restauration')), '', 'undo', T('Remettre toute la liste à sa place')))
-      a.push(button(T('Vider ({n})', {n: nf.format(total)}), async () => await ask(T('Supprimer {n} ?', {n: plural(total)}), PURGE_TEXT + later, T('Supprimer définitivement'), true) && run('purge', all, T('Suppression définitive')), 'danger', 'bin', T('Supprimer définitivement toute la liste')))
+      if (isAdmin()) a.push(button(T('Vider ({n})', {n: nf.format(total)}), async () => await ask(T('Supprimer {n} ?', {n: plural(total)}), PURGE_TEXT + later, T('Supprimer définitivement'), true) && run('purge', all, T('Suppression définitive')), 'danger', 'bin', T('Supprimer définitivement toute la liste')))
     }
   }
   $('actions').replaceChildren(...a); checkDays()
@@ -443,7 +444,7 @@ function show(n) {
   if (tab === 'trash') act.push(button(T('Restaurer (G)'), () => decide('restore'), 'primary', 'undo', T('Remettre cette image à sa place')))
   else if (tab !== 'error') act.push(starButton(it, true), ...(tab === 'archive' ? [button(T('Remettre dans « À conserver » (G)'), () => decide('unarchive'), '', 'undo', T('Sortir cette image des archives'))]
     : [button(T('À conserver (G)'), () => decide('keep'), '', 'check', T('Garder cette image et passer à la suivante'))]), ...(tab === 'keep' ? [button(T('Archiver (A)'), () => decide('archive'), '', 'archive', T('Ranger cette image et passer à la suivante'))] : []), button(T('Corbeille (Suppr)'), () => decide('trash'), 'primary', 'bin', T('Écarter cette image et passer à la suivante')),
-    button(T('Ignorer cet endroit…'), () => openZones(it.camera, it, it.boxes.find(b => !b[6] && b[1] >= .15)), '', 'mask', T('Ne plus compter les détections à cet endroit pour cette caméra')))
+    ...!isAdmin() ? [] : [button(T('Ignorer cet endroit…'), () => openZones(it.camera, it, it.boxes.find(b => !b[6] && b[1] >= .15)), '', 'mask', T('Ne plus compter les détections à cet endroit pour cette caméra'))])
   else act.push(button(T('Corbeille (Suppr)'), () => decide('trash'), 'primary', 'bin', T('Écarter ce fichier et passer au suivant')))
   $('vActions').replaceChildren(...act)
   if (!$('viewer').open) $('viewer').showModal()
@@ -526,7 +527,11 @@ addEventListener('resize', () => $('viewer').open && fit())
 face($('langBtn'), 'globe', LANG === 'en' ? 'Français' : 'English')
 tipped($('langBtn'), LANG === 'en' ? "Afficher l'interface en français" : 'Switch the interface to English')
 $('langBtn').onclick = guard(async () => {
-  saveLook(await api('settings', 'PUT', {...await api('settings'), language: LANG === 'en' ? 'fr' : 'en'})); followLanguage()
+  const language = LANG === 'en' ? 'fr' : 'en'
+  // La langue d'un utilisateur n'engage que lui ; celle d'un administrateur sert aussi aux alertes.
+  if (isAdmin()) saveLook(await api('settings', 'PUT', {...await api('settings'), language}))
+  else { await api('me', 'PUT', {language}); saveLook(await api('settings')) }
+  followLanguage()
 })
 $('scanBtn').onclick = guard(async () => { await api(stats.scan.running ? 'scan/stop' : 'scan', 'POST'); await refresh() })
 $('grouped').checked = localStorage.getItem('tricam-grouped') === '1'
@@ -544,4 +549,4 @@ async function tick() {
   setTimeout(tick, stats?.scan.running ? 3000 : 15000)
 }
 // Les scripts suivants doivent être arrivés : load() s'en sert.
-addEventListener('DOMContentLoaded', () => guard(async () => { await refresh(); await load(); await loadVersion(); const split = currentLook.split_days; saveLook(await api('settings')); if (currentLook.split_days !== split && items.length) render(); followLanguage() })().finally(() => setTimeout(tick, 2000)))
+addEventListener('DOMContentLoaded', () => guard(async () => { await loadMe(); await refresh(); await load(); await loadVersion(); const split = currentLook.split_days; saveLook(await api('settings')); if (currentLook.split_days !== split && items.length) render(); followLanguage() })().finally(() => setTimeout(tick, 2000)))

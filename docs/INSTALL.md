@@ -26,8 +26,8 @@ docker compose up -d
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `TRICAM_PASSWORD` | Password for the interface | required |
-| `TRICAM_USER` | User name for the interface | `admin` |
+| `TRICAM_PASSWORD` | Password of the first account | required |
+| `TRICAM_USER` | User name of the first account | `admin` |
 | `PORT` | Port of the interface, to change if 8080 is taken | `8080` |
 | `PUID`, `PGID` | Account used to read and move files | `1000` |
 | `TRICAM_THREADS` | Cores used by the analysis (`0`: all), can also be changed in the settings | `2` |
@@ -94,4 +94,4 @@ The interface uses HTTP. Do not open its port on your router. Use a VPN, or an H
 | Files cannot be moved to the trash | Set `PUID` and `PGID` to an account that can write to the folder. |
 | No image shows up | Check `IMAGES_PATH` or `SMB_PATH`, then look at the **Log** tab. |
 | A `.265` video does not play | The browser does not support H.265. Try another one; the analysis itself works. |
-| The password is refused | Check `TRICAM_USER` and `TRICAM_PASSWORD` in the stack, then update it. |
+| The password is refused | An administrator can set a new one in *Users*. Otherwise, give `TRICAM_PASSWORD` a **different** value in the stack and update it: the `TRICAM_USER` account takes this password and becomes an administrator again. |

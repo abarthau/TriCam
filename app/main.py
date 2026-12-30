@@ -1,29 +1,29 @@
 import asyncio
-import base64
 import logging
 import os
-import secrets
+import re
 import signal
 import threading
 import time
-from contextlib import asynccontextmanager
+from contextlib import aclosing, asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import dlink, live, notify, onvif, updates, watch
+from .accounts import COOKIE, SESSION_DAYS, Accounts
 from .library import Library
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 BASE = Path(__file__).parent
-USER, PASSWORD = os.getenv("TRICAM_USER", "admin"), os.getenv("TRICAM_PASSWORD", "")
 library = Library(os.getenv("TRICAM_IMAGES", "/images"), os.getenv("TRICAM_DATA", "/data"),
                   os.getenv("TRICAM_MODELS", "/models"), os.getenv("TRICAM_SOURCES", "/sources"))
+accounts = Accounts(library, os.getenv("TRICAM_USER", "admin"), os.getenv("TRICAM_PASSWORD", ""))
 lookout = watch.Guard(library)
 direct = live.Live(library.settings, lookout.view)
 library.watched = direct.watched  # l'analyse laisse le réseau aux caméras regardées
@@ -159,16 +159,75 @@ class HideKey(logging.Filter):
 logging.getLogger("uvicorn.access").addFilter(HideKey())
 
 
+# La page de connexion et ce qu'il lui faut pour s'afficher. Tout le reste demande un compte.
+PUBLIC = ("/health", *ICONS, *REMOTE, "/api/login", "/login.js", "/theme.js", "/en.js", "/ui.js", "/style.css", "/themes.css")
+# Ce qu'un compte « utilisateur » peut faire en plus de regarder : trier, lancer l'analyse, orienter une caméra, gérer son profil.
+ALLOWED = re.compile(r"/api/(override|trash|archive|favorite|restore|scan|scan/stop|period/scan|share/[^/]+/\d+"
+                     r"|live/[^/]+/(move|stop|presets)|me|me/password|me/photo|logout)")
+ADMIN_ONLY = re.compile(r"/api/(accounts|folders|remote-key)\b")
+
+
+def app_or_tool(request):
+    """L'application Android et les scripts s'identifient par l'en-tête Basic ; un navigateur, par la page de connexion."""
+    agent = request.headers.get("user-agent", "")
+    return "Mozilla/" not in agent or "; wv)" in agent
+
+
+def address(request):
+    return request.client.host if request.client else "?"
+
+
+async def identify(request):
+    """Compte de cette demande, ou None. request.state.session dit si elle vient de la page de connexion."""
+    token = request.cookies.get(COOKIE, "")
+    if account := accounts.by_session(token):
+        request.state.session = token
+        if accounts.aging(token):
+            await asyncio.to_thread(accounts.prolong, token)
+        return account
+    given = request.headers.get("authorization", "")
+    if not given or not app_or_tool(request):
+        return None
+    account = accounts.basic_known(given) or await asyncio.to_thread(accounts.by_basic, given, address(request))
+    if not account:  # mauvais mot de passe : on ralentit les essais
+        logging.getLogger("tricam").warning("Connexion refusée depuis %s", address(request))
+        await asyncio.sleep(1)
+    return account
+
+
+def still_known(request):
+    """Le compte existe toujours et sa session n'a pas été fermée depuis le début de la demande."""
+    if request.state.account is None:
+        return accounts.open
+    if request.state.session:
+        return accounts.by_session(request.state.session) is not None
+    return accounts.basic_known(request.headers.get("authorization", "")) is not None
+
+
+def refuse(request):
+    headers = {"Cache-Control": "no-store"}
+    if app_or_tool(request):
+        headers["WWW-Authenticate"] = 'Basic realm="TriCam", charset="UTF-8"'
+    if request.method == "GET" and request.url.path in ("/", "/index.html"):
+        return Response((BASE / "static" / "login.html").read_bytes(), 401, headers, "text/html; charset=utf-8")
+    return JSONResponse({"detail": "Connectez-vous pour continuer."}, 401, headers)
+
+
 async def guard(request: Request, call_next):
+    path = request.url.path
+    request.state.account, request.state.session = None, ""
+    length = request.headers.get("content-length", "")
+    if path == "/api/login" and (not length.isdigit() or int(length) > 4096):  # personne n'est encore identifié
+        return Response(status_code=413)
     # La commande à distance a sa propre clé : le mot de passe de TriCam n'a pas à être confié à Jeedom.
-    if PASSWORD and request.url.path not in ("/health", *ICONS, *REMOTE):
-        expected = "Basic " + base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode()
-        given = request.headers.get("authorization", "")
-        if not secrets.compare_digest(given.encode(), expected.encode()):
-            if given:  # mauvais mot de passe : on ralentit les essais
-                logging.getLogger("tricam").warning("Connexion refusée depuis %s", request.client.host if request.client else "?")
-                await asyncio.sleep(1)
-            return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="TriCam", charset="UTF-8"'})
+    if not accounts.open and path not in PUBLIC:
+        account = request.state.account = await identify(request)
+        if not account:
+            return refuse(request)
+        if account["role"] != "admin" and (
+                ADMIN_ONLY.match(path) or request.method not in ("GET", "HEAD") and not ALLOWED.fullmatch(path)
+                or request.method == "DELETE" and path != "/api/me/photo"):
+            return JSONResponse({"detail": "Seul un administrateur peut faire cela."}, 403)
     # Empêche un autre site ouvert dans le navigateur de déclencher une action.
     if request.method not in ("GET", "HEAD") and request.headers.get("x-tricam") != "1":
         return Response("En-tête X-TriCam manquant", status_code=403)
@@ -577,7 +636,15 @@ def forget_sightings():
 async def live_stream(request: Request, ids: str = Query(max_length=400), large: bool = False):
     if request.headers.get("x-tricam") != "1":  # une autre page ne doit pas pouvoir faire tourner les caméras
         raise HTTPException(403, "En-tête X-TriCam manquant")
-    return StreamingResponse(direct.stream(list(dict.fromkeys(ids.split(",")))[:16], large), media_type="application/octet-stream",
+    images = direct.stream(list(dict.fromkeys(ids.split(",")))[:16], large)
+
+    async def while_known():
+        async with aclosing(images):
+            async for part in images:
+                if not still_known(request):  # compte supprimé, déconnecté ou mot de passe changé
+                    return
+                yield part
+    return StreamingResponse(while_known(), media_type="application/octet-stream",
                              headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
@@ -699,8 +766,13 @@ def forget_corrections():
 
 
 @app.get("/api/settings")
-def get_settings():
-    return public(library.settings())
+def get_settings(request: Request):
+    cfg, me = public(library.settings()), request.state.account
+    if not me or me["role"] == "admin":
+        return cfg
+    # Un utilisateur ne reçoit que l'apparence et les téléphones à qui il peut envoyer une image.
+    return {**{k: cfg[k] for k in ("theme", "thumb_size", "split_days")}, "language": me["language"] or cfg["language"],
+            "alerts": [{k: a[k] for k in ("id", "name", "kind")} for a in cfg["alerts"] if a["kind"] == "ntfy"]}
 
 
 @app.put("/api/settings")
@@ -713,6 +785,173 @@ def put_settings(body: Settings):
     lookout.refresh()
     tidying()
     return saved
+
+
+# ---------- comptes ----------
+Role = Literal["admin", "user"]
+Name = Annotated[str, Field(max_length=60)]
+Secret = Annotated[str, Field(max_length=200)]
+
+
+class Login(BaseModel):
+    login: Name
+    password: Secret
+
+
+class NewAccount(Login):
+    name: Name = ""
+    role: Role = "user"
+
+
+class Profile(BaseModel):
+    login: Name | None = None
+    name: Name | None = None
+    language: Literal["fr", "en"] | None = None
+
+
+class EditedAccount(BaseModel):
+    login: Name | None = None
+    name: Name | None = None
+    role: Role | None = None
+    password: Secret | None = None
+
+
+class NewPassword(BaseModel):
+    current: Secret
+    password: Secret
+
+
+def with_session(request, account, body):
+    """Réponse qui ouvre une session. Le jeton est invisible pour les scripts de la page."""
+    response = JSONResponse(body)
+    secure = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").startswith("https")
+    response.set_cookie(COOKIE, accounts.start_session(account["id"]), max_age=SESSION_DAYS * 86400, httponly=True, samesite="lax", secure=secure)
+    return response
+
+
+def attempt(action, *args, **kwargs):
+    try:
+        return action(*args, **kwargs)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except KeyError:
+        raise HTTPException(404, "Compte introuvable")
+
+
+@app.post("/api/login")
+async def login(request: Request, body: Login):
+    if accounts.blocked(body.login, address(request)):
+        raise HTTPException(429, "Trop d'essais. Attendez quelques minutes.")
+    account = await asyncio.to_thread(accounts.check, body.login.strip(), body.password, address(request))
+    if not account:
+        logging.getLogger("tricam").warning("Connexion refusée depuis %s", address(request))
+        await asyncio.sleep(1)
+        raise HTTPException(401, "Identifiant ou mot de passe incorrect.")
+    return await asyncio.to_thread(with_session, request, account, {"ok": True})
+
+
+@app.post("/api/logout")
+def logout(request: Request):
+    if request.state.session:
+        accounts.end_session(request.state.session)
+    response = JSONResponse({"ok": True})
+    response.delete_cookie(COOKIE)
+    return response
+
+
+def mine(request):
+    if not request.state.account:
+        raise HTTPException(400, "Aucun compte n'est encore créé.")
+    return request.state.account
+
+
+@app.get("/api/me")
+def me(request: Request):
+    account = request.state.account
+    return {"account": account and accounts.shown(account), "session": bool(request.state.session)}
+
+
+@app.put("/api/me")
+def edit_me(request: Request, body: Profile):
+    return accounts.shown(attempt(accounts.update, mine(request)["id"], **body.model_dump()))
+
+
+@app.put("/api/me/password")
+async def my_password(request: Request, body: NewPassword):
+    account = mine(request)
+    if accounts.blocked(account["login"], address(request)):
+        raise HTTPException(429, "Trop d'essais. Attendez quelques minutes.")
+    if not await asyncio.to_thread(accounts.check, account["login"], body.current, address(request)):
+        await asyncio.sleep(1)
+        raise HTTPException(400, "Le mot de passe actuel est incorrect.")
+
+    def change():
+        attempt(accounts.set_password, account["id"], body.password)
+        library.log_event("settings", "Mot de passe changé", detail=account["name"])
+        # Les autres appareils sont déconnectés ; celui-ci reçoit une nouvelle session.
+        return with_session(request, account, {"ok": True}) if request.state.session else JSONResponse({"ok": True})
+    return await asyncio.to_thread(change)
+
+
+@app.put("/api/me/photo")
+async def my_photo(request: Request):
+    account, data = mine(request), bytearray()
+    async for part in request.stream():
+        data += part
+        if len(data) > 5_000_000:
+            raise HTTPException(413, "Image trop lourde (5 Mo au plus)")
+    return accounts.shown(await asyncio.to_thread(attempt, accounts.set_photo, account["id"], bytes(data)))
+
+
+@app.delete("/api/me/photo")
+def forget_my_photo(request: Request):
+    return accounts.shown(attempt(accounts.set_photo, mine(request)["id"], None))
+
+
+@app.get("/api/photo/{account_id}")
+def account_photo(request: Request, account_id: int):
+    viewer = request.state.account
+    data = accounts.photo(account_id) if not viewer or viewer["role"] == "admin" or viewer["id"] == account_id else None
+    if not data:
+        raise HTTPException(404, "Image introuvable")
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.get("/api/accounts")
+def list_accounts():
+    return accounts.all()
+
+
+@app.post("/api/accounts")
+def new_account(request: Request, body: NewAccount):
+    first = accounts.open
+    account = attempt(accounts.create, body.login, body.name, body.role, body.password)
+    library.log_event("settings", "Compte créé", detail=account["name"])
+    # Le premier compte ferme TriCam aux autres : la personne qui le crée y reste connectée.
+    return with_session(request, account, accounts.shown(account)) if first else accounts.shown(account)
+
+
+@app.put("/api/accounts/{account_id}")
+def edit_account(request: Request, account_id: int, body: EditedAccount):
+    if body.password and account_id == mine(request)["id"]:
+        raise HTTPException(400, "Changez votre propre mot de passe depuis votre profil.")
+    if body.password:  # d'abord : un mot de passe refusé ne doit rien modifier
+        attempt(accounts._password, body.password, body.login or "")
+    account = attempt(accounts.update, account_id, body.login, body.name, body.role)
+    if body.password:
+        attempt(accounts.set_password, account_id, body.password)
+    library.log_event("settings", "Compte modifié", detail=account["name"])
+    return accounts.shown(account)
+
+
+@app.delete("/api/accounts/{account_id}")
+def delete_account(request: Request, account_id: int):
+    if account_id == mine(request)["id"]:
+        raise HTTPException(400, "Vous ne pouvez pas supprimer votre propre compte.")
+    name = attempt(accounts.get, account_id)["name"]
+    attempt(accounts.delete, account_id)
+    library.log_event("settings", "Compte supprimé", detail=name)
+    return {"ok": True}
 
 
 app.mount("/", StaticFiles(directory=BASE / "static", html=True))

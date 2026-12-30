@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 STATIC = Path(__file__).parent.parent / "app" / "static"
 SCRIPTS = "\n".join(p.read_text("utf8") for p in STATIC.glob("*.js"))
-HTML = (STATIC / "index.html").read_text("utf8")
+HTML = "\n".join((STATIC / p).read_text("utf8") for p in ("index.html", "login.html"))
 
 
 @pytest.fixture
@@ -114,5 +114,5 @@ def test_only_the_logo_is_public(client):
     for path, start in (("/favicon.ico", b"\0\0\1\0"), ("/favicon.png", b"\x89PNG"), ("/logo.svg", b"<svg")):
         r = client.get(path)
         assert r.status_code == 200 and r.content.startswith(start), path
-    for path in ("/", "/app.js", "/favicon.ico/", "/favicon.ico/../app.js", "/favicon.ico/..%2fapp.js", "//favicon.ico", "/api/stats"):
+    for path in ("/", "/app.js", "/favicon.ico/", "/favicon.ico/../app.js", "/favicon.ico/..%2fapp.js", "//favicon.ico", "/api/stats", "/login.html", "/api/me", "/api/accounts"):
         assert client.get(path).status_code == 401, path

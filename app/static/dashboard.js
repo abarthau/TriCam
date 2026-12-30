@@ -261,10 +261,10 @@ function showVersion(v) {
   const status = v.update ? T('Version {v} disponible.', {v: v.latest}) : v.error ? T('Vérification des mises à jour impossible.') : v.latest ? T('À jour.') : ''
   $('sVersion').textContent = `${T('Version installée : {v}.', {v: v.current})} ${status}`
   $('footer').replaceChildren(el('span', {textContent: `TriCam ${v.current}. ${status}`}),
-    button(T('Vérifier les mises à jour'), async () => {
+    ...!isAdmin() ? [] : [button(T('Vérifier les mises à jour'), async () => {
       const r = await api('version/check', 'POST'); showVersion(r)
       toast(r.error ? T('Vérification impossible : {reason}', {reason: S(r.error)}) : r.update ? T('La version {v} est disponible.', {v: r.latest}) : T('TriCam est à jour.'))
-    }, '', 'refresh', T('Comparer avec la dernière version publiée sur GitHub')), el('span', {className: 'grow'}), tipped(link(T('Code source'), v.repo, '', 'code'), T('Voir le projet, sa documentation et signaler un problème sur GitHub')), tipped(link(T('Faire un don'), DONATE, 'donate', 'heart'), T('Soutenir le projet avec PayPal')))
+    }, '', 'refresh', T('Comparer avec la dernière version publiée sur GitHub'))], el('span', {className: 'grow'}), tipped(link(T('Code source'), v.repo, '', 'code'), T('Voir le projet, sa documentation et signaler un problème sur GitHub')), tipped(link(T('Faire un don'), DONATE, 'donate', 'heart'), T('Soutenir le projet avec PayPal')))
 }
 async function loadVersion() {
   showVersion(await api('version'))

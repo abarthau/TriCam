@@ -24,7 +24,7 @@ ANSSI, the French national cybersecurity agency, publishes a guide for web devel
 | R21, R22 | Referrer | **Applied**: never sent | Yes |
 | R23, R24 | No sensitive data in browser storage | **Applied**: only the chosen look is kept there | Yes |
 | R25 | Forbid Web SQL | **Applied** | Yes |
-| R26 to R33 | Cookies | **Applied**: no cookie | Yes |
+| R26 to R33 | Cookies | **Applied**: a single cookie, for the session, with `HttpOnly` and `SameSite=Lax`. `Secure` is added when TriCam is served over HTTPS | Yes |
 | R34 to R44 | Network calls, CORS, forged requests | **Applied**: no other site is allowed, and every action requires the `X-TriCam` header | Yes |
 | R45 | External links | **Applied**: `rel="noopener noreferrer"` | Yes |
 | R46 | Isolate the page from other windows (COOP) | **Applied**. Browsers ignore this header without HTTPS |  |

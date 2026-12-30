@@ -33,7 +33,8 @@ def page_texts():
 
         def handle_data(self, data):
             found.add(data.strip())
-    Page().feed((STATIC / "index.html").read_text("utf8"))
+    for page in ("index.html", "login.html"):
+        Page().feed((STATIC / page).read_text("utf8"))
     return found - {""}
 
 
@@ -55,7 +56,7 @@ def test_symbols_exist():
 def test_scripts_share_no_name(tmp_path):
     """Les scripts partagent la même page : un nom déclaré deux fois empêche le second de démarrer."""
     names = re.findall(r'<script src="(\S+)"', (STATIC / "index.html").read_text("utf8"))
-    assert set(names) == {p.name for p in STATIC.glob("*.js")}
+    assert {*names, "login.js"} == {p.name for p in STATIC.glob("*.js")}  # login.js a sa propre page
     whole = tmp_path / "tout.js"
     whole.write_text("\n".join((STATIC / n).read_text("utf8") for n in names), "utf8")
     subprocess.run(["node", "--check", str(whole)], check=True)
@@ -91,7 +92,7 @@ def test_server_messages():
 
 def test_fixed_messages_are_translated():
     """Messages sans partie variable, relevés dans le code du serveur."""
-    code = "\n".join((APP / f"{n}.py").read_text("utf8") for n in ("library", "main", "video", "updates", "live"))
+    code = "\n".join((APP / f"{n}.py").read_text("utf8") for n in ("library", "main", "video", "updates", "live", "accounts"))
     found = set(re.findall(r'(?:ValueError\(|HTTPException\(\d+, |log_event\("\w+", |_each\()"([^"{]+)"', code))
     found |= set(re.findall(r'return "([^"{]+\.)"', (APP / "live.py").read_text("utf8")))
     assert len(found) > 15 and not found - set(SERVER)
