@@ -4,6 +4,10 @@
 
 *Les scènes sont dessinées et les résultats fictifs.*
 
+## Langue
+
+TriCam existe en français et en anglais, et suit la langue de votre navigateur. Le bouton en haut de la page, ou *Réglages > Apparence*, fixe la langue pour tous les appareils. Survolez un bouton ou un réglage pour lire ce qu'il fait.
+
 ## Les onglets
 
 | Onglet | Contenu |
@@ -116,7 +120,7 @@ TriCam reconnaît les caméras au nom des fichiers et à la taille des images. S
 | ntfy | Adresse du sujet, par exemple `https://ntfy.sh/un-nom-difficile-a-deviner`. Sur un serveur public, toute personne qui connaît ce nom lit les alertes. |
 | Autre | Adresse qui reçoit un JSON : `camera`, `subjects`, `text`, `taken`, `media` |
 
-Seuls les fichiers de moins d'une heure déclenchent une alerte : l'heure des caméras doit donc être juste. TriCam cherche les nouveaux fichiers toutes les deux minutes par défaut, et l'analyse prend quelques secondes. N'en faites pas un système d'alarme.
+Le texte des alertes est en français, ou en anglais si vous choisissez English dans *Réglages > Apparence*. Seuls les fichiers de moins d'une heure déclenchent une alerte : l'heure des caméras doit donc être juste. TriCam cherche les nouveaux fichiers toutes les deux minutes par défaut, et l'analyse prend quelques secondes. N'en faites pas un système d'alarme.
 
 ## Suivre ce qui se passe
 

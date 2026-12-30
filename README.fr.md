@@ -18,6 +18,8 @@ Une caméra qui détecte les mouvements se déclenche aussi pour la pluie, les f
 
 **Vos images restent chez vous.** L'analyse se fait sur votre machine, sans carte graphique ni compte en ligne.
 
+**En français et en anglais.** L'interface suit la langue de votre navigateur, et un bouton en haut permet d'en changer.
+
 ![Mettre les faux positifs à la corbeille](docs/images/trier.gif)
 
 ## Ce qu'il fait
@@ -73,7 +75,6 @@ Le pas à pas, les variables et le dépannage sont dans le [guide d'installation
 
 - La détection n'est pas infaillible : une personne floue, lointaine ou en partie cachée peut être manquée. Parcourez les premiers résultats avant d'activer la mise à la corbeille automatique.
 - TriCam trie des fichiers déjà enregistrés. Ce n'est ni un système d'alarme ni un enregistreur.
-- L'interface est en français uniquement.
 
 ## Vie privée et sécurité
 

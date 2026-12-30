@@ -2,6 +2,13 @@
 
 # Versions
 
+## 1.7.0
+
+- Interface en anglais, avec un bouton en haut de la page et un choix dans *Réglages > Apparence*. Par défaut, TriCam suit la langue du navigateur.
+- Infobulles sur les boutons, les menus, les filtres et les réglages.
+- Symboles dans les boutons et les menus.
+- Alertes en anglais si l'interface est réglée sur English.
+
 ## 1.6.0
 
 - Les actions « Tout mettre à la corbeille », « Tout restaurer » et « Vider » portent sur la liste affichée. Les nouvelles images n'interrompent plus l'action.

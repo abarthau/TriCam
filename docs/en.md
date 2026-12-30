@@ -9,12 +9,12 @@ lang: en
 
 TriCam sorts the photos and videos that security cameras upload over FTP, and sets aside false positives: rain, foliage, insects, reflections.
 
-![Moving false positives to the trash](images/trier.gif)
+![Moving false positives to the trash](images/en/trier.gif)
 
 - It looks for a person, a vehicle or an animal in each file.
 - The analysis runs on your own machine, with no graphics card. No image is sent to the internet.
 - Discarded files go to a trash folder and can be restored until you empty it.
-- The web interface, in French only, installs with Docker or Portainer.
+- The web interface, in English or French, installs with Docker or Portainer.
 
 *The scenes are drawn and the results are made up.*
 

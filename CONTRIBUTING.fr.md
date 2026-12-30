@@ -20,6 +20,7 @@ Pour lancer l'application hors Docker, placez `yolox_m.onnx` et `yolox_s.onnx` (
 - La page n'utilise aucune bibliothèque ni étape de compilation : du HTML, du CSS et du JavaScript simples.
 - Aucune ressource ne doit venir d'un autre site : la politique de sécurité la bloquerait.
 - La documentation existe en français (`*.fr.md`) et en anglais (`*.md`). Modifiez les deux.
+- Les textes de l'interface s'écrivent en français dans le code, avec leur traduction dans `app/static/en.js`. Un test signale les oublis.
 - Respectez le [code de conduite](CODE_OF_CONDUCT.fr.md).
 - Votre contribution est publiée sous la [licence du projet](LICENSE).
 

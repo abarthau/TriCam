@@ -20,6 +20,7 @@ To run the application without Docker, put `yolox_m.onnx` and `yolox_s.onnx` (ad
 - The page uses no library and no build step: plain HTML, CSS and JavaScript.
 - No resource may come from another site: the security policy would block it.
 - The documentation exists in French (`*.fr.md`) and English (`*.md`). Change both.
+- Interface texts are written in French in the code, with their translation in `app/static/en.js`. A test reports missing ones.
 - Follow the [code of conduct](CODE_OF_CONDUCT.md).
 - Your contribution is published under the [project licence](LICENSE).
 

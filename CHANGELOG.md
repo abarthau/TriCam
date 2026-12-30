@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 1.7.0
+
+- English interface, with a button at the top of the page and a choice in *Settings > Appearance*. By default, TriCam follows the browser's language.
+- Tooltips on buttons, menus, filters and settings.
+- Symbols in buttons and menus.
+- Alerts in English when the interface is set to English.
+
 ## 1.6.0
 
 - "Move all to the trash", "Restore all" and "Empty" apply to the list on screen. New images no longer interrupt the action.

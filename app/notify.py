@@ -6,6 +6,7 @@ import urllib.request
 from datetime import datetime
 
 NAMES = {"person": "personne", "animal": "animal", "vehicle": "véhicule"}
+ENGLISH = {"person": "person", "animal": "animal", "vehicle": "vehicle"}
 KINDS = ("jeedom_scenario", "jeedom_cmd", "ntfy", "webhook")
 MAX_AGE = 3600  # une photo plus ancienne ne déclenche pas d'alerte
 
@@ -32,11 +33,14 @@ def matches(alert, camera, taken, subjects):
     return [s for s in subjects if s in alert["subjects"]]
 
 
-def request_for(alert, camera, taken, subjects, video=False):
+def request_for(alert, camera, taken, subjects, video=False, language="fr"):
     what = " et ".join(NAMES[s] for s in subjects)
     at = datetime.fromtimestamp(taken)
     title = f"{what[:1].upper()}{what[1:]} : {camera}"
     text = f"{title}, {'vidéo' if video else 'photo'} du {at:%d/%m/%Y à %H:%M:%S}"
+    if language == "en":  # « sujet » reste en français plus bas : des scénarios Jeedom le comparent
+        title = f"{' and '.join(ENGLISH[s] for s in subjects).capitalize()}: {camera}"
+        text = f"{title}, {'video' if video else 'photo'} taken on {at:%d/%m/%Y at %H:%M:%S}"
     url = alert["url"].strip().rstrip("/")
     if alert["kind"].startswith("jeedom"):
         if not url.endswith("jeeApi.php"):
@@ -58,10 +62,10 @@ def request_for(alert, camera, taken, subjects, video=False):
     return urllib.request.Request(url, json.dumps(body).encode(), {**headers, "Content-Type": "application/json"})
 
 
-def send(alert, camera, taken, subjects, video=False):
+def send(alert, camera, taken, subjects, video=False, language="fr"):
     """Envoie l'alerte. Lève ValueError avec un message sans donnée secrète."""
     try:
-        with urllib.request.urlopen(request_for(alert, camera, taken, subjects, video), timeout=10) as r:
+        with urllib.request.urlopen(request_for(alert, camera, taken, subjects, video, language), timeout=10) as r:
             answer = r.read(500).decode("utf-8", "replace").strip()
     except urllib.error.HTTPError as exc:
         raise ValueError(f"réponse {exc.code} du service") from None

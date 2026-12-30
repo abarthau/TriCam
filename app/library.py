@@ -39,7 +39,7 @@ SETTING_NAMES = {
     "person": "personnes", "vehicle": "véhicules", "animal": "animaux", "neighbour_seconds": "images voisines (s)",
     "scan_minutes": "intervalle d'analyse (min)", "auto_trash": "corbeille automatique", "trash_empty": "corbeille pendant l'analyse",
     "retention_days": "suppression automatique (jours)", "update_check": "vérification des mises à jour",
-    "theme": "skin", "thumb_size": "taille des vignettes",
+    "theme": "skin", "language": "langue", "thumb_size": "taille des vignettes",
     "learn": "seuils ajustés selon les corrections",
 }
 GROUP_COLUMNS = ("person", "vehicle", "animal")
@@ -70,6 +70,7 @@ DEFAULTS = {
     "watch_minutes": 2,
     "alerts": [],
     "learn": True,
+    "language": "auto",
 }
 
 SCHEMA = """
@@ -500,7 +501,7 @@ class Library:
     def _send(self, alert, camera, taken, subjects, is_video):
         what = ", ".join(notify.NAMES[s] for s in subjects)
         try:
-            notify.send(alert, camera, taken, subjects, is_video)
+            notify.send(alert, camera, taken, subjects, is_video, self.settings()["language"])
             self.log_event("alert", f"Alerte « {alert['name']} » envoyée", detail=f"{camera} : {what}")
         except ValueError as exc:
             self.log_event("alert", f"Alerte « {alert['name']} » non envoyée", detail=f"{camera} : {what}. {exc}", level="error")

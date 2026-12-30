@@ -15,20 +15,21 @@
   <h1>TriCam</h1>
   <span id="version"></span>
   <div id="scan" role="status"></div>
-  <button id="scanBtn">Analyser maintenant</button>
-  <button id="settingsBtn">Réglages</button>
+  <button id="scanBtn"></button>
+  <button id="langBtn"></button>
+  <button id="settingsBtn" data-icon="gear" data-tip="Détection, horaires, caméras, alertes, apparence et langue">Réglages</button>
 </header>
 <nav id="tabs" aria-label="Catégories"></nav>
 <section id="dash" hidden>
   <div id="now" class="tiles"></div>
   <div class="filters">
-    <label>Période <select id="dDays"><option value="7">7 derniers jours</option><option value="30" selected>30 derniers jours</option><option value="90">90 derniers jours</option><option value="365">12 derniers mois</option><option value="0">Tout l'historique</option></select></label>
-    <label>Caméra <select id="dCamera"></select></label>
+    <label data-icon="calendar" data-tip="Période couverte par les graphiques">Période <select id="dDays"><option value="7">7 derniers jours</option><option value="30" selected>30 derniers jours</option><option value="90">90 derniers jours</option><option value="365">12 derniers mois</option><option value="0">Tout l'historique</option></select></label>
+    <label data-icon="camera" data-tip="Limiter les graphiques à une caméra">Caméra <select id="dCamera"></select></label>
   </div>
   <div id="dBody"></div>
 </section>
 <section id="journal" hidden>
-  <div class="filters"><label>Type <select id="jKind">
+  <div class="filters"><label data-icon="filter" data-tip="N'afficher qu'un type d'évènement">Type <select id="jKind">
     <option value="">Tous</option><option value="scan">Analyses</option><option value="trash">Mises à la corbeille</option>
     <option value="restore">Restaurations</option><option value="purge">Suppressions définitives</option>
     <option value="classify">Classements</option><option value="settings">Réglages</option><option value="alert">Alertes</option><option value="system">Système</option>
@@ -38,11 +39,11 @@
 </section>
 <div id="gallery">
 <section id="bar">
-  <label>Caméra <select id="camera"></select></label>
-  <label>Dossier <select id="folder"></select></label>
-  <label>Type <select id="media"><option value="">Tous</option><option value="image">Photos</option><option value="video">Vidéos</option></select></label>
-  <label>Sujet <select id="subject"><option value="">Tous</option><option value="person">Humain</option><option value="animal">Animal</option><option value="vehicle">Véhicule</option><option value="none">Rien</option></select></label>
-  <span id="summary"></span>
+  <label data-icon="camera" data-tip="N'afficher que les images d'une caméra">Caméra <select id="camera"></select></label>
+  <label data-icon="folder" data-tip="N'afficher que les images d'un dossier du partage, souvent une journée">Dossier <select id="folder"></select></label>
+  <label data-icon="photo" data-tip="N'afficher que les photos ou que les vidéos">Type <select id="media"><option value="">Tous</option><option value="image">Photos</option><option value="video">Vidéos</option></select></label>
+  <label data-icon="filter" data-tip="N'afficher que les images où ce sujet est repéré, même faiblement. « Rien » : aucun sujet">Sujet <select id="subject"><option value="">Tous</option><option value="person">Humain</option><option value="animal">Animal</option><option value="vehicle">Véhicule</option><option value="none">Rien</option></select></label>
+  <span id="summary" data-tip="Nombre et taille des images qui répondent aux filtres"></span>
   <span class="grow"></span>
   <span id="actions"></span>
 </section>
@@ -51,90 +52,93 @@
 <div id="more"></div>
 </div>
 <footer id="footer"></footer>
-<div id="tip" role="tooltip" hidden></div>
+<div id="tip" role="tooltip" popover="manual" hidden></div>
 
 <dialog id="viewer">
-  <div class="viewerTop"><span id="vTitle"></span><button data-v="close" aria-label="Fermer">Fermer</button></div>
+  <div class="viewerTop"><span id="vTitle"></span><button data-v="close" data-icon="cross" data-tip="Revenir à la liste (Échap)">Fermer</button></div>
   <div id="stage"><div id="frame"><img id="vImg" alt=""><div id="boxes"></div></div><video id="vVideo" controls hidden></video></div>
-  <div class="viewerBar"><button data-v="prev">← Précédente</button><span id="vActions"></span><button data-v="next">Suivante →</button></div>
+  <div class="viewerBar"><button data-v="prev" data-icon="left" data-tip="Image précédente (flèche gauche)">Précédente</button><span id="vActions"></span><button data-v="next" data-icon="right" data-tip="Image suivante (flèche droite)">Suivante</button></div>
 </dialog>
 
 <dialog id="settings">
   <form method="dialog" id="form" novalidate>
     <h2>Réglages</h2>
     <div id="sTabs" role="tablist" aria-label="Rubriques des réglages"></div>
-    <div class="pane" data-name="Détection">
+    <div class="pane" data-name="Détection" data-symbol="eye">
       <fieldset><legend>Conserver les images qui montrent</legend>
-        <label class="check"><input type="checkbox" name="person"> Une personne</label>
-        <label class="check"><input type="checkbox" name="vehicle"> Un véhicule ou un vélo</label>
-        <label class="check"><input type="checkbox" name="animal"> Un animal</label>
+        <label data-tip="Une personne détectée fait classer l'image « à conserver »" class="check"><input type="checkbox" name="person"> Une personne</label>
+        <label data-tip="Voiture, camion, bus, moto ou vélo" class="check"><input type="checkbox" name="vehicle"> Un véhicule ou un vélo</label>
+        <label data-tip="Chat, chien, oiseau et autres animaux courants" class="check"><input type="checkbox" name="animal"> Un animal</label>
       </fieldset>
-      <label>À vérifier à partir de <output id="lowOut"></output><input type="range" name="low" min="0.05" max="0.95" step="0.01"></label>
-      <label>À conserver à partir de <output id="highOut"></output><input type="range" name="high" min="0.05" max="0.95" step="0.01"></label>
+      <label data-tip="Entre ce seuil et le suivant, l'image est classée « à vérifier »">À vérifier à partir de <output id="lowOut"></output><input type="range" name="low" min="0.05" max="0.95" step="0.01"></label>
+      <label data-tip="À partir de ce seuil, l'image est classée « à conserver »">À conserver à partir de <output id="highOut"></output><input type="range" name="high" min="0.05" max="0.95" step="0.01"></label>
       <p class="help">Sous le premier seuil, l'image est classée faux positif. Baissez-le pour être plus prudent.</p>
-      <label class="check"><input type="checkbox" name="learn"> Ajuster ces seuils selon mes corrections</label>
+      <label data-tip="TriCam déplace les seuils quand vos corrections montrent trop d'erreurs, sujet par sujet" class="check"><input type="checkbox" name="learn"> Ajuster ces seuils selon mes corrections</label>
       <p class="help">Mettre à la corbeille une image « à conserver » ou « à vérifier » compte comme un faux positif. « À conserver » confirme un sujet.</p>
       <div id="learned"></div>
-      <label>Vérifier aussi les images prises à moins de <span><input type="number" name="neighbour_seconds" min="0" max="600" required> s d'une image à conserver</span></label>
+      <label data-tip="Une image prise juste avant ou après un sujet reste à vérifier. 0 : désactivé">Vérifier aussi les images prises à moins de <span><input type="number" name="neighbour_seconds" min="0" max="600" required> s d'une image à conserver</span></label>
     </div>
-    <div class="pane" data-name="Analyse">
-      <label>Analyser toutes les <span><input type="number" name="scan_minutes" min="0" max="10080" required> min (0 : jamais)</span></label>
+    <div class="pane" data-name="Analyse" data-symbol="chip">
+      <label data-tip="Délai entre deux analyses automatiques des nouveaux fichiers">Analyser toutes les <span><input type="number" name="scan_minutes" min="0" max="10080" required> min (0 : jamais)</span></label>
       <fieldset><legend>Plages horaires de l'analyse automatique</legend>
         <div id="hours"></div>
-        <button type="button" id="addHours">Ajouter une plage</button>
+        <button type="button" id="addHours" data-icon="plus" data-tip="Jusqu'à six plages, par exemple la nuit de 22:00 à 06:00">Ajouter une plage</button>
         <p class="help" id="hoursHelp"></p>
       </fieldset>
-      <label class="check"><input type="checkbox" name="similar"> Traiter ensemble les photos quasi identiques prises à moins de <input type="number" name="similar_seconds" min="1" max="60" required> s</label>
+      <label data-tip="Accélère l'analyse des rafales : une photo presque identique reprend le résultat de la précédente" class="check"><input type="checkbox" name="similar"> Traiter ensemble les photos quasi identiques prises à moins de <input type="number" name="similar_seconds" min="1" max="60" required> s</label>
       <p class="help">Si une petite zone seulement a changé, TriCam n'analyse que cette zone. Au moindre doute, il analyse toute la photo.</p>
-      <label class="check"><input type="checkbox" name="videos"> Analyser aussi les vidéos (.264, .265, .avi, .mp4, .mkv, .mov), après les photos</label>
+      <label data-tip="Quelques images de chaque vidéo sont analysées" class="check"><input type="checkbox" name="videos"> Analyser aussi les vidéos (.264, .265, .avi, .mp4, .mkv, .mov), après les photos</label>
       <p class="help" id="videoInfo" hidden>Votre image Docker est trop ancienne pour lire les vidéos : mettez-la à jour.</p>
-      <label>Modèle <select name="model"><option value="yolox_m">Précis (recommandé)</option><option value="yolox_s">Rapide (2 fois plus rapide)</option></select></label>
-      <label class="check"><input type="checkbox" name="deep"> Analyse approfondie : zoome sur les images sans détection sûre (jusqu'à 3 fois plus long)</label>
-      <label>Cœurs du processeur utilisés <span><input type="number" name="threads" min="0" max="64" required> (0 : valeur de la stack)</span></label>
-      <label>Moteur de calcul <select name="engine"><option value="auto">Automatique (le plus rapide)</option><option value="cpu">Processeur</option><option value="intel">Circuit graphique Intel</option></select></label>
+      <label data-tip="Le modèle précis se trompe moins, le modèle rapide convient aux petites machines">Modèle <select name="model"><option value="yolox_m">Précis (recommandé)</option><option value="yolox_s">Rapide (2 fois plus rapide)</option></select></label>
+      <label data-tip="Repère mieux les sujets lointains ou petits" class="check"><input type="checkbox" name="deep"> Analyse approfondie : zoome sur les images sans détection sûre (jusqu'à 3 fois plus long)</label>
+      <label data-tip="Limitez ce nombre si d'autres services tournent sur la même machine">Cœurs du processeur utilisés <span><input type="number" name="threads" min="0" max="64" required> (0 : valeur de la stack)</span></label>
+      <label data-tip="Le circuit graphique Intel demande l'image Docker « intel »">Moteur de calcul <select name="engine"><option value="auto">Automatique (le plus rapide)</option><option value="cpu">Processeur</option><option value="intel">Circuit graphique Intel</option></select></label>
       <p class="help" id="engineInfo"></p>
       <p class="help">Plus de cœurs accélère l'analyse, mais ralentit les autres services de la machine. Changer le modèle ou l'analyse approfondie relance l'analyse de toutes les images.</p>
     </div>
-    <div class="pane" data-name="Nettoyage">
-      <label class="check"><input type="checkbox" name="trash_empty"> Pendant l'analyse, mettre aussitôt à la corbeille les images où rien n'est détecté</label>
+    <div class="pane" data-name="Nettoyage" data-symbol="bin">
+      <label data-tip="Aucun sujet n'atteint 5 %. Les images restent restaurables depuis la corbeille" class="check"><input type="checkbox" name="trash_empty"> Pendant l'analyse, mettre aussitôt à la corbeille les images où rien n'est détecté</label>
       <p class="help">Seulement les images analysées à partir de maintenant et classées « Rien détecté ». Celles prises juste avant ou après un sujet restent à vérifier.</p>
-      <label class="check"><input type="checkbox" name="auto_trash"> Mettre les faux positifs à la corbeille après chaque analyse</label>
-      <label>Supprimer définitivement de la corbeille après <span><input type="number" name="retention_days" min="0" max="3650" required> jours (0 : jamais)</span></label>
+      <label data-tip="Tous les faux positifs, détections faibles comprises. Ils restent restaurables depuis la corbeille" class="check"><input type="checkbox" name="auto_trash"> Mettre les faux positifs à la corbeille après chaque analyse</label>
+      <label data-tip="Libère l'espace automatiquement. Les fichiers supprimés ne sont pas récupérables">Supprimer définitivement de la corbeille après <span><input type="number" name="retention_days" min="0" max="3650" required> jours (0 : jamais)</span></label>
       <p class="help">La suppression définitive est irréversible. Les images « à vérifier » et « à conserver » ne sont jamais mises à la corbeille automatiquement.</p>
     </div>
-    <div class="pane" data-name="Caméras">
+    <div class="pane" data-name="Caméras" data-symbol="camera">
       <p class="help">Donnez un nom à chaque caméra. Deux lignes de même nom sont réunies, par exemple les photos et les vidéos d'une même caméra. Un champ vide rétablit le nom d'origine.</p>
       <div id="cams"></div>
     </div>
-    <div class="pane" data-name="Répertoires">
+    <div class="pane" data-name="Répertoires" data-symbol="folder">
       <p class="help">Le répertoire principal est toujours analysé. Vous pouvez en ajouter d'autres ; chacun garde sa propre corbeille.</p>
       <div id="folderList"></div>
       <div id="browser"></div>
     </div>
-    <div class="pane" data-name="Alertes">
+    <div class="pane" data-name="Alertes" data-symbol="bell">
       <p class="help">Prévenez Jeedom ou un autre service quand un sujet est détecté sur une photo ou une vidéo de moins d'une heure.</p>
       <div id="alertList"></div>
-      <button type="button" id="addAlert">Ajouter une alerte</button>
-      <label class="spaced">Chercher les nouveaux fichiers toutes les <span><input type="number" name="watch_minutes" min="0" max="60" required> min (0 : seulement à chaque analyse)</span></label>
+      <button type="button" id="addAlert" data-icon="plus" data-tip="Jusqu'à vingt alertes, chacune avec ses sujets, ses caméras et ses heures">Ajouter une alerte</button>
+      <label data-tip="Plus ce délai est court, plus les alertes arrivent vite" class="spaced">Chercher les nouveaux fichiers toutes les <span><input type="number" name="watch_minutes" min="0" max="60" required> min (0 : seulement à chaque analyse)</span></label>
       <p class="help">Quand une alerte est active, les nouveaux fichiers sont analysés à toute heure, même hors des plages de l'onglet Analyse.</p>
     </div>
-    <div class="pane" data-name="Apparence">
+    <div class="pane" data-name="Apparence" data-symbol="palette">
+      <label data-tip="Automatique : la langue de votre navigateur">Langue <select name="language"><option value="auto">Automatique</option><option value="fr">Français</option><option value="en">English</option></select></label>
       <fieldset><legend>Skin</legend><div class="skins" id="skins"></div></fieldset>
-      <label>Taille des vignettes <select name="thumb_size"><option value="small">Petites</option><option value="normal">Moyennes</option><option value="large">Grandes</option></select></label>
-      <p class="help">Le skin choisi s'applique à tous les appareils qui utilisent TriCam.</p>
+      <label data-tip="Taille des images dans les listes">Taille des vignettes <select name="thumb_size"><option value="small">Petites</option><option value="normal">Moyennes</option><option value="large">Grandes</option></select></label>
+      <p class="help">La langue et le skin s'appliquent à tous les appareils qui utilisent TriCam. Les alertes sont en anglais si vous choisissez English.</p>
     </div>
-    <div class="pane" data-name="Système">
-      <label class="check"><input type="checkbox" name="update_check"> Vérifier les mises à jour sur GitHub deux fois par jour</label>
+    <div class="pane" data-name="Système" data-symbol="refresh">
+      <label data-tip="Compare votre version à celle de GitHub, sans envoyer de donnée" class="check"><input type="checkbox" name="update_check"> Vérifier les mises à jour sur GitHub deux fois par jour</label>
       <p id="sVersion"></p>
     </div>
     <p id="formError" role="alert"></p>
-    <div class="row"><button type="button" id="sCancel">Annuler</button><button id="save" class="primary" value="save">Enregistrer</button></div>
+    <div class="row"><button type="button" id="sCancel" data-icon="cross" data-tip="Fermer sans rien changer">Annuler</button><button id="save" class="primary" value="save" data-icon="check" data-tip="Appliquer les réglages de tous les onglets">Enregistrer</button></div>
   </form>
 </dialog>
 
 <dialog id="confirm"><form method="dialog"><h2 id="cTitle"></h2><p id="cText"></p>
-  <div class="row"><button value="no">Annuler</button><button id="cOk" value="yes"></button></div></form></dialog>
+  <div class="row"><button value="no" data-icon="cross">Annuler</button><button id="cOk" value="yes"></button></div></form></dialog>
 <div id="toast" role="status"></div>
+<script src="en.js"></script>
+<script src="ui.js"></script>
 <script src="dashboard.js"></script>
 <script src="journal.js"></script>
 <script src="app.js"></script>

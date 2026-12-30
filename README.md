@@ -18,13 +18,13 @@ A motion-detecting camera also triggers on rain, leaves, insects and reflections
 
 **Your images stay at home.** The analysis runs on your own machine, with no graphics card and no online account.
 
-**The interface is in French only.** The guide gives the English meaning of each tab and setting.
+**In English and French.** The interface follows your browser's language, and a button at the top switches it.
 
-![Moving false positives to the trash](docs/images/trier.gif)
+![Moving false positives to the trash](docs/images/en/trier.gif)
 
 ## What it does
 
-- **Sort**: each photo or video is filed as a false positive, to check, or to keep.
+- **Sort**: each photo or video is filed as a false positive, to review, or to keep.
 - **Filter** by camera, folder and subject: person, animal, vehicle or nothing.
 - **Learn from your corrections**: the thresholds adjust when you discard an image that was kept by mistake.
 - **Clean up safely**: discarded files go to a trash folder and can be restored. By default, nothing is moved or deleted unless you ask.
@@ -33,29 +33,29 @@ A motion-detecting camera also triggers on rain, leaves, insects and reflections
 - **Notify** Jeedom, ntfy or another service when a person, an animal or a vehicle is detected.
 - **Follow**: space freed, busy hours, statistics per camera and an event log.
 
-![Dashboard](docs/images/accueil.png)
+![Dashboard](docs/images/en/accueil.png)
 
 ### In pictures
 
 **Select** with a click, or a range with Shift + click, then enlarge:
 
-![Selecting photos and using the viewer](docs/images/selection.gif)
+![Selecting photos and using the viewer](docs/images/en/selection.gif)
 
 **Filter** the images where nothing is detected and discard them at once:
 
-![Filter by subject](docs/images/filtre.gif)
+![Filter by subject](docs/images/en/filtre.gif)
 
 **Play a video** without leaving the page:
 
-![Playing a video](docs/images/videos.gif)
+![Playing a video](docs/images/en/videos.gif)
 
 **Choose a look**, light or dark:
 
-![Choosing a skin](docs/images/skins.gif)
+![Choosing a skin](docs/images/en/skins.gif)
 
 <p align="center">
-  <img src="docs/images/mobile-tableau-de-bord.png" alt="Dashboard on a phone" width="240">
-  <img src="docs/images/mobile-a-conserver.png" alt="Photos to keep on a phone" width="240">
+  <img src="docs/images/en/mobile-tableau-de-bord.png" alt="Dashboard on a phone" width="240">
+  <img src="docs/images/en/mobile-a-conserver.png" alt="Photos to keep on a phone" width="240">
 </p>
 
 *The scenes are drawn and the results are made up: these images show the interface, not the accuracy of the detection.*

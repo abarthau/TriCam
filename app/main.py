@@ -186,6 +186,7 @@ class Settings(BaseModel):
     watch_minutes: int = Field(2, ge=0, le=60)
     alerts: list[Alert] = Field([], max_length=20)
     learn: bool = True
+    language: Literal["auto", "fr", "en"] = "auto"
 
 
 def resolve(sel: Selection, tabs):
@@ -298,7 +299,8 @@ def folders(path: str = ""):
 def test_alert(body: Alert):
     try:
         alert = library.with_key(body.model_dump(by_alias=True))
-        notify.send(alert, "Essai TriCam", time.time(), alert["subjects"])
+        language = library.settings()["language"]
+        notify.send(alert, "TriCam test" if language == "en" else "Essai TriCam", time.time(), alert["subjects"], language=language)
     except ValueError as exc:
         raise HTTPException(400, f"Échec : {exc}")
     return {"ok": True}
