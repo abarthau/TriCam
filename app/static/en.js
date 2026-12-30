@@ -1,6 +1,8 @@
 'use strict'
 // Textes anglais de l'interface. Un texte absent reste en français ; tests/test_language.py le signale.
 const EN = {
+"Fichiers vides, coupés ou abîmés. TriCam ne les déplace jamais de lui-même : à vous de les mettre à la corbeille.": "Empty, cut or damaged files. TriCam never moves them by itself: it is up to you to put them in the trash.",
+"Écarter ce fichier et passer au suivant": "Discard this file and go to the next",
 "Orientation": "Steering",
 "aucune": "none",
 "D-Link (DCS-5020L et proches)": "D-Link (DCS-5020L and similar)",
@@ -283,7 +285,6 @@ const EN = {
 "Journal": "Log",
 "Analyses, suppressions, alertes et réglages, du plus récent au plus ancien": "Analyses, deletions, alerts and settings, newest first",
 "Illisibles": "Unreadable",
-"Fichiers corrompus ou incomplets. TriCam n'y touche pas.": "Corrupted or incomplete files. TriCam leaves them alone.",
 "Fichiers que TriCam n'a pas pu lire": "Files TriCam could not read",
 "personne": "person",
 "véhicule": "vehicle",

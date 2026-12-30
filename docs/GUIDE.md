@@ -141,6 +141,14 @@ To automate, open *Settings > Clean-up*:
 
 Images to review or to keep are never moved to the trash automatically.
 
+### Unreadable files
+
+The **Unreadable** tab appears when TriCam could not read some files. They are usually empty, filled with zeros or cut short: the recording or the camera's upload was interrupted, and the picture does not exist. No tool can rebuild it.
+
+Put them in the trash by selection, or with **Move all to trash**. TriCam never does it by itself. To delete only the videos, first choose **Videos** in the filter.
+
+When only part of a `.264` or `.265` video is lost, TriCam reads the rest without modifying the file. If many recent files are unreadable, check the camera's connection and the state of the disk.
+
 ## Tune the detection
 
 *Settings > Detection* sets the subjects to keep and two thresholds:

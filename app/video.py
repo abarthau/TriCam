@@ -14,23 +14,61 @@ MS = Fraction(1, 1000)
 MAX_BLOCK = 16 << 20
 
 
-def _is_hx(path):
+def _hx_start(path):
+    """(codec, position du premier bloc) d'un fichier HX, sinon None.
+
+    Une caméra ou un transfert interrompu laisse parfois un début rempli de zéros, suivi d'images intactes :
+    on cherche alors le premier bloc. Le fichier n'est jamais modifié.
+    """
     with open(path, "rb") as f:
-        return f.read(4) in (b"HXVS", b"HXVT")
+        head = f.read(16)
+        if head[:4] in (b"HXVS", b"HXVT"):
+            return "hevc" if head[:4] == b"HXVT" else "h264", 16
+        if len(head) < 16 or any(head) or Path(path).suffix.lower() not in (".264", ".265"):
+            return None
+        at = _next_block(f, 16)
+    return None if at is None else ("hevc" if Path(path).suffix.lower() == ".265" else "h264", at)
 
 
-def _hx_units(path):
+def _next_block(f, at):
+    """Position du prochain bloc vidéo plausible à partir de `at`, ou None."""
+    f.seek(at)
+    rest = b""
+    while data := f.read(1 << 20):
+        data, base = rest + data, at - len(rest)
+        k = data.find(b"HXVF")
+        while 0 <= k:
+            if k + 20 > len(data):
+                break  # l'en-tête continue dans la lecture suivante
+            if 0 < struct.unpack("<I", data[k + 4:k + 8])[0] <= MAX_BLOCK and data[k + 16:k + 18] == b"\0\0":
+                return base + k
+            k = data.find(b"HXVF", k + 4)
+        at = base + len(data)
+        rest = data[-19:]
+    return None
+
+
+def _hx_units(path, start):
     """Renvoie (données H.264/H.265, instant en ms) pour chaque image du fichier."""
+    codec, begin = start
+    hevc = codec == "hevc"
     with open(path, "rb") as f:
-        hevc = f.read(16)[:4] == b"HXVT"
-        head, first, unit = b"", None, None
+        f.seek(begin)
+        head, first, unit, lost = b"", None, None, begin != 16
         while len(h := f.read(16)) == 16:
             tag, (size, at, _) = h[:4], struct.unpack("<III", h[4:])
-            if tag not in (b"HXVF", b"HXAF") or size > MAX_BLOCK:
-                break  # index final, ou fichier coupé
+            if tag == b"HXFI":  # index final
+                break
+            if tag not in (b"HXVF", b"HXAF") or size > MAX_BLOCK:  # passage abîmé : on reprend au bloc suivant
+                again = _next_block(f, f.tell() - 15)
+                if again is None:
+                    break
+                f.seek(again)
+                lost, head = True, b""
+                continue
             data = f.read(size)
             if len(data) < size:
-                break
+                break  # fichier coupé
             if tag == b"HXAF" or size < 6:
                 continue
             kind = (data[4] >> 1) & 63 if hevc else data[4] & 31
@@ -38,6 +76,9 @@ def _hx_units(path):
             if kind >= 32 if hevc else kind not in (1, 5):
                 head += data
                 continue
+            if lost and not head:  # image qui dépend d'une autre, perdue
+                continue
+            lost = False
             first = at if first is None else first
             at = (at - first) & 0xFFFFFFFF
             if unit and unit[1] == at and not head:  # suite de la même image
@@ -50,17 +91,12 @@ def _hx_units(path):
         yield unit
 
 
-def _hx_codec(path):
-    with open(path, "rb") as f:
-        return "hevc" if f.read(4) == b"HXVT" else "h264"
-
-
 def _decoded(path):
     """Renvoie (instant en secondes, image décodée). Ignore les passages abîmés."""
-    if _is_hx(path):
-        codec = av.CodecContext.create(_hx_codec(path), "r")
+    if start := _hx_start(path):
+        codec = av.CodecContext.create(start[0], "r")
         codec.thread_type = "AUTO"
-        packets = _hx_units(path)
+        packets = _hx_units(path, start)
         while True:
             unit = next(packets, None)
             packet = None
@@ -113,7 +149,7 @@ def duration(path):
         if h1 < 24 and h2 < 24:
             return ((h2 - h1) * 3600 + (m2 - m1) * 60 + s2 - s1) % 86400
     try:
-        if not _is_hx(path):
+        if not _hx_start(path):
             with av.open(str(path)) as box:
                 return box.duration / 1e6 if box.duration else None
     except (av.FFmpegError, OSError):
@@ -138,10 +174,10 @@ def to_mp4(path, target: Path):
     part = target.with_suffix(".part")
     raw = target.with_suffix(".raw")
     try:
-        if _is_hx(path):
-            codec, times = _hx_codec(path), []
+        if start := _hx_start(path):
+            codec, times = start[0], []
             with open(raw, "wb") as f:
-                for data, at in _hx_units(path):
+                for data, at in _hx_units(path, start):
                     f.write(data)
                     times.append(at)
             source = av.open(str(raw), format=codec)

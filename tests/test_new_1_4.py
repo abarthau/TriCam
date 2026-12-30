@@ -2,6 +2,7 @@
 import functools
 import json
 import os
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -413,3 +414,49 @@ def test_videos_do_not_wait_for_every_photo():
     assert order[0] == files[24] and order[10] == files[29], "les plus récents d'abord"
     assert [L.Library._is_video(f) for f in L.Library._in_turn(files, 0)] == [False] * 25 + [True] * 5
     assert L.Library._in_turn([], 10) == [] and L.Library._in_turn(files[25:], 10) == files[:24:-1]
+
+
+@pytest.mark.parametrize("ext,hevc", [("264", False), ("265", True)])
+def test_damaged_parts_are_skipped(lib, ext, hevc):
+    path = lib.root / f"A260105_080000_080003.{ext}"
+    make_hx(path, [0] * 7 + [230] * 8, hevc)
+    whole = path.read_bytes()
+    seen = lambda: sum(1 for _ in video._decoded(path))
+    assert seen() == 15
+    keys = [m.start() for m in re.finditer(b"HXVF", whole)]
+    # Début rempli de zéros : tout ce qui précède la deuxième image complète est perdu.
+    path.write_bytes(bytes(len(whole)))
+    assert video._hx_start(path) is None
+    path.write_bytes(bytes(40) + whole[40:])
+    assert seen() == 0 or seen() < 15  # les paramètres du premier bloc manquent : au mieux, la suite
+    path.write_bytes(bytes(16) + whole[16:])
+    assert video._hx_start(path) == ("hevc" if hevc else "h264", keys[0]) and seen() == 15
+    # Un trou au milieu n'empêche pas de lire le début.
+    hole = keys[len(keys) // 2]
+    path.write_bytes(whole[:hole] + bytes(30) + whole[hole + 30:])
+    assert 0 < seen() < 15
+
+
+def test_unreadable_files_go_to_the_trash_and_back(lib):
+    make_video(lib.root / "A260105_080000_080002.mp4", [230] * 5)
+    bad = lib.root / "A260105_090000_999999.264"
+    bad.write_bytes(bytes(40000))
+    os.utime(bad, (time.time() - 3600,) * 2)
+    lib.scan()
+    ids = lib.select_ids("error")
+    assert len(ids) == 1
+    assert lib.listed(lib.list("error")["list"], "error") == ids, "« Tout mettre à la corbeille » s'appuie sur la liste affichée"
+    assert lib.trash(ids)["done"] == 1 and not bad.exists()
+    assert lib.restore(ids)["done"] == 1 and bad.exists()
+    assert lib.select_ids("error") == ids, "restauré, il reste illisible"
+    lib.scan()
+    assert lib.select_ids("error") == ids
+    # Déclaré illisible par une version antérieure : relu une seule fois.
+    with lib.db:
+        lib.db.execute("DELETE FROM settings WHERE key='retried'")
+    lib._retry_damaged()
+    assert lib.db.execute("SELECT COUNT(*) FROM images WHERE model=''").fetchone()[0] == 1
+    lib.scan()
+    lib._retry_damaged()
+    assert lib.select_ids("error") == ids and lib.db.execute("SELECT COUNT(*) FROM images WHERE model=''").fetchone()[0] == 0
+    assert lib.trash(ids)["done"] == 1 and lib.purge(ids)["done"] == 1 and not bad.exists()

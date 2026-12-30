@@ -650,7 +650,7 @@ def override(body: Override):
 
 @app.post("/api/trash")
 def trash(sel: Selection):
-    ids = resolve(sel, ("false", "review"))
+    ids = resolve(sel, ("false", "review", "error"))
     if favorites := library.favorites(ids):
         if sel.ids is None:  # « Tout mettre à la corbeille » laisse les favoris en place
             ids = [i for i in ids if i not in favorites]

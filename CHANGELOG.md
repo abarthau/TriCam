@@ -2,6 +2,11 @@
 
 # Changelog
 
+## 1.13.0
+
+- **Unreadable files**: the **Unreadable** tab now lets you put them in the trash, one by one, by selection or all at once.
+- **Damaged videos**: TriCam skips the lost parts of a `.264` or `.265` file and reads the remaining images. The file is not modified. Those already reported as unreadable are read once more, at the next analysis.
+
 ## 1.12.0
 
 - **Videos**: they are now processed throughout the analysis, one after every ten photos. Before, they waited for every photo to finish and were never reached on a large share.

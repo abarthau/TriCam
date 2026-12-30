@@ -2,6 +2,11 @@
 
 # Versions
 
+## 1.13.0
+
+- **Fichiers illisibles** : l'onglet **Illisibles** permet maintenant de les mettre à la corbeille, un par un, par sélection ou tous à la fois.
+- **Vidéos abîmées** : TriCam saute les passages perdus d'un fichier `.264` ou `.265` et lit les images restantes. Le fichier n'est pas modifié. Celles déjà déclarées illisibles sont relues une fois, à la prochaine analyse.
+
 ## 1.12.0
 
 - **Vidéos** : elles passent maintenant tout au long de l'analyse, une toutes les dix photos. Avant, elles attendaient la fin de toutes les photos et n'étaient jamais atteintes sur un gros partage.

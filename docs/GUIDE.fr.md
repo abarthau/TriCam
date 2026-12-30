@@ -141,6 +141,14 @@ Pour automatiser, ouvrez *Réglages > Nettoyage* :
 
 Les images à vérifier et à conserver ne sont jamais mises à la corbeille automatiquement.
 
+### Fichiers illisibles
+
+L'onglet **Illisibles** apparaît quand TriCam n'a pas pu lire certains fichiers. Ils sont en général vides, remplis de zéros ou coupés : l'enregistrement ou l'envoi par la caméra s'est interrompu, et l'image n'existe pas. Aucun outil ne peut la reconstituer.
+
+Mettez-les à la corbeille par sélection, ou avec **Tout mettre à la corbeille**. TriCam ne le fait jamais de lui-même. Pour ne supprimer que les vidéos, choisissez d'abord **Vidéos** dans le filtre.
+
+Quand seule une partie d'une vidéo `.264` ou `.265` est perdue, TriCam lit le reste sans modifier le fichier. Si beaucoup de fichiers récents sont illisibles, vérifiez la connexion de la caméra et l'état du disque.
+
 ## Régler la détection
 
 *Réglages > Détection* choisit les sujets à conserver et deux seuils :

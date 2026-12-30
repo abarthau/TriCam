@@ -512,6 +512,16 @@ class Library:
                 AND error IS NULL AND {best}>=? AND {best}<?""", (DOUBT, SURE)).fetchall())
             self._write_settings({"checked": 1})
 
+    def _retry_damaged(self):
+        """Une seule fois : relit les vidéos déclarées illisibles avant que leur début abîmé puisse être sauté (1.13)."""
+        with self.lock, self.db:
+            if self.db.execute("SELECT 1 FROM settings WHERE key='retried'").fetchone():
+                return
+            self._read_again(self.db.execute(
+                """SELECT path,taken,size,mtime,error,id FROM images WHERE trashed=0 AND error IS NOT NULL AND size>32768
+                AND (lower(path) LIKE '%.264' OR lower(path) LIKE '%.265')""").fetchall())
+            self._write_settings({"retried": 1})
+
     def _apply_size(self):
         """Applique la taille minimale aux images déjà analysées, si elle a changé. Renvoie True s'il faut reclasser."""
         size = self.settings()["min_size"]
@@ -1486,6 +1496,7 @@ class Library:
         engine = cfg["model"] + ("+zoom" if cfg["deep"] else "")
         if cfg["deep"]:
             self._check_older()
+            self._retry_damaged()
         if urgent:
             self.state.update(phase="analysing", total=len(self._urgent))
             stored, unread = self._run([], engine, cfg, False)
@@ -1886,7 +1897,7 @@ class Library:
                 ORDER BY taken DESC,id DESC""", chosen_args).fetchall()
             cfg = self.settings()
             held = {r["id"]: self._held(db, cfg, r) for r in rows if r["kind"] == "false" and not r["trashed_at"]}
-            if offset == 0 and batch is None and tab in ("false", "review", "keep", "archive", "trash"):
+            if offset == 0 and batch is None and tab in ("false", "review", "keep", "archive", "trash", "error"):
                 token = self._remember_list(db, where, args)
         finally:
             if not token:
@@ -2250,7 +2261,7 @@ class Library:
                         if there and not here and not trashed:
                             self.db.execute("UPDATE images SET trashed_at=?,trash_path=? WHERE id=?", (time.time(), path, i))
                         elif here and not there and trashed:
-                            self.db.execute("UPDATE images SET trashed_at=NULL,trash_path=NULL,override='keep' WHERE id=?", (i,))
+                            self.db.execute("UPDATE images SET trashed_at=NULL,trash_path=NULL,override=CASE WHEN error IS NULL THEN 'keep' ELSE override END WHERE id=?", (i,))
                     self.db.execute("DELETE FROM settings WHERE key=?", (key,))
                     self._claimed.difference_update(i for i, _ in plan)
                 del self._broken[key]
@@ -2292,7 +2303,7 @@ class Library:
         def record(r, _):
             self._remember(r, None)  # la restauration annule la correction
             self._returned.add(r["id"])
-            self.db.execute("UPDATE images SET trashed_at=NULL,trash_path=NULL,override='keep' WHERE id=?", (r["id"],))
+            self.db.execute("UPDATE images SET trashed_at=NULL,trash_path=NULL,override=CASE WHEN error IS NULL THEN 'keep' ELSE override END WHERE id=?", (r["id"],))
         for part in self._each("Restauration", ids):
             moved, failed = self._move(self._claim(part, True), plan, record)
             left |= {self._file(r["trash_path"]).parent for r in moved}
