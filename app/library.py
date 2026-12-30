@@ -19,7 +19,7 @@ import numpy as np
 from PIL import Image
 
 from . import learning, notify, similar, video, zones
-from .detector import MODELS, Detector, load_image
+from .detector import CHECK, DOUBT, MODELS, SURE, Detector, load_image
 
 log = logging.getLogger("tricam")
 TRASH = ".tricam-corbeille"
@@ -184,6 +184,11 @@ class Library:
                 self.db.execute(f"ALTER TABLE feedback ADD COLUMN {name} {definition}")
         self.db.commit()
         self.db.executescript(INDEXES)
+        # Aspect enregistré par une version plus ancienne, moins précis : les groupes sont refaits à la prochaine demande.
+        old = self.db.execute("SELECT 1 FROM images WHERE leader=1 AND length(look)<>? LIMIT 1", (similar.LOOK[0] * similar.LOOK[1],)).fetchone()
+        if old:
+            self.db.execute("UPDATE images SET look=NULL,batch=NULL,leader=NULL WHERE batch IS NOT NULL")
+            self.db.commit()
         self.titles = {}  # base -> [(id, empreinte, source)]
         for t in self.db.execute("SELECT * FROM titles ORDER BY id"):
             self.titles.setdefault(t["base"], []).append((t["id"], np.frombuffer(t["sig"], np.float32), t["source"]))
@@ -419,6 +424,17 @@ class Library:
     def _areas(self, base, title):
         areas = self.zones()
         return zones.Rules(areas.get(self._name(self._source_of(base, title)), []) if areas else [], self.settings()["min_size"])
+
+    def _check_older(self):
+        """Une seule fois : relit les détections incertaines d'avant la vérification de près (voir Detector.check)."""
+        with self.lock, self.db:
+            if self.db.execute("SELECT 1 FROM settings WHERE key='checked'").fetchone():
+                return
+            best = "MAX(COALESCE(person,0),COALESCE(animal,0),COALESCE(vehicle,0))"
+            self._read_again(self.db.execute(
+                f"""SELECT path,taken,size,mtime,error,id FROM images WHERE trashed=0 AND kind IN ('review','keep') AND override IS NULL
+                AND error IS NULL AND {best}>=? AND {best}<?""", (DOUBT, SURE)).fetchall())
+            self._write_settings({"checked": 1})
 
     def _apply_size(self):
         """Applique la taille minimale aux images déjà analysées, si elle a changé. Renvoie True s'il faut reclasser."""
@@ -1077,7 +1093,7 @@ class Library:
                 if areas is None:
                     base = f"{parse_name(item[0].rsplit('/', 1)[-1], item[2])[0]} · {full[0]}×{full[1]}"
                     areas = self._areas(base, self._title(base, similar.title(im))) if self.zones() else zones.Rules([], cfg["min_size"])
-                consider(at, im, *detector.analyse(im, False, areas))
+                consider(at, im, *detector.analyse(im, CHECK if cfg["deep"] else False, areas))
                 moving.append(((area[2] - area[0]) * (area[3] - area[1]) if area else 0, at, im))
                 if self.stop_event.is_set():
                     return {**got, "error": None}
@@ -1120,7 +1136,7 @@ class Library:
             camera = self._name(source)
             if look:
                 groups = self._groups(camera, taken, taken, rel)
-                batch, leader = groups.place(taken, boxes, look, secrets.randbits(48))
+                batch, leader = groups.place(taken, boxes, look, secrets.randbits(48), marks)
             row = {"path": rel, "folder": self._group(rel), "source": source, "camera": camera, "taken": taken,
                    "size": size, "mtime": mtime, "model": model, **{g: scores.get(g) for g in GROUP_COLUMNS},
                    "boxes": json.dumps(boxes), "marks": marks, "hints": self._hints(camera, boxes, marks), "error": got["error"] or None, "title": got.get("title"),
@@ -1220,6 +1236,8 @@ class Library:
             self.classify()
         cfg = self.settings()
         engine = cfg["model"] + ("+zoom" if cfg["deep"] else "")
+        if cfg["deep"]:
+            self._check_older()
         if urgent:
             self.state.update(phase="analysing", total=len(self._urgent))
             stored, unread = self._run([], engine, cfg, False)
@@ -1493,9 +1511,9 @@ class Library:
     def _groups(self, camera, start, end, but=None):
         """Groupes d'une caméra autour d'une période. but : image en cours de remplacement."""
         with self.lock:
-            rows = self.db.execute("SELECT batch,taken,boxes,look FROM images WHERE camera=? AND leader=1 AND taken BETWEEN ? AND ? "
+            rows = self.db.execute("SELECT batch,taken,boxes,look,marks FROM images WHERE camera=? AND leader=1 AND taken BETWEEN ? AND ? "
                                    "AND path IS NOT ? ORDER BY taken", (camera, start - similar.SPAN, end + similar.SPAN, but)).fetchall()
-        return similar.Groups((r["batch"], r["taken"], json.loads(r["boxes"]), r["look"]) for r in rows)
+        return similar.Groups((r["batch"], r["taken"], json.loads(r["boxes"]), r["look"], r["marks"]) for r in rows)
 
     def _ungrouped(self):
         with self.lock:
@@ -1516,7 +1534,7 @@ class Library:
             for camera in cameras:
                 while not self._closing:
                     with self.lock:
-                        rows = self.db.execute("""SELECT id,taken,boxes FROM images INDEXED BY without_batch WHERE batch IS NULL
+                        rows = self.db.execute("""SELECT id,taken,boxes,marks FROM images INDEXED BY without_batch WHERE batch IS NULL
                             AND error IS NULL AND camera=? ORDER BY taken DESC LIMIT 400""", (camera,)).fetchall()
                     if not rows:
                         break
@@ -1525,7 +1543,7 @@ class Library:
                         try:
                             with Image.open(self.thumbs / f"{r['id']}.jpg") as im:
                                 data = similar.look(im)
-                            batch, leader = groups.place(r["taken"], json.loads(r["boxes"]), data, secrets.randbits(48))
+                            batch, leader = groups.place(r["taken"], json.loads(r["boxes"]), data, secrets.randbits(48), r["marks"])
                         except OSError:  # sans miniature : l'image reste seule
                             data, batch, leader = None, secrets.randbits(48), False
                         out.append((data, batch, 1 if leader else None, r["id"]))

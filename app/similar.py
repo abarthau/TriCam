@@ -2,6 +2,8 @@
 import numpy as np
 from PIL import Image
 
+from . import learning
+
 GRID_W, GRID_H, BLOCK = 160, 120, 4
 SAME = 12  # écart moyen d'un bloc (sur 255) au-delà duquel quelque chose a changé
 TITLE_SIZE = (128, 16)
@@ -43,11 +45,14 @@ def title(im: Image.Image) -> np.ndarray:
 
 
 # ---------- groupes d'images semblables, pour l'affichage ----------
-LOOK = (16, 12)
-MEAN, PEAK = 8, 50  # écarts de gris acceptés (sur 255), en moyenne et au pire endroit
-SPAN = 7 * 86400  # un groupe s'étend sur une semaine au plus de part et d'autre de sa première image
-BURST = 60  # secondes pendant lesquelles un sujet peut se déplacer dans un même groupe
-SEEN = 0.2  # une détection plus faible ne distingue pas deux images
+LOOK = (32, 24)
+MEAN, HIGH, PEAK = 4.5, 26, 45  # écarts de gris acceptés (sur 255) : en moyenne, sur 98 % de l'image, au pire endroit
+LIGHT = 12  # écart accepté de luminosité générale
+SPAN = 3 * 86400  # un groupe s'étend sur trois jours au plus de part et d'autre de sa première image
+BURST = 60  # secondes pendant lesquelles un sujet peut bouger un peu dans un même groupe
+SEEN, SURE = 0.2, 0.5  # une détection plus faible que SEEN ne distingue pas deux images
+PLACE = 0.5  # recouvrement minimal des deux sujets, 0.3 dans une rafale
+ALIKE = 0.5  # corrélation minimale de leur aspect, hors rafale
 
 
 def look(im: Image.Image) -> bytes:
@@ -55,21 +60,34 @@ def look(im: Image.Image) -> bytes:
     return np.asarray(im.convert("L").resize(LOOK, Image.BOX), np.uint8).tobytes()
 
 
-def subject(boxes):
-    """Principale détection, ou None."""
-    best = max(boxes, key=lambda b: b[1], default=None)
-    return best if best and best[1] >= SEEN else None
+def subject(boxes, marks=None):
+    """(Principale détection, son aspect, nombre de détections sûres), ou None."""
+    if not boxes:
+        return None
+    k = max(range(len(boxes)), key=lambda i: boxes[i][1])
+    if boxes[k][1] < SEEN:
+        return None
+    size = learning.SIZE ** 2
+    mark = np.frombuffer(marks[k * size:(k + 1) * size], np.int8).astype(np.float32) if marks and len(marks) == len(boxes) * size else None
+    return boxes[k], mark, sum(b[1] >= SURE for b in boxes)
 
 
-def _same_subject(a, b, gap):
-    if a is None or b is None:
-        return a is b
-    if a[0] != b[0]:
+def _same_subject(one, two, gap):
+    if one is None or two is None:
+        return one is two
+    (a, look_a, count_a), (b, look_b, count_b) = one, two
+    if a[0] != b[0] or count_a != count_b:
         return False
     w, h = min(a[4], b[4]) - max(a[2], b[2]), min(a[5], b[5]) - max(a[3], b[3])
     both = w * h if w > 0 and h > 0 else 0
     union = (a[4] - a[2]) * (a[5] - a[3]) + (b[4] - b[2]) * (b[5] - b[3]) - both
-    return gap <= BURST or both >= 0.3 * union
+    if gap <= BURST:
+        return both >= 0.3 * union
+    if both < PLACE * union:
+        return False
+    if look_a is None or look_b is None or not look_a.any() or not look_b.any():
+        return True
+    return float(look_a @ look_b) >= ALIKE * float(np.linalg.norm(look_a) * np.linalg.norm(look_b))
 
 
 class Groups:
@@ -77,8 +95,8 @@ class Groups:
 
     def __init__(self, leaders=()):
         self.keys, self.taken, self.subjects, self.looks = [], [], [], []
-        for key, taken, boxes, data in leaders:
-            self._add(key, taken, subject(boxes), np.frombuffer(data, np.uint8).astype(np.float32))
+        for key, taken, boxes, data, marks in leaders:
+            self._add(key, taken, subject(boxes, marks), np.frombuffer(data, np.uint8).astype(np.float32))
 
     def _add(self, key, taken, seen, data):
         self.keys.append(key)
@@ -86,16 +104,19 @@ class Groups:
         self.subjects.append(seen)
         self.looks.append(data)
 
-    def place(self, taken, boxes, data, new_key):
+    def place(self, taken, boxes, data, new_key, marks=None):
         """Renvoie (groupe, True si l'image en crée un)."""
-        seen, data = subject(boxes), np.frombuffer(data, np.uint8).astype(np.float32)
+        seen, data = subject(boxes, marks), np.frombuffer(data, np.uint8).astype(np.float32)
         near = [i for i, t in enumerate(self.taken) if abs(t - taken) <= SPAN and _same_subject(self.subjects[i], seen, abs(t - taken))]
         if near:
             d = np.stack([self.looks[i] for i in near]) - data
-            d = np.abs(d - np.median(d, 1, keepdims=True))
-            mean = np.where(d.max(1) <= PEAK, d.mean(1), np.inf)
-            best = int(mean.argmin())
-            if mean[best] <= MEAN:
-                return self.keys[near[best]], False
+            light = np.median(d, 1, keepdims=True)
+            d = np.abs(d - light)[:, 2 * LOOK[0]:]  # sans la bande du haut : date incrustée
+            mean = np.where((np.abs(light[:, 0]) <= LIGHT) & (d.max(1) <= PEAK), d.mean(1), np.inf)
+            for i in mean.argsort():
+                if mean[i] > MEAN:
+                    break
+                if np.quantile(d[i], 0.98) <= HIGH:
+                    return self.keys[near[i]], False
         self._add(new_key, taken, seen, data)
         return new_key, True

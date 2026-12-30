@@ -9,11 +9,14 @@ import onnxruntime as ort
 from PIL import Image
 
 from . import accel
-from .zones import adjust
+from .zones import Rules, adjust, hidden
 
 MODELS = ("yolox_m", "yolox_s")
 SIZE = 640
 MIN_SCORE = 0.05
+DOUBT, SURE = 0.2, 0.85  # entre les deux, une détection est vérifiée de près
+KEPT = 0.3  # une détection plutôt sûre au départ ne descend jamais plus bas : elle reste à vérifier
+CHECK = "check"  # analyse simple, mais avec cette vérification
 # Classes COCO regroupées ; toutes les autres sont ignorées.
 GROUPS = {
     "person": [0],
@@ -50,6 +53,18 @@ def _nms(boxes, scores, limit=0.5):
         iou = inter / (area(boxes[i]) + area(boxes[rest]) - inter + 1e-9)
         order = rest[iou < limit]
     return kept
+
+
+def _iou(a, b):
+    w, h = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
+    both = w * h if w > 0 and h > 0 else 0
+    return both / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - both + 1e-9)
+
+
+def _inside(box, area):
+    """La détection occupe-t-elle, en entier, une part suffisante de ce cadrage ?"""
+    return (box[2] >= area[0] - .001 and box[3] >= area[1] - .001 and box[4] <= area[2] + .001 and box[5] <= area[3] + .001
+            and max((box[4] - box[2]) / (area[2] - area[0]), (box[5] - box[3]) / (area[3] - area[1])) >= 0.3)
 
 
 class Detector:
@@ -95,11 +110,19 @@ class Detector:
 
         Le zoom retrouve des sujets petits ou en partie cachés. Il ne compte que pour les
         personnes et les animaux : sur les véhicules, il ajoute surtout de fausses détections.
+        Les détections incertaines sont ensuite regardées de près, voir `check`.
+        deep : True, False, ou CHECK pour vérifier sans chercher dans les moitiés.
         """
         scores, boxes = self.detect(preprocess(im), im.size)
         # Un sujet sûr dans une zone à ignorer ne dispense pas de chercher ailleurs.
-        if not deep or max(adjust(scores, boxes, ignored_zones).values()) >= 0.5:
+        best = max(adjust(scores, boxes, ignored_zones).values())
+        if not deep or best >= SURE:
             return scores, boxes
+        if deep is True and best < 0.5:
+            scores, boxes = self._halves(im, scores, boxes)
+        return self.check(im, scores, boxes, ignored_zones)
+
+    def _halves(self, im, scores, boxes):
         w, h = im.size
         horizontal = w >= h
         part = int((w if horizontal else h) * 0.6)
@@ -115,6 +138,44 @@ class Detector:
                         (area[0] + x1 * crop.width) / w, (area[1] + y1 * crop.height) / h,
                         (area[0] + x2 * crop.width) / w, (area[1] + y2 * crop.height) / h))])
         return scores, sorted(boxes, key=lambda b: -b[1])[:12]
+
+    def check(self, im, scores, boxes, ignored_zones=()):
+        """Regarde de près les détections incertaines, chacune dans un cadrage serré.
+
+        Un vrai sujet s'y retrouve, souvent avec plus de certitude ; un meuble ou une ombre, rarement.
+        Le score devient la moyenne géométrique des deux avis.
+        """
+        rules = ignored_zones if isinstance(ignored_zones, Rules) else Rules(ignored_zones)
+        out, seen = [], []
+        for box in sorted(boxes, key=lambda b: -b[1]):
+            if not DOUBT <= box[1] < SURE or hidden(box[2:6], rules):
+                out.append(box)
+                continue
+            view = next((found for area, found in seen if _inside(box, area)), None)
+            if view is None:
+                if len(seen) == 3:
+                    out.append(box)
+                    continue
+                area, view = self._close_up(im, box)
+                seen.append((area, view))
+            again = max((b[1] for b in view if b[0] == box[0] and _iou(b[2:6], box[2:6]) >= 0.4), default=0.0)
+            score = (box[1] * max(again, MIN_SCORE)) ** 0.5
+            out.append([box[0], round(max(score, KEPT) if box[1] >= 0.5 else score, 3), *box[2:]])
+        out.sort(key=lambda b: -b[1])
+        return {g: max((b[1] for b in out if b[0] == g), default=s) for g, s in scores.items()}, out
+
+    def _close_up(self, im, box):
+        """Analyse un carré autour d'une détection. Renvoie (carré, détections), en 0..1 de l'image entière."""
+        w, h = im.size
+        side = min(max(((box[4] - box[2]) * w, (box[5] - box[3]) * h)) * 2.2, max(w, h))
+        side = max(side, min(160, w, h))
+        x = max(0, min((box[2] + box[4]) / 2 * w - side / 2, w - side))
+        y = max(0, min((box[3] + box[5]) / 2 * h - side / 2, h - side))
+        crop = im.crop((int(x), int(y), int(min(w, x + side)), int(min(h, y + side))))
+        _, found = self.detect(preprocess(crop), crop.size)
+        x, y, kx, ky = int(x) / w, int(y) / h, crop.width / w, crop.height / h
+        return ((x, y, x + kx, y + ky),
+                [[g, s, x + x1 * kx, y + y1 * ky, x + x2 * kx, y + y2 * ky] for g, s, x1, y1, x2, y2 in found])
 
     def analyse_change(self, im, area, before):
         """Analyse seulement la zone `area` (0..1) qui a changé depuis une image déjà analysée.

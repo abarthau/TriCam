@@ -64,7 +64,7 @@ In each list, **Group similar images** shows a single thumbnail per scene, with 
 - Selecting the thumbnail selects the whole group.
 - In the viewer, an action only applies to the image on screen. The next image in the group takes its place.
 
-A group holds images from one camera, taken within a few days, that look alike and where TriCam sees the same subject, or nothing. A small detail may differ between two images in a group: unfold it if in doubt. After the update, images already analysed are grouped the first time you use this, which can take several minutes.
+A group holds images from one camera, taken within a few days, with the same light and look, where TriCam sees the same subject in the same place, or nothing. A small detail may differ between two images in a group: unfold it if in doubt. After the update, images already analysed are grouped the first time you use this, which can take several minutes.
 
 ## Filter by subject
 
@@ -142,7 +142,7 @@ Each change is announced and recorded in the **Log**. Alerts take this into acco
 - **Time slots**: outside these hours, the automatic analysis pauses, then resumes where it stopped.
 - **Nearly identical photos**: in a burst, only the area that changes is analysed. If in doubt, the whole photo is.
 - **Videos**: about one frame per second is analysed, up to the first certain detection.
-- **Deep analysis**: zooms in on images without a certain detection. It finds partly hidden people, but takes up to three times longer.
+- **Deep analysis**: zooms in on images without a certain detection. It finds partly hidden people, but takes up to three times longer. It also takes a close look at each uncertain detection: if the subject is not found again, its score drops. A detection of at least 50% always stays *to review*, and is never dismissed outright.
 - **Model**: the fast model is about twice as fast, but less accurate.
 
 Supported formats: `.jpg`, `.jpeg`, `.png`, `.264`, `.265`, `.avi`, `.mp4`, `.mkv` and `.mov`.

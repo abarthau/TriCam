@@ -326,13 +326,10 @@ $('viewer').onkeydown = guard(async e => {
   else if (e.key.toLowerCase() === 'f' && starred() && !e.ctrlKey && !e.metaKey && !e.repeat) await favorite(items[current])
   else if (e.key === 'Delete' && tab !== 'trash' && tab !== 'error') await decide('trash')
 })
-// Recharge la liste après la visionneuse, sans perdre la sélection en cours.
+// Après la visionneuse, la liste n'est rechargée que s'il n'y a rien à perdre : sélection, groupe déplié ou suite affichée.
 $('viewer').onclose = guard(async () => {
   stopVideo()
-  const kept = new Set(selected)
-  await load()
-  for (const i of items) if (kept.has(i.id)) selected.add(i.id)
-  if (selected.size) render()
+  if (selected.size || loaded() > PAGE || items.some(i => i.first)) render(); else await load()
 })
 addEventListener('resize', () => $('viewer').open && fit())
 

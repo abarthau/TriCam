@@ -7,6 +7,9 @@
 - Archives : les images *à conserver* peuvent être rangées dans un onglet à part, puis remises dans *À conserver*. Les fichiers ne bougent pas.
 - Favoris : une étoile sur chaque image, et un onglet qui ne montre qu'elles. Un favori ne part jamais à la corbeille automatiquement.
 - **Tout sélectionner** : un bouton sélectionne toutes les images affichées dans une liste.
+- Ouvrir une image en grand ne change plus la sélection en cours.
+- Détections : l'analyse approfondie regarde une seconde fois, de près, celles qui sont incertaines. Moins de meubles, de bâches et d'ombres pris pour des sujets. À la première analyse, TriCam relit les images déjà classées sur une détection incertaine.
+- Images semblables : les groupes sont plus stricts sur la lumière, la position et le nombre de sujets. Ils sont refaits à la première utilisation.
 
 ## 1.8.0
 

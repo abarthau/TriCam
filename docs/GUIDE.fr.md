@@ -64,7 +64,7 @@ Dans chaque liste, **Regrouper les semblables** affiche une seule vignette par s
 - Sélectionner la vignette sélectionne tout le groupe.
 - Dans la visionneuse, une action ne porte que sur l'image affichée. L'image suivante du groupe prend sa place.
 
-Un groupe réunit des images d'une même caméra, prises à quelques jours d'intervalle, de même aspect et où TriCam voit le même sujet, ou rien. Un petit détail peut distinguer deux images d'un groupe : dépliez-le en cas de doute. Après la mise à jour, les images déjà analysées sont regroupées à la première utilisation, ce qui peut prendre plusieurs minutes.
+Un groupe réunit des images d'une même caméra, prises à quelques jours d'intervalle, de même lumière et de même aspect, où TriCam voit le même sujet au même endroit, ou rien. Un petit détail peut distinguer deux images d'un groupe : dépliez-le en cas de doute. Après la mise à jour, les images déjà analysées sont regroupées à la première utilisation, ce qui peut prendre plusieurs minutes.
 
 ## Filtrer par sujet
 
@@ -142,7 +142,7 @@ Chaque changement est annoncé et noté dans le **Journal**. Les alertes en tien
 - **Plages horaires** : hors de ces heures, l'analyse automatique se met en pause, puis reprend où elle en était.
 - **Photos quasi identiques** : dans une rafale, seule la zone qui change est analysée. Au moindre doute, toute la photo l'est.
 - **Vidéos** : une image par seconde environ est analysée, jusqu'à la première détection certaine.
-- **Analyse approfondie** : elle zoome sur les images sans détection sûre. Elle retrouve des personnes en partie cachées, mais prend jusqu'à trois fois plus de temps.
+- **Analyse approfondie** : elle zoome sur les images sans détection sûre. Elle retrouve des personnes en partie cachées, mais prend jusqu'à trois fois plus de temps. Elle regarde aussi de près chaque détection incertaine : si le sujet ne s'y retrouve pas, son score baisse. Une détection d'au moins 50 % reste toujours *à vérifier*, jamais écartée d'office.
 - **Modèle** : le modèle rapide est environ deux fois plus rapide, mais moins précis.
 
 Formats lus : `.jpg`, `.jpeg`, `.png`, `.264`, `.265`, `.avi`, `.mp4`, `.mkv` et `.mov`.
