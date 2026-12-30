@@ -98,9 +98,10 @@ def test_pause_never_trashes(lib, monkeypatch):
 
 def test_quick_scan_only_reads_new_files(lib):
     add(lib, "A26010508000010.jpg", 0)
-    add(lib, f"{name(120)}.jpg", 0, age=120)
+    recent = f"{name(120)}.jpg"
+    add(lib, recent, 0, age=120)
     lib.scan(quick=True)
-    assert list(verdicts(lib)) == [f"{name(120)}.jpg"] and lib.state["finished_at"] is None
+    assert list(verdicts(lib)) == [recent] and lib.state["finished_at"] is None
 
 
 # ---------- vidéos ----------
