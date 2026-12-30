@@ -111,10 +111,55 @@ const HELD = {
 const heldText = i => i.held ? HELD[i.held[0]][1].replace('{reason}', () => S(i.held[1])).replace('{path}', () => i.held[1]) : ''
 const when = i => new Date(i.taken * 1000).toLocaleString(LOCALE, {dateStyle: 'short', timeStyle: 'medium'})
 
+// Les titres de jour partagent la grille : une vignette se repère parmi les vignettes seules.
+let cards = [], days = []
+const folded = new Set() // jours repliés, tant que la page reste ouverte
+function dayTitle(i) {
+  const d = new Date(i.taken * 1000), text = d.toLocaleDateString(LOCALE, {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'})
+  const today = new Date(), yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1), same = o => d.toDateString() === o.toDateString()
+  return same(today) ? T("Aujourd'hui, {date}", {date: text}) : same(yesterday) ? T('Hier, {date}', {date: text}) : text[0].toUpperCase() + text.slice(1)
+}
+
+// Titre d'un jour : une case pour tout le jour, un bouton pour le replier. Un jour replié reste sélectionnable.
+function dayHead(title, key) {
+  const day = {from: 0, to: 0, key, box: el('input', {type: 'checkbox'}), fold: el('button', {className: 'dayFold'}), count: el('span', {className: 'dayCount'})}
+  day.box.setAttribute('aria-label', T('Sélectionner : {day}', {day: title}))
+  day.box.onclick = e => {
+    if (dragged) return
+    const on = day.box.checked
+    for (let k = day.from; k < day.to; k++) setCard(k, on)
+    lastPick = null; keepUnder(day.box, renderActions)
+  }
+  day.fold.append(icon('chevron'), title)
+  day.fold.onclick = () => { folded.has(key) ? folded.delete(key) : folded.add(key); foldDays() }
+  day.all = button('', () => { const on = days.some(d => !folded.has(d.key)); for (const d of days) on ? folded.add(d.key) : folded.delete(d.key); foldDays() }, 'dayAll')
+  day.head = el('h2', {className: 'day'}, tipped(el('label', {className: 'dayPick'}, day.box), T('Sélectionner toutes les images affichées de ce jour')), tipped(day.fold, T('Replier ou déplier ce jour')), day.count)
+  days.push(day)
+  return day.head
+}
+// La barre d'actions change de hauteur avec la sélection : ce qu'on vient de cliquer reste sous le pointeur.
+function keepUnder(node, change) { const top = node.getBoundingClientRect().top; change(); scrollBy(0, node.getBoundingClientRect().top - top) }
+function foldDays() {
+  for (const d of days) {
+    const shut = folded.has(d.key)
+    d.fold.setAttribute('aria-expanded', !shut); d.head.classList.toggle('shut', shut)
+    for (let k = d.from; k < d.to; k++) cards[k].hidden = shut
+  }
+  if (days.length > 1) { days[0].all.textContent = days.some(d => !folded.has(d.key)) ? T('Tout replier') : T('Tout déplier'); days[0].head.append(days[0].all) }
+}
+function checkDays() {
+  for (const d of days) {
+    let all = 0, on = 0
+    for (let k = d.from; k < d.to; k++) for (const i of idsOf(items[k])) { all++; on += selected.has(i) }
+    d.box.checked = on === all; d.box.indeterminate = on > 0 && on < all
+    d.count.textContent = on ? T('{n} sur {total}', {n: nf.format(on), total: plural(all)}) : plural(all)
+  }
+}
+
 // Coche ou décoche une vignette, avec tout son groupe s'il est replié.
 function setCard(k, on) {
   for (const i of idsOf(items[k])) on ? selected.add(i) : selected.delete(i)
-  const c = $('grid').children[k], open = c.querySelector('.open')
+  const c = cards[k], open = c.querySelector('.open')
   c.classList.toggle('sel', on); c.querySelector('input').checked = on
   if (open.hasAttribute('aria-pressed')) open.setAttribute('aria-pressed', on)
 }
@@ -122,7 +167,12 @@ const isOn = k => idsOf(items[k]).every(i => selected.has(i))
 
 function render() {
   const g = $('grid'), clickSelects = tab === 'keep' || tab === 'archive'; dragEnd(); g.replaceChildren()
+  let day = ''; days = []
   items.forEach((it, n) => {
+    // Un groupe déplié reste entier sous le jour de sa première image.
+    const title = it.inside ? day : dayTitle(it)
+    if (title !== day) { g.append(dayHead(title, `${tab} ${title}`)); days.at(-1).from = n; day = title }
+    days.at(-1).to = n + 1
     const on_ = idsOf(it).every(i => selected.has(i)), box = el('input', {type: 'checkbox', checked: on_})
     box.setAttribute('aria-label', T('Sélectionner {path}', {path: it.path}))
     const pick = (on, shift) => {
@@ -140,6 +190,7 @@ function render() {
       el('div', {className: 'meta'}, el('div', {textContent: when(it)}), el('div', {className: 'why', textContent: why(it)}), ...(it.held && HELD[it.held[0]][0] ? [tipped(el('div', {className: 'held', textContent: HELD[it.held[0]][0]}), heldText(it))] : []), ...(it.ids ? [button(P(it.ids.length, '{n} image', '{n} images'), () => unfold(it), 'fold', 'stack', T('Voir toutes les images de ce groupe'))] : it.first ? [button(T('Replier'), () => fold(it), 'fold', 'up', T('Revenir à une seule vignette pour ce groupe'))] : [])))
   })
   if (!items.length) g.append(el('p', {className: 'empty', textContent: stats?.scan.running ? T("Analyse en cours : les images arrivent ici au fur et à mesure.") : T('Aucune image ici.')}))
+  cards = [...g.querySelectorAll('.card')]; foldDays()
   $('more').replaceChildren(...(loaded() < total ? [button(T('Afficher la suite ({n} restantes)', {n: nf.format(total - loaded())}), () => load(true), '', 'down')] : []))
   renderActions()
 }
@@ -181,7 +232,7 @@ function dragTo(k) {
 function dragStart() {
   clearTimeout(sweep.timer); sweep.active = dragged = true; sweep.on = !isOn(sweep.from)
   // Les boutons qui apparaissent décalent la liste : l'image doit rester sous le pointeur.
-  const card = $('grid').children[sweep.from], top = card.getBoundingClientRect().top
+  const card = cards[sweep.from], top = card.getBoundingClientRect().top
   $('grid').classList.add('dragging'); dragTo(sweep.from); scrollBy(0, card.getBoundingClientRect().top - top); sweep.frame = requestAnimationFrame(dragScroll)
 }
 // Près du haut ou du bas de l'écran, la page défile et la sélection suit.
@@ -195,7 +246,7 @@ function dragScroll() {
 function dragOver() {
   const y = Math.max($('bar').getBoundingClientRect().bottom + 2, Math.min(innerHeight - 2, sweep.y))
   const card = document.elementFromPoint(Math.max(0, Math.min(innerWidth - 1, sweep.x)), y)?.closest('#grid > .card')
-  if (card) dragTo([...$('grid').children].indexOf(card))
+  if (card) dragTo(cards.indexOf(card))
 }
 function dragEnd() {
   if (!sweep) return
@@ -205,7 +256,7 @@ function dragEnd() {
 $('grid').onpointerdown = e => {
   const card = e.target.closest('.card')
   if (e.pointerType !== 'mouse' || e.button || e.shiftKey || !card || e.target.closest('.star, .fold, .zoom')) return
-  sweep = {from: [...$('grid').children].indexOf(card), x: e.clientX, y: e.clientY, before: new Map(), timer: setTimeout(dragStart, HOLD)}
+  sweep = {from: cards.indexOf(card), x: e.clientX, y: e.clientY, before: new Map(), timer: setTimeout(dragStart, HOLD)}
 }
 addEventListener('pointermove', e => {
   if (!sweep) return
@@ -229,14 +280,14 @@ async function unfold(it) {
   const at = items.indexOf(it)
   if (mine !== request || at < 0 || !all.length) return
   items.splice(at, 1, ...all.map((x, i) => i ? {...x, inside: true} : {...x, first: all.map(y => y.id)}))
-  lastPick = null; render(); $('grid').children[at]?.querySelector('.fold')?.focus()
+  lastPick = null; render(); cards[at]?.querySelector('.fold')?.focus()
 }
 function fold(it) {
   const at = items.indexOf(it); let end = at + 1
   while (items[end]?.inside) end++
   const {first, ...rest} = it, ids = items.slice(at, end).map(i => i.id)
   items.splice(at, end - at, {...rest, ...(ids.length > 1 && {ids})})
-  lastPick = null; render(); $('grid').children[at]?.querySelector('.fold')?.focus()
+  lastPick = null; render(); cards[at]?.querySelector('.fold')?.focus()
 }
 const adjusted = r => r.adjusted?.length ? ' ' + T('Seuils ajustés : {list}.', {list: S(r.adjusted.join(' ; '))}) : ''
 // Actions confiées au serveur : l'écran change tout de suite, le résultat arrive avec les totaux.
@@ -332,7 +383,7 @@ function renderActions() {
       a.push(button(T('Vider ({n})', {n: nf.format(total)}), async () => await ask(T('Supprimer {n} ?', {n: plural(total)}), PURGE_TEXT + later, T('Supprimer définitivement'), true) && run('purge', all, T('Suppression définitive')), 'danger', 'bin', T('Supprimer définitivement toute la liste')))
     }
   }
-  $('actions').replaceChildren(...a)
+  $('actions').replaceChildren(...a); checkDays()
 }
 
 function options(select, first, values, label = v => v) {
@@ -484,4 +535,5 @@ async function tick() {
   } catch (e) { $('scan').textContent = T('Connexion perdue : {reason}', {reason: e.message}) }
   setTimeout(tick, stats?.scan.running ? 3000 : 15000)
 }
-guard(async () => { await refresh(); await load(); await loadVersion(); saveLook(await api('settings')); followLanguage() })().finally(() => setTimeout(tick, 2000))
+// Les scripts suivants doivent être arrivés : load() s'en sert.
+addEventListener('DOMContentLoaded', () => guard(async () => { await refresh(); await load(); await loadVersion(); saveLook(await api('settings')); followLanguage() })().finally(() => setTimeout(tick, 2000)))

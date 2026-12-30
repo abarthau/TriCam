@@ -28,6 +28,12 @@ TriCam existe en français et en anglais, et suit la langue de votre navigateur.
 
 ## Trier
 
+Dans chaque liste, les images sont séparées par jour, de la plus récente à la plus ancienne. Un groupe d'images semblables reste entier sous le jour de sa photo la plus récente.
+
+- Cliquez sur une date pour replier ou déplier le jour. **Tout replier** agit sur tous les jours affichés.
+- Cochez la case d'une date pour sélectionner ses images, même si le jour est replié. Vous pouvez cocher plusieurs jours, puis les archiver ou les mettre à la corbeille ensemble.
+- Seules les images déjà affichées sont prises. Si la liste est longue, cliquez d'abord sur **Afficher la suite**.
+
 1. Parcourez **Faux positifs**. Si une image doit être gardée, sélectionnez-la et marquez-la à conserver.
 2. Cliquez sur **Tout mettre à la corbeille**.
 3. Passez à **À vérifier** et décidez image par image.

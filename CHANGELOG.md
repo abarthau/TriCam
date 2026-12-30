@@ -4,6 +4,7 @@
 
 ## 1.10.0
 
+- In every list, images are separated by day. Click the date to fold the day, tick the box next to it to select it.
 - Zoom in the viewer: wheel, double-click, buttons, or two fingers on a touch screen. Then drag the image to move it.
 - **Edit**: crop, rotate, adjust brightness, contrast, shadows, colours and sharpness, or use automatic enhancement. You save a copy, the original does not change.
 - **Share**: save the image or the video, prepare an email, or send the image to a phone through an ntfy alert. Over HTTPS, the image can also be copied and sent to the device's apps.
@@ -11,6 +12,7 @@
 - Automatic trash for empty images: a photo from another camera waiting to be read again no longer delays it. With a delay of 0 s between nearby images, TriCam no longer waits for any of them.
 - Clearer settings: sections on the left, one setting per line, advanced options folded.
 - **Help**: tips and shortcuts, from the button or the `?` key.
+- Fix: on a slow connection, an error message could appear when opening the page.
 
 ## 1.9.0
 

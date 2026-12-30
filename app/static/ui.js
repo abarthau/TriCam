@@ -65,6 +65,7 @@ const ICONS = {
   left: '<path d="M20 12H4M10 6l-6 6 6 6"/>',
   right: '<path d="M4 12h16M14 6l6 6-6 6"/>',
   down: '<path d="M12 4v16M6 14l6 6 6-6"/>',
+  chevron: '<path d="M6 9l6 6 6-6"/>',
   up: '<path d="M12 20V4M6 10l6-6 6 6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   bell: '<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 21h4"/>',

@@ -215,3 +215,8 @@ kbd,.keysList dt{font:inherit;font-weight:600;border:1px solid var(--line);borde
 @media(max-width:640px){#viewer{padding:10px}#viewer .viewerTop .buttons{width:100%;justify-content:space-between}#viewer .viewerTop button{font-size:0;padding:9px 18px}#viewer .viewerTop .icon{margin:0;width:20px;height:20px}#vActions{order:3;width:100%}#vActions button{flex:1 1 auto;font-size:14px;padding:7px 9px}}
 #scan,header>*{min-width:0;overflow-wrap:anywhere}
 @media(min-width:900px){.viewerBar{flex-wrap:nowrap}.viewerBar>button{flex:none}#vActions{justify-content:center}}
+.day{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:14px 0 0;padding-bottom:4px;border-bottom:1px solid var(--line);font-size:16px}.day:first-child{margin-top:0}.day.shut{margin-top:0}
+.dayPick{padding:6px 4px 6px 0;line-height:0;cursor:pointer}.dayPick input{width:20px;height:20px;margin:0;accent-color:var(--accent)}
+.dayFold,.dayAll{border:0;background:none;padding:6px 4px;text-align:left;white-space:normal}.dayFold{font:inherit;font-weight:600}.dayFold .icon{margin:0 6px 0 0;transition:transform .15s}.shut .dayFold .icon{transform:rotate(-90deg)}
+.dayCount{color:var(--dim);font-size:13px;font-weight:400}.dayAll{margin-left:auto;color:var(--accent);font-size:14px}
+@media(prefers-reduced-motion:reduce){.dayFold .icon{transition:none}}
