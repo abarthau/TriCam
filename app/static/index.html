@@ -96,6 +96,8 @@
       <p class="help">Plus de cœurs accélère l'analyse, mais ralentit les autres services de la machine. Changer le modèle ou l'analyse approfondie relance l'analyse de toutes les images.</p>
     </div>
     <div class="pane" data-name="Nettoyage">
+      <label class="check"><input type="checkbox" name="trash_empty"> Pendant l'analyse, mettre aussitôt à la corbeille les images où rien n'est détecté</label>
+      <p class="help">Seulement les images analysées à partir de maintenant et classées « Rien détecté ». Celles prises juste avant ou après un sujet restent à vérifier.</p>
       <label class="check"><input type="checkbox" name="auto_trash"> Mettre les faux positifs à la corbeille après chaque analyse</label>
       <label>Supprimer définitivement de la corbeille après <span><input type="number" name="retention_days" min="0" max="3650" required> jours (0 : jamais)</span></label>
       <p class="help">La suppression définitive est irréversible. Les images « à vérifier » et « à conserver » ne sont jamais mises à la corbeille automatiquement.</p>

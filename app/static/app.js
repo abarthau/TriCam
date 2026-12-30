@@ -11,7 +11,7 @@ const TABS = [
 ]
 const NAMES = {person: 'personne', vehicle: 'véhicule', animal: 'animal'}
 const PAGE = 100
-let tab = 'dashboard', items = [], total = 0, stats = null, selected = new Set(), lastPick = null, current = -1, request = 0, wasRunning = false
+let tab = 'dashboard', items = [], total = 0, stats = null, listed = {}, selected = new Set(), lastPick = null, current = -1, request = 0, wasRunning = false
 
 const nf = new Intl.NumberFormat('fr-FR')
 const plural = n => `${nf.format(n)} image${n > 1 ? 's' : ''}`
@@ -55,7 +55,7 @@ async function load(append = false) {
   const mine = ++request
   const r = await api('images?' + new URLSearchParams({tab, offset: append ? items.length : 0, limit: PAGE, ...filters()}))
   if (mine !== request || $('gallery').hidden) return
-  if (!append) { items = []; selected.clear(); lastPick = null }
+  if (!append) { items = []; selected.clear(); lastPick = null; listed = {list: r.list, count: r.count} }
   const known = new Set(items.map(i => i.id))
   items.push(...r.items.filter(i => !known.has(i.id)))
   total = r.count
@@ -104,7 +104,7 @@ const adjusted = r => r.adjusted?.length ? ` Seuils ajustés : ${r.adjusted.join
 async function run(url, body, verb) {
   const watch = setInterval(() => refresh().catch(() => {}), 1500) // avancement des grosses sélections
   let r
-  try { r = await api(url, 'POST', body) } finally { clearInterval(watch) }
+  try { r = await api(url, 'POST', body) } catch (e) { await load().catch(() => {}); throw e } finally { clearInterval(watch) }
   toast(`${verb} : ${plural(r.done)}${r.failed ? `, ${r.failed} en échec : ${r.errors[0]}` : '.'}${adjusted(r)}`)
   await refresh(); await load()
 }
@@ -124,12 +124,13 @@ function renderActions() {
       a.push(button(`Mettre à la corbeille (${ids.length})`, () => run('trash', {ids}, 'Mise à la corbeille'), 'primary'))
     }
   } else if (total) {
-    const all = {tab, expected: total, ...filters()}
+    // L'action porte sur la liste affichée : ce qui est arrivé depuis reste en place.
+    const all = {tab, shown: listed.list, ...filters()}, total = listed.count, later = ' Les images arrivées depuis ne sont pas concernées.'
     if (tab === 'false' || tab === 'review') a.push(button(`Tout mettre à la corbeille (${nf.format(total)})`, async () =>
-      await ask(`Mettre ${plural(total)} à la corbeille ?`, 'Vous pourrez les restaurer depuis la corbeille.', 'Mettre à la corbeille') && run('trash', all, 'Mise à la corbeille'), tab === 'false' ? 'primary' : ''))
+      await ask(`Mettre ${plural(total)} à la corbeille ?`, 'Vous pourrez les restaurer depuis la corbeille.' + later, 'Mettre à la corbeille') && run('trash', all, 'Mise à la corbeille'), tab === 'false' ? 'primary' : ''))
     if (tab === 'trash') {
-      a.push(button('Tout restaurer', async () => await ask(`Restaurer ${plural(total)} ?`, 'Elles seront classées « à conserver ».', 'Restaurer') && run('restore', all, 'Restauration')))
-      a.push(button(`Vider (${nf.format(total)})`, async () => await ask(`Supprimer ${plural(total)} ?`, PURGE_TEXT, 'Supprimer définitivement', true) && run('purge', all, 'Suppression définitive'), 'danger'))
+      a.push(button('Tout restaurer', async () => await ask(`Restaurer ${plural(total)} ?`, 'Elles seront classées « à conserver ».' + later, 'Restaurer') && run('restore', all, 'Restauration')))
+      a.push(button(`Vider (${nf.format(total)})`, async () => await ask(`Supprimer ${plural(total)} ?`, PURGE_TEXT + later, 'Supprimer définitivement', true) && run('purge', all, 'Suppression définitive'), 'danger'))
     }
   }
   $('actions').replaceChildren(...a)
@@ -211,7 +212,7 @@ async function decide(action) {
     if (r.failed) throw new Error(r.errors[0])
     if (r.adjusted?.length) toast(adjusted(r).trim())
     if (action === 'keep' && tab === 'keep') return step(1)
-    items.splice(current, 1); selected.delete(it.id); total--
+    items.splice(current, 1); selected.delete(it.id); total--; listed.count--
     if (!items.length && total) await load()
     render(); await refresh()
     if (items.length) show(Math.min(current, items.length - 1)); else $('viewer').close()

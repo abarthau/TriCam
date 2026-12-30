@@ -128,6 +128,7 @@ class Selection(BaseModel):
     media: Literal["image", "video"] | None = None
     subject: Subject | None = None
     expected: int | None = None
+    shown: str | None = None  # jeton de la liste affichée
 
 
 class Override(BaseModel):
@@ -171,6 +172,7 @@ class Settings(BaseModel):
     neighbour_seconds: int = Field(ge=0, le=600)
     scan_minutes: int = Field(ge=0, le=10080)
     auto_trash: bool
+    trash_empty: bool = False
     retention_days: int = Field(ge=0, le=3650)
     update_check: bool = True
     theme: Literal["auto", "clair", "sombre", "sable", "lavande", "ocean", "braise", "contraste"] = "auto"
@@ -191,7 +193,13 @@ def resolve(sel: Selection, tabs):
         return sel.ids
     if sel.tab not in tabs:
         raise HTTPException(400, "Sélection invalide")
-    ids = library.select_ids(sel.tab, sel.camera, sel.folder, sel.media, sel.subject)
+    filters = (sel.tab, sel.camera, sel.folder, sel.media, sel.subject)
+    if sel.shown:  # les images arrivées depuis l'affichage de la liste ne sont pas concernées
+        ids = library.listed(sel.shown, *filters)
+        if ids is None:
+            raise HTTPException(409, "Cette liste était trop ancienne : elle vient d'être rechargée. Recommencez.")
+        return ids
+    ids = library.select_ids(*filters)
     if sel.expected != len(ids):
         raise HTTPException(409, "La liste a changé entre-temps. Vérifiez-la puis recommencez.")
     return ids

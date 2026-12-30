@@ -49,7 +49,15 @@ Dans chaque liste, **Sujet** affiche seulement les images où TriCam voit un hum
 
 La corbeille est le dossier `.tricam-corbeille`, sur le même partage que les images. L'arborescence d'origine y est conservée. **L'espace disque n'est libéré que lorsqu'elle est vidée**, et cette suppression est définitive.
 
-Pour automatiser, ouvrez *Réglages > Nettoyage* : mise à la corbeille des faux positifs après chaque analyse, et suppression après un certain nombre de jours. Les images à vérifier et à conserver ne sont jamais mises à la corbeille automatiquement.
+Un bouton « Tout… » ne concerne que la liste affichée : les images arrivées depuis restent en place.
+
+Pour automatiser, ouvrez *Réglages > Nettoyage* :
+
+- **pendant l'analyse**, mettre aussitôt à la corbeille les images où rien n'est détecté (aucun sujet n'atteint 5 %) ; les images analysées auparavant ne sont pas concernées ;
+- **après chaque analyse**, mettre à la corbeille tous les faux positifs, détections faibles comprises ;
+- **supprimer** le contenu de la corbeille après un certain nombre de jours.
+
+ Les images à vérifier et à conserver ne sont jamais mises à la corbeille automatiquement.
 
 ## Régler la détection
 

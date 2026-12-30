@@ -51,7 +51,15 @@ In each list, **Sujet** (subject) shows only the images where TriCam sees a pers
 
 The trash is the `.tricam-corbeille` folder, on the same share as the images. The original folder tree is kept inside. **Disk space is only freed when it is emptied**, and that deletion is permanent.
 
-To automate, open *Réglages > Nettoyage* (settings, clean-up): move false positives to the trash after each analysis, and delete them after a number of days. Images to check or to keep are never moved to the trash automatically.
+An "all" button only applies to the list on screen: images that arrived since stay in place.
+
+To automate, open *Réglages > Nettoyage* (settings, clean-up):
+
+- **during the analysis**, immediately move images where nothing is detected to the trash (no subject reaches 5%); images analysed earlier are not affected;
+- **after each analysis**, move all false positives to the trash, weak detections included;
+- **delete** the content of the trash after a number of days.
+
+ Images to check or to keep are never moved to the trash automatically.
 
 ## Tune the detection
 
