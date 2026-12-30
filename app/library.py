@@ -211,8 +211,12 @@ class Library:
         if not self.sources or not self.sources.is_dir():
             return {"available": False, "folders": []}
         root = os.path.realpath(self.sources)
-        base = os.path.realpath(os.path.join(root, path))
-        if base != root and not base.startswith(root + os.sep) or not os.path.isdir(base):
+        base = root
+        if path:
+            base = os.path.realpath(os.path.join(root, path))
+            if not base.startswith(root + os.sep):
+                raise ValueError("Répertoire introuvable.")
+        if not os.path.isdir(base):
             raise ValueError("Répertoire introuvable.")
         try:
             names = sorted(e.name for e in os.scandir(base) if e.is_dir(follow_symlinks=False)
