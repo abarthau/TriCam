@@ -46,7 +46,7 @@ SETTING_NAMES = {
     "person": "personnes", "vehicle": "véhicules", "animal": "animaux", "neighbour_seconds": "images voisines (s)", "min_size": "taille minimale d'un sujet",
     "scan_minutes": "intervalle d'analyse (min)", "auto_trash": "corbeille automatique", "trash_empty": "corbeille pendant l'analyse",
     "retention_days": "suppression automatique (jours)", "update_check": "vérification des mises à jour",
-    "theme": "skin", "language": "langue", "thumb_size": "taille des vignettes",
+    "theme": "skin", "language": "langue", "thumb_size": "taille des vignettes", "split_days": "images séparées par jour",
     "learn": "seuils ajustés selon les corrections",
 }
 GROUP_COLUMNS = ("person", "vehicle", "animal")
@@ -69,6 +69,7 @@ DEFAULTS = {
     "update_check": True,
     "theme": "auto",
     "thumb_size": "normal",
+    "split_days": True,
     "similar": True,
     "similar_seconds": 10,
     "scan_hours": [],

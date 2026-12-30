@@ -33,6 +33,7 @@ In every list, images are separated by day, newest first. A group of similar ima
 - Click a date to fold or unfold the day. **Fold all** applies to every day shown.
 - Tick the box next to a date to select its images, even if the day is folded. You can tick several days, then archive them or move them to the trash together.
 - Only images already shown are selected. If the list is long, click **Show more** first.
+- For a continuous list, turn off **Separate images by day** in *Settings > Appearance*.
 
 1. Look through **False positives**. If an image should be kept, select it and mark it as to keep.
 2. Click **Move all to trash**.

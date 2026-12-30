@@ -213,6 +213,7 @@ class Settings(BaseModel):
     update_check: bool = True
     theme: Literal["auto", "clair", "sombre", "sable", "lavande", "ocean", "braise", "contraste"] = "auto"
     thumb_size: Literal["small", "normal", "large"] = "normal"
+    split_days: bool = True
     similar: bool = True
     similar_seconds: int = Field(10, ge=1, le=60)
     scan_hours: list[Slot] = Field([], max_length=6)

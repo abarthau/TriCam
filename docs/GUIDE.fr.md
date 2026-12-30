@@ -33,6 +33,7 @@ Dans chaque liste, les images sont séparées par jour, de la plus récente à l
 - Cliquez sur une date pour replier ou déplier le jour. **Tout replier** agit sur tous les jours affichés.
 - Cochez la case d'une date pour sélectionner ses images, même si le jour est replié. Vous pouvez cocher plusieurs jours, puis les archiver ou les mettre à la corbeille ensemble.
 - Seules les images déjà affichées sont prises. Si la liste est longue, cliquez d'abord sur **Afficher la suite**.
+- Pour une liste continue, désactivez **Séparer les images par jour** dans *Réglages > Apparence*.
 
 1. Parcourez **Faux positifs**. Si une image doit être gardée, sélectionnez-la et marquez-la à conserver.
 2. Cliquez sur **Tout mettre à la corbeille**.

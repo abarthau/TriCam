@@ -2,6 +2,11 @@
 
 # Versions
 
+## 1.11.0
+
+- La séparation des images par jour se désactive dans *Réglages > Apparence*.
+- Listes plus rapides à afficher : la mise en forme des dates prenait plus de la moitié du temps.
+
 ## 1.10.0
 
 - Dans chaque liste, les images sont séparées par jour. Un clic sur la date replie le jour, la case à côté le sélectionne.

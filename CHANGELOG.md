@@ -2,6 +2,11 @@
 
 # Changelog
 
+## 1.11.0
+
+- Separating images by day can be turned off in *Settings > Appearance*.
+- Lists display faster: formatting dates took more than half of the time.
+
 ## 1.10.0
 
 - In every list, images are separated by day. Click the date to fold the day, tick the box next to it to select it.

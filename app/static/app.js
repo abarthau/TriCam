@@ -109,13 +109,15 @@ const HELD = {
   soon: [T('Partira bientôt'), T('Rien ne la retient : TriCam déplace ces images par petits lots, en quelques minutes.')],
 }
 const heldText = i => i.held ? HELD[i.held[0]][1].replace('{reason}', () => S(i.held[1])).replace('{path}', () => i.held[1]) : ''
-const when = i => new Date(i.taken * 1000).toLocaleString(LOCALE, {dateStyle: 'short', timeStyle: 'medium'})
+// Un seul formateur pour toute la page : en créer un par date prenait la moitié du temps d'affichage.
+const WHEN = new Intl.DateTimeFormat(LOCALE, {dateStyle: 'short', timeStyle: 'medium'}), DAY = new Intl.DateTimeFormat(LOCALE, {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'})
+const when = i => WHEN.format(i.taken * 1000)
 
 // Les titres de jour partagent la grille : une vignette se repère parmi les vignettes seules.
 let cards = [], days = []
 const folded = new Set() // jours repliés, tant que la page reste ouverte
 function dayTitle(i) {
-  const d = new Date(i.taken * 1000), text = d.toLocaleDateString(LOCALE, {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'})
+  const d = new Date(i.taken * 1000), text = DAY.format(d)
   const today = new Date(), yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1), same = o => d.toDateString() === o.toDateString()
   return same(today) ? T("Aujourd'hui, {date}", {date: text}) : same(yesterday) ? T('Hier, {date}', {date: text}) : text[0].toUpperCase() + text.slice(1)
 }
@@ -170,9 +172,11 @@ function render() {
   let day = ''; days = []
   items.forEach((it, n) => {
     // Un groupe déplié reste entier sous le jour de sa première image.
-    const title = it.inside ? day : dayTitle(it)
-    if (title !== day) { g.append(dayHead(title, `${tab} ${title}`)); days.at(-1).from = n; day = title }
-    days.at(-1).to = n + 1
+    if (currentLook.split_days !== false) {
+      const date = it.inside ? day : new Date(it.taken * 1000).toDateString()
+      if (date !== day) { g.append(dayHead(dayTitle(it), `${tab} ${date}`)); days.at(-1).from = n; day = date }
+      days.at(-1).to = n + 1
+    }
     const on_ = idsOf(it).every(i => selected.has(i)), box = el('input', {type: 'checkbox', checked: on_})
     box.setAttribute('aria-label', T('Sélectionner {path}', {path: it.path}))
     const pick = (on, shift) => {
@@ -536,4 +540,4 @@ async function tick() {
   setTimeout(tick, stats?.scan.running ? 3000 : 15000)
 }
 // Les scripts suivants doivent être arrivés : load() s'en sert.
-addEventListener('DOMContentLoaded', () => guard(async () => { await refresh(); await load(); await loadVersion(); saveLook(await api('settings')); followLanguage() })().finally(() => setTimeout(tick, 2000)))
+addEventListener('DOMContentLoaded', () => guard(async () => { await refresh(); await load(); await loadVersion(); const split = currentLook.split_days; saveLook(await api('settings')); if (currentLook.split_days !== split && items.length) render(); followLanguage() })().finally(() => setTimeout(tick, 2000)))
