@@ -9,6 +9,7 @@ import onnxruntime as ort
 from PIL import Image
 
 from . import accel
+from .zones import adjust
 
 MODELS = ("yolox_m", "yolox_s")
 SIZE = 640
@@ -89,14 +90,15 @@ class Detector:
         self.run = accel.Intel(path).run
         self.info = f"{trial['name']} ({trial['ms']} ms, contre {cpu} ms pour le processeur)"
 
-    def analyse(self, im: Image.Image, deep=True):
+    def analyse(self, im: Image.Image, deep=True, ignored_zones=()):
         """Analyse l'image entière puis, si rien n'est sûr, ses moitiés agrandies.
 
         Le zoom retrouve des sujets petits ou en partie cachés. Il ne compte que pour les
         personnes et les animaux : sur les véhicules, il ajoute surtout de fausses détections.
         """
         scores, boxes = self.detect(preprocess(im), im.size)
-        if not deep or max(scores.values()) >= 0.5:
+        # Un sujet sûr dans une zone à ignorer ne dispense pas de chercher ailleurs.
+        if not deep or max(adjust(scores, boxes, ignored_zones).values()) >= 0.5:
             return scores, boxes
         w, h = im.size
         horizontal = w >= h

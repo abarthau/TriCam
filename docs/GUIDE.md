@@ -2,34 +2,39 @@
 
 # User guide
 
-The interface is in French. Its labels are given here with their meaning.
+## Language
+
+TriCam is available in English and French. It follows your browser's language. The button at the top of the page, or *Settings > Appearance*, sets one language for all devices. Hover over a button or a setting to read what it does.
 
 *The scenes are drawn and the results are made up.*
 
 ## Tabs
 
-| Tab | Meaning | Content |
-|---|---|---|
-| Tableau de bord | Dashboard | Space freed, detected subjects, busy hours and statistics per camera |
-| Faux positifs | False positives | No subject detected |
-| À vérifier | To check | Uncertain detection, or image taken within seconds of one to keep |
-| À conserver | To keep | Subject detected |
-| Corbeille | Trash | Discarded files, which can be restored |
-| Journal | Log | Analyses, moves to the trash, deletions, alerts and changed settings |
+| Tab | Content |
+|---|---|
+| Dashboard | Analysis progress, space freed, detected subjects, busy hours and statistics per camera |
+| False positives | No subject detected |
+| To review | Uncertain detection, or image taken within seconds of one to keep |
+| To keep | Subject detected |
+| Trash | Discarded files, which can be restored |
+| Timeline | Number of files per day, analysed or waiting |
+| Log | Analyses, moves to the trash, deletions, alerts and changed settings |
 
-![Full dashboard](images/tableau-de-bord.png)
+![Full dashboard](images/en/tableau-de-bord.png)
+
+**Customise** lets you hide, move or widen each block of the dashboard. The layout is the same on all devices.
 
 ## Sort
 
-1. Look through **Faux positifs**. If an image should be kept, select it and mark it as to keep.
-2. Click **Tout mettre à la corbeille** (move all to the trash).
-3. Go to **À vérifier** and decide image by image.
+1. Look through **False positives**. If an image should be kept, select it and mark it as to keep.
+2. Click **Move all to trash**.
+3. Go to **To review** and decide image by image.
 
-![False positives tab](images/faux-positifs.png)
+![False positives tab](images/en/faux-positifs.png)
 
-Clicking an image selects it. Shift + click selects a range. **Agrandir** (enlarge) opens the viewer, which frames the detected subject:
+Clicking an image selects it. Shift + click selects a range. **Enlarge** opens the viewer, which frames the detected subject:
 
-![Viewer](images/visionneuse.png)
+![Viewer](images/en/visionneuse.png)
 
 | Key | Action in the viewer |
 |---|---|
@@ -38,14 +43,40 @@ Clicking an image selects it. Shift + click selects a range. **Agrandir** (enlar
 | Delete | Move to the trash |
 | Space | Play the video |
 
+## Group similar images
+
+In each list, **Group similar images** shows a single thumbnail per scene, with the number of images:
+
+![Grouped images, with one group unfolded](images/en/groupes.png)
+
+- Click that number to unfold the group, and **Fold** to close it.
+- Selecting the thumbnail selects the whole group.
+- In the viewer, an action only applies to the image on screen. The next image in the group takes its place.
+
+A group holds images from one camera, taken within a few days, that look alike and where TriCam sees the same subject, or nothing. A small detail may differ between two images in a group: unfold it if in doubt. After the update, images already analysed are grouped the first time you use this, which can take several minutes.
+
 ## Filter by subject
 
-In each list, **Sujet** (subject) shows only the images where TriCam sees a person (*Humain*), an animal (*Animal*), a vehicle (*Véhicule*) or nothing (*Rien*).
+In each list, **Subject** shows only the images where TriCam sees a person, an animal, a vehicle or nothing.
 
-![Filter by subject](images/filtre.gif)
+![Filter by subject](images/en/filtre.gif)
 
-- **Rien**: no subject reaches 5%. In *Faux positifs* and *À vérifier*, **Tout mettre à la corbeille** only discards the images shown by the filter.
-- In *Faux positifs*, **Humain** and **Animal** show the weak detections: this is where a missed subject is most likely to be.
+- **Nothing**: no subject reaches 5%. In *False positives* and *To review*, **Move all to trash** only discards the images shown by the filter.
+- In *False positives*, **Human** and **Animal** show the weak detections: this is where a missed subject is most likely to be.
+
+## See what has been analysed
+
+The **Timeline** tab shows how many files the cameras recorded each day, and which are analysed, waiting or in the trash:
+
+![Timeline of recordings](images/en/frise.png)
+
+1. Click a day, or drag across several. **View by hour** details the period.
+2. **Analyse what is waiting** handles this period first.
+3. **Analyse the period again** also rereads images already analysed, for example after changing the model.
+
+A requested period goes ahead of the other files, even outside the time slots. Images you classified and those in the trash do not change. A waiting file is not yet assigned to a camera. Permanently deleted files are no longer counted.
+
+The analysed percentage also appears at the top of the page during an analysis, and on the dashboard.
 
 ## The trash
 
@@ -53,73 +84,92 @@ The trash is the `.tricam-corbeille` folder, on the same share as the images. Th
 
 An "all" button only applies to the list on screen: images that arrived since stay in place.
 
-To automate, open *Réglages > Nettoyage* (settings, clean-up):
+To automate, open *Settings > Clean-up*:
 
-- **during the analysis**, immediately move images where nothing is detected to the trash (no subject reaches 5%); images analysed earlier are not affected;
+- move **images where nothing is detected** to the trash: no subject reaches 5%, or every detection is in an [ignored zone](#ignored-zones). Images already analysed are moved at the next analysis. A very recent image, or one with a neighbour still to analyse, waits a little;
 - **after each analysis**, move all false positives to the trash, weak detections included;
 - **delete** the content of the trash after a number of days.
 
- Images to check or to keep are never moved to the trash automatically.
+Images to review or to keep are never moved to the trash automatically.
 
 ## Tune the detection
 
-*Réglages > Détection* sets the subjects to keep and two thresholds:
+*Settings > Detection* sets the subjects to keep and two thresholds:
 
 - below the first (20% by default), the image is a false positive;
-- between the two, it is to check;
+- between the two, it is to review;
 - from the second (50% by default), it is to keep.
 
 Too many missed subjects? Lower the first threshold.
 
-### Thresholds adjusted from your corrections
+### Learning from your corrections
 
-![Settings, detection tab](images/reglages-detection.png)
+![Settings, detection tab](images/en/reglages-detection.png)
 
 TriCam remembers your corrections:
 
-- moving an image from *to keep* or *to check* to the trash counts it as a false positive;
+- moving an image from *to keep* or *to review* to the trash counts it as a false positive;
 - marking it as *to keep* confirms the subject;
 - restoring it from the trash cancels the correction.
 
-From ten corrections for the same subject, TriCam looks for the thresholds that would have made the fewest mistakes, separately for people, vehicles and animals. Images you leave in *À conserver* count as correct. The first threshold never goes above a subject you confirmed, nor above the second threshold chosen in the settings.
+It uses them in two ways, **camera by camera**.
 
-Each change is announced and recorded in the **Journal**. Alerts follow the new thresholds.
+**Mistakes that repeat.** Once you have rejected two similar detections in the same place, about ten minutes apart or more, the next ones drop one level: *to review* instead of *to keep*, or *false positive* instead of *to review*. Both the look and the place must match. A similar image you confirmed cancels this effect. Conversely, a weak detection that looks like two confirmed ones becomes *to review*.
 
-**Do not discard real detections in bulk to free space**: they would count as false positives. First untick **Ajuster ces seuils selon mes corrections** (adjust these thresholds from my corrections), or afterwards click **Oublier mes corrections** (forget my corrections).
+**The thresholds.** From ten corrections for the same subject on one camera, TriCam looks for the thresholds that would have made the fewest mistakes, separately for people, vehicles and animals. Cameras with fewer corrections share the same thresholds. Images you leave in *To keep* count as correct. The first threshold never goes above a subject you confirmed, nor above the second threshold chosen in the settings.
+
+Each change is announced and recorded in the **Log**. Alerts take this into account: a detection lowered to *to review* does not trigger one.
+
+**Do not discard real detections in bulk to free space**: they would count as false positives. First untick **Learn from my corrections, camera by camera**, or afterwards click **Forget my corrections**.
 
 ## Tune the analysis
 
-![Settings, analysis tab](images/reglages-analyse.png)
+![Settings, analysis tab](images/en/reglages-analyse.png)
 
-- **Plages horaires** (time slots): outside these hours, the automatic analysis pauses, then resumes where it stopped.
-- **Photos quasi identiques** (near-identical photos): in a burst, only the area that changes is analysed. If in doubt, the whole photo is.
-- **Vidéos**: about one frame per second is analysed, up to the first certain detection.
-- **Analyse approfondie** (deep analysis): zooms in on images without a certain detection. It finds partly hidden people, but takes up to three times longer.
-- **Modèle**: the fast model is about twice as fast, but less accurate.
+- **Time slots**: outside these hours, the automatic analysis pauses, then resumes where it stopped.
+- **Nearly identical photos**: in a burst, only the area that changes is analysed. If in doubt, the whole photo is.
+- **Videos**: about one frame per second is analysed, up to the first certain detection.
+- **Deep analysis**: zooms in on images without a certain detection. It finds partly hidden people, but takes up to three times longer.
+- **Model**: the fast model is about twice as fast, but less accurate.
 
 Supported formats: `.jpg`, `.jpeg`, `.png`, `.264`, `.265`, `.avi`, `.mp4`, `.mkv` and `.mov`.
 
 ## Name the cameras
 
-![Settings, cameras tab](images/reglages-cameras.png)
+![Settings, cameras tab](images/en/reglages-cameras.png)
 
 TriCam recognises cameras by file name and image size. If several cameras share both, it separates them by the name printed at the top left of the image. Two rows with the same name are merged.
 
+## Ignored zones
+
+A flag, a tree or a parked car is sometimes detected again and again in the same place. In *Settings > Cameras*, **Ignored zones** lets you outline that place for one camera:
+
+![Drawing ignored zones](images/en/zones.png)
+
+- Draw a rectangle on the image. You can move it, resize it by its corner, or adjust it with the keyboard.
+- A detection with at least half its area in a zone no longer counts. A subject elsewhere in the image still counts.
+- TriCam **suggests zones** with dashed lines: where you rejected at least three detections, and where the same object stayed still for several days. Nothing is added without your consent.
+- From an enlarged photo, **Ignore this spot…** outlines the detection directly.
+
+When you save, the camera's images are reclassified. Some are read again at the next analysis, to look for a subject the ignored object may have hidden. Deleting a zone restores the classification. Alerts take zones into account.
+
+A person walking through a zone is ignored too: draw tightly, and avoid places where people pass.
+
 ## Receive alerts
 
-![Settings, alerts tab](images/reglages-alertes.png)
+![Settings, alerts tab](images/en/reglages-alertes.png)
 
-*Réglages > Alertes* notifies a service when a subject is detected, for the cameras and hours you choose. **Envoyer un essai** (send a test) checks what you entered.
+*Settings > Alerts* notifies a service when a subject is detected, for the cameras and hours you choose. **Send a test** checks what you entered.
 
 | Service | What to fill in |
 |---|---|
-| Jeedom, scenario | Address, API key, scenario number. The scenario receives the tags `camera`, `sujet`, `date` and `heure`. |
+| Jeedom, scenario | Address, API key, scenario number. The scenario receives the tags `camera`, `sujet`, `date` and `heure`, always in French. |
 | Jeedom, command | Address, API key, command number. An action command receives `title` and `message`, an info command receives the text. |
 | ntfy | Topic address, for example `https://ntfy.sh/a-name-that-is-hard-to-guess`. On a public server, anyone who knows this name can read the alerts. |
 | Other | Address that receives JSON: `camera`, `subjects`, `text`, `taken`, `media` |
 
-Alert texts are in French. Only files less than one hour old trigger an alert, so the camera clocks must be right. TriCam looks for new files every two minutes by default, and the analysis takes a few seconds. Do not use it as an alarm system.
+Alert texts are in English if you choose English in *Settings > Appearance*, otherwise in French. Only files less than one hour old trigger an alert, so the camera clocks must be right. TriCam looks for new files every two minutes by default, and the analysis takes a few seconds. Do not use it as an alarm system.
 
 ## Follow what happens
 
-![Log](images/journal.png)
+![Log](images/en/journal.png)

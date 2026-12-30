@@ -13,7 +13,7 @@ def lib(tmp_path):
     (tmp_path / "img").mkdir()
     lib = L.Library(tmp_path / "img", tmp_path / "data", tmp_path)
     yield lib
-    lib.db.close()
+    lib.close()
 
 
 def add(lib, name, person=0.0, animal=0.0, gap=60):
@@ -46,7 +46,7 @@ def test_threshold_rises_after_rejections_only_for_that_subject(lib):
     assert kind(lib, more) == "keep"
     assert lib.trash(hedge[:9])["adjusted"] == []  # pas encore assez de corrections
     assert lib.trash(hedge[9:])["adjusted"]
-    limits = lib.limits()
+    limits = lib.limits(camera="c")
     assert limits["animal"][1] > .6 and limits["person"] == (.2, .5)
     # L'image douteuse passe à vérifier, jamais directement en faux positif.
     assert kind(lib, more) == "review" and kind(lib, cat) == "keep" and kind(lib, someone) == "keep"
@@ -56,13 +56,13 @@ def test_forget_and_switch_off(lib):
     ids = [add(lib, f"h{i}.jpg", animal=.6) for i in range(12)]
     lib.classify()
     lib.trash(ids)
-    assert lib.limits()["animal"] != (.2, .5)
+    assert lib.limits(camera="c")["animal"] != (.2, .5)
     lib.save_settings({"learn": False})
-    assert lib.limits()["animal"] == (.2, .5)
+    assert lib.limits(camera="c")["animal"] == (.2, .5)
     lib.save_settings({"learn": True})
-    assert lib.limits()["animal"] != (.2, .5)
+    assert lib.limits(camera="c")["animal"] != (.2, .5)
     lib.forget_corrections()
-    assert lib.limits()["animal"] == (.2, .5) and lib.corrections()["rejected"] == 0
+    assert lib.limits(camera="c")["animal"] == (.2, .5) and lib.corrections()["rejected"] == 0
 
 
 def test_restore_cancels_the_correction(lib):
@@ -70,7 +70,7 @@ def test_restore_cancels_the_correction(lib):
     lib.classify()
     lib.trash(ids)
     lib.restore(ids)
-    assert lib.corrections()["rejected"] == 0 and lib.limits()["animal"] == (.2, .5)
+    assert lib.corrections()["rejected"] == 0 and lib.limits(camera="c")["animal"] == (.2, .5)
 
 
 def test_automatic_trash_teaches_nothing(lib):
@@ -84,10 +84,10 @@ def test_corrections_survive_final_deletion(lib):
     ids = [add(lib, f"h{i}.jpg", animal=.6) for i in range(12)]
     lib.classify()
     lib.trash(ids)
-    limits = lib.limits()
+    limits = lib.limits(camera="c")
     lib.purge(ids)
     lib.learn()
-    assert lib.limits() == limits != {}
+    assert lib.limits(camera="c") == limits != {}
 
 
 def test_low_threshold_never_hides_a_confirmed_subject():
@@ -112,4 +112,4 @@ def test_older_catalogue_gets_the_new_column(tmp_path):
     lib = L.Library(tmp_path, tmp_path / "data", tmp_path)
     lib.classify()
     assert lib.list("review", subject="person")["count"] == 1
-    lib.db.close()
+    lib.close()

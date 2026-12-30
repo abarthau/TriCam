@@ -4,18 +4,25 @@
 
 *Les scènes sont dessinées et les résultats fictifs.*
 
+## Langue
+
+TriCam existe en français et en anglais, et suit la langue de votre navigateur. Le bouton en haut de la page, ou *Réglages > Apparence*, fixe la langue pour tous les appareils. Survolez un bouton ou un réglage pour lire ce qu'il fait.
+
 ## Les onglets
 
 | Onglet | Contenu |
 |---|---|
-| Tableau de bord | Espace libéré, sujets détectés, heures de passage et statistiques par caméra |
+| Tableau de bord | Avancement de l'analyse, espace libéré, sujets détectés, heures de passage et statistiques par caméra |
 | Faux positifs | Aucun sujet détecté |
 | À vérifier | Détection incertaine, ou image prise à quelques secondes d'une image à conserver |
 | À conserver | Sujet détecté |
 | Corbeille | Fichiers écartés, restaurables |
+| Frise | Nombre de fichiers par jour, analysés ou en attente |
 | Journal | Analyses, mises à la corbeille, suppressions, alertes et réglages modifiés |
 
 ![Tableau de bord complet](images/tableau-de-bord.png)
+
+**Personnaliser** permet de masquer, déplacer ou élargir chaque bloc du tableau de bord. La disposition est la même sur tous les appareils.
 
 ## Trier
 
@@ -36,6 +43,18 @@ Un clic sur une image la sélectionne. Maj + clic sélectionne une série. **Agr
 | Suppr | Mettre à la corbeille |
 | Espace | Lire la vidéo |
 
+## Regrouper les images semblables
+
+Dans chaque liste, **Regrouper les semblables** affiche une seule vignette par scène, avec le nombre d'images :
+
+![Images regroupées, un groupe déplié](images/groupes.png)
+
+- Cliquez sur ce nombre pour déplier le groupe, et sur **Replier** pour le refermer.
+- Sélectionner la vignette sélectionne tout le groupe.
+- Dans la visionneuse, une action ne porte que sur l'image affichée. L'image suivante du groupe prend sa place.
+
+Un groupe réunit des images d'une même caméra, prises à quelques jours d'intervalle, de même aspect et où TriCam voit le même sujet, ou rien. Un petit détail peut distinguer deux images d'un groupe : dépliez-le en cas de doute. Après la mise à jour, les images déjà analysées sont regroupées à la première utilisation, ce qui peut prendre plusieurs minutes.
+
 ## Filtrer par sujet
 
 Dans chaque liste, **Sujet** affiche seulement les images où TriCam voit un humain, un animal, un véhicule, ou rien.
@@ -45,6 +64,20 @@ Dans chaque liste, **Sujet** affiche seulement les images où TriCam voit un hum
 - **Rien** : aucun sujet n'atteint 5 %. Dans *Faux positifs* et *À vérifier*, **Tout mettre à la corbeille** n'écarte que les images affichées par le filtre.
 - Dans *Faux positifs*, **Humain** et **Animal** montrent les détections faibles : c'est là qu'un sujet manqué a le plus de chances de se trouver.
 
+## Voir ce qui est analysé
+
+L'onglet **Frise** montre combien de fichiers les caméras ont enregistrés chaque jour, et lesquels sont analysés, en attente ou à la corbeille :
+
+![Frise des enregistrements](images/frise.png)
+
+1. Cliquez sur un jour, ou glissez sur plusieurs. **Voir par heure** détaille la période.
+2. **Analyser ce qui attend** traite d'abord cette période.
+3. **Réanalyser la période** relit aussi les images déjà analysées, par exemple après un changement de modèle.
+
+Une période demandée passe devant les autres fichiers, même hors des plages horaires. Les images que vous avez classées et celles de la corbeille ne changent pas. Un fichier en attente n'est pas encore attribué à une caméra. Les fichiers supprimés définitivement ne sont plus comptés.
+
+Le pourcentage analysé s'affiche aussi en haut de la page pendant une analyse, et dans le tableau de bord.
+
 ## La corbeille
 
 La corbeille est le dossier `.tricam-corbeille`, sur le même partage que les images. L'arborescence d'origine y est conservée. **L'espace disque n'est libéré que lorsqu'elle est vidée**, et cette suppression est définitive.
@@ -53,7 +86,7 @@ Un bouton « Tout… » ne concerne que la liste affichée : les images arrivée
 
 Pour automatiser, ouvrez *Réglages > Nettoyage* :
 
-- **pendant l'analyse**, mettre aussitôt à la corbeille les images où rien n'est détecté (aucun sujet n'atteint 5 %) ; les images analysées auparavant ne sont pas concernées ;
+- mettre à la corbeille les **images où rien n'est détecté** : aucun sujet n'atteint 5 %, ou toutes les détections sont dans une [zone à ignorer](#zones-à-ignorer). Les images déjà analysées partent à l'analyse suivante. Une image très récente, ou dont une voisine reste à analyser, attend un peu ;
 - **après chaque analyse**, mettre à la corbeille tous les faux positifs, détections faibles comprises ;
 - **supprimer** le contenu de la corbeille après un certain nombre de jours.
 
@@ -69,7 +102,7 @@ Pour automatiser, ouvrez *Réglages > Nettoyage* :
 
 Trop de sujets manqués ? Baissez le premier seuil.
 
-### Seuils ajustés selon vos corrections
+### Apprentissage selon vos corrections
 
 ![Réglages, onglet Détection](images/reglages-detection.png)
 
@@ -79,11 +112,15 @@ TriCam retient vos corrections :
 - la marquer *à conserver* confirme le sujet ;
 - la restaurer depuis la corbeille annule la correction.
 
-À partir de dix corrections pour un même sujet, TriCam cherche les seuils qui auraient fait le moins d'erreurs, séparément pour les personnes, les véhicules et les animaux. Les images que vous laissez dans *À conserver* comptent comme justes. Le premier seuil ne dépasse jamais un sujet que vous avez confirmé, ni le second seuil choisi dans les réglages.
+Il s'en sert de deux façons, **caméra par caméra**.
 
-Chaque changement est annoncé et noté dans le **Journal**. Les alertes suivent les nouveaux seuils.
+**Les erreurs qui se répètent.** Quand vous avez écarté deux détections semblables au même endroit, à une dizaine de minutes d'intervalle ou plus, les suivantes baissent d'un cran : *à vérifier* au lieu de *à conserver*, ou *faux positif* au lieu de *à vérifier*. L'aspect et l'endroit doivent tous deux correspondre. Une image semblable que vous avez confirmée annule cet effet. À l'inverse, une détection faible qui ressemble à deux autres confirmées passe *à vérifier*.
 
-**Pour faire de la place, n'écartez pas en masse de vraies détections** : elles passeraient pour des faux positifs. Décochez d'abord **Ajuster ces seuils selon mes corrections**, ou cliquez ensuite sur **Oublier mes corrections**.
+**Les seuils.** À partir de dix corrections pour un même sujet sur une caméra, TriCam cherche les seuils qui auraient fait le moins d'erreurs, séparément pour les personnes, les véhicules et les animaux. Les caméras moins corrigées partagent les mêmes seuils. Les images que vous laissez dans *À conserver* comptent comme justes. Le premier seuil ne dépasse jamais un sujet que vous avez confirmé, ni le second seuil choisi dans les réglages.
+
+Chaque changement est annoncé et noté dans le **Journal**. Les alertes en tiennent compte : une détection qui baisse à *à vérifier* n'en déclenche pas.
+
+**Pour faire de la place, n'écartez pas en masse de vraies détections** : elles passeraient pour des faux positifs. Décochez d'abord **Apprendre de mes corrections, caméra par caméra**, ou cliquez ensuite sur **Oublier mes corrections**.
 
 ## Régler l'analyse
 
@@ -103,6 +140,21 @@ Formats lus : `.jpg`, `.jpeg`, `.png`, `.264`, `.265`, `.avi`, `.mp4`, `.mkv` et
 
 TriCam reconnaît les caméras au nom des fichiers et à la taille des images. Si plusieurs caméras partagent les deux, il les sépare d'après le nom incrusté en haut à gauche de l'image. Deux lignes de même nom sont réunies.
 
+## Zones à ignorer
+
+Un drapeau, un arbre ou une voiture garée est parfois détecté sans cesse au même endroit. Dans *Réglages > Caméras*, **Zones à ignorer** permet d'entourer cet endroit pour une caméra :
+
+![Dessin des zones à ignorer](images/zones.png)
+
+- Tracez un rectangle sur l'image. Il se déplace, s'agrandit par son coin et se règle aussi au clavier.
+- Une détection dont au moins la moitié est dans une zone ne compte plus. Un sujet ailleurs sur l'image compte toujours.
+- TriCam **propose des zones** en pointillés : là où vous avez écarté au moins trois détections, et là où un même objet est resté immobile plusieurs jours. Rien n'est ajouté sans votre accord.
+- Depuis une photo agrandie, **Ignorer cet endroit…** entoure directement la détection.
+
+À l'enregistrement, les images de la caméra sont reclassées. Certaines sont relues à l'analyse suivante, pour chercher un sujet que l'objet ignoré aurait masqué. Supprimer une zone rétablit le classement. Les alertes tiennent compte des zones.
+
+Une personne qui passe dans une zone est ignorée aussi : dessinez au plus juste, et évitez les lieux de passage.
+
 ## Recevoir des alertes
 
 ![Réglages, onglet Alertes](images/reglages-alertes.png)
@@ -116,7 +168,7 @@ TriCam reconnaît les caméras au nom des fichiers et à la taille des images. S
 | ntfy | Adresse du sujet, par exemple `https://ntfy.sh/un-nom-difficile-a-deviner`. Sur un serveur public, toute personne qui connaît ce nom lit les alertes. |
 | Autre | Adresse qui reçoit un JSON : `camera`, `subjects`, `text`, `taken`, `media` |
 
-Seuls les fichiers de moins d'une heure déclenchent une alerte : l'heure des caméras doit donc être juste. TriCam cherche les nouveaux fichiers toutes les deux minutes par défaut, et l'analyse prend quelques secondes. N'en faites pas un système d'alarme.
+Le texte des alertes est en français, ou en anglais si vous choisissez English dans *Réglages > Apparence*. Seuls les fichiers de moins d'une heure déclenchent une alerte : l'heure des caméras doit donc être juste. TriCam cherche les nouveaux fichiers toutes les deux minutes par défaut, et l'analyse prend quelques secondes. N'en faites pas un système d'alarme.
 
 ## Suivre ce qui se passe
 

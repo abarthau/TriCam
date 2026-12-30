@@ -229,7 +229,7 @@ def lib2(tmp_path, monkeypatch):
         (tmp_path / d).mkdir(parents=True)
     lib = L.Library(tmp_path / "img", tmp_path / "data", tmp_path, tmp_path / "sources")
     yield lib
-    lib.db.close()
+    lib.close()
 
 
 def test_extra_folder_whole_life(lib2):

@@ -6,10 +6,11 @@ import secrets
 import threading
 import time
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi import Body, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -46,6 +47,16 @@ def start_scan(quick=False, forced=False):
 
     threading.Thread(target=work, daemon=True).start()
     return True
+
+
+def start_urgent():
+    """Analyse la période demandée : par l'analyse en cours s'il y en a une, sinon par une analyse à part."""
+    def work():
+        while library._urgent:
+            if not library.scan(urgent=True):
+                time.sleep(1)
+
+    threading.Thread(target=work, daemon=True).start()
 
 
 async def scheduler():
@@ -186,6 +197,7 @@ class Settings(BaseModel):
     watch_minutes: int = Field(2, ge=0, le=60)
     alerts: list[Alert] = Field([], max_length=20)
     learn: bool = True
+    language: Literal["auto", "fr", "en"] = "auto"
 
 
 def resolve(sel: Selection, tabs):
@@ -217,7 +229,56 @@ def stats():
 
 @app.get("/api/dashboard")
 def dashboard(days: int = Query(30, ge=0, le=3660), camera: str | None = None):
-    return library.dashboard(days, camera)
+    return {**library.dashboard(days, camera), "layout": library.layout()}
+
+
+class Block(BaseModel):
+    id: str = Field(pattern=r"^[a-z]{1,20}$")
+    on: bool = True
+    wide: bool = False
+
+
+@app.put("/api/dashboard")
+def put_layout(blocks: Annotated[list[Block], Body(max_length=40)]):
+    library.set_layout([b.model_dump() for b in blocks])
+    return library.layout()
+
+
+def instants(start, end):
+    """Début et fin d'une période, à l'heure de l'installation. La minute de fin est comprise."""
+    try:
+        a, b = start.timestamp(), end.timestamp() + 60
+    except (OSError, OverflowError, ValueError):
+        raise HTTPException(400, "Période incorrecte.") from None
+    if a >= b:
+        raise HTTPException(400, "Période incorrecte.")
+    return a, b
+
+
+@app.get("/api/timeline")
+def timeline(by: Literal["month", "day", "hour"] = "day", start: datetime | None = None, end: datetime | None = None):
+    return library.timeline(by, *(instants(start, end) if start and end else (None, None)))
+
+
+@app.get("/api/period")
+def period(start: datetime, end: datetime):
+    return library.period(*instants(start, end))
+
+
+class Period(BaseModel):
+    start: datetime
+    end: datetime
+    everything: bool = False
+
+
+@app.post("/api/period/scan")
+def scan_period(body: Period):
+    try:
+        count = library.reanalyse(*instants(body.start, body.end), body.everything)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    start_urgent()
+    return {"count": count}
 
 
 @app.get("/api/events")
@@ -238,8 +299,9 @@ def version_check():
 
 @app.get("/api/images")
 def images(tab: Tab, camera: str | None = None, folder: str | None = None, offset: int = 0, limit: int = 100,
-           media: Literal["image", "video"] | None = None, subject: Subject | None = None):
-    return library.list(tab, camera, folder, max(0, offset), min(max(1, limit), 500), media, subject)
+           media: Literal["image", "video"] | None = None, subject: Subject | None = None,
+           grouped: bool = False, batch: int | None = None):
+    return library.list(tab, camera, folder, max(0, offset), min(max(1, limit), 500), media, subject, grouped, batch)
 
 
 @app.get("/api/thumb/{image_id}")
@@ -286,6 +348,24 @@ def rename_cameras(names: dict[str, str]):
     return library.rename_cameras(names)
 
 
+class Zones(BaseModel):
+    camera: str = Field(max_length=200)
+    zones: list[tuple[float, float, float, float]] = Field(max_length=20)
+
+
+@app.get("/api/zones")
+def get_zones(camera: str):
+    return library.zone_info(camera)
+
+
+@app.put("/api/zones")
+def put_zones(body: Zones):
+    try:
+        return {"changed": library.set_zones(body.camera, body.zones)}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
 @app.get("/api/folders")
 def folders(path: str = ""):
     try:
@@ -298,7 +378,8 @@ def folders(path: str = ""):
 def test_alert(body: Alert):
     try:
         alert = library.with_key(body.model_dump(by_alias=True))
-        notify.send(alert, "Essai TriCam", time.time(), alert["subjects"])
+        language = library.settings()["language"]
+        notify.send(alert, "TriCam test" if language == "en" else "Essai TriCam", time.time(), alert["subjects"], language=language)
     except ValueError as exc:
         raise HTTPException(400, f"Échec : {exc}")
     return {"ok": True}

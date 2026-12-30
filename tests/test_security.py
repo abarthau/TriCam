@@ -26,7 +26,7 @@ def client(tmp_path, monkeypatch):
     c = TestClient(main.app)
     c.waits = waits
     yield c
-    main.library.db.close()
+    main.library.close()
 
 
 def test_headers_on_every_answer(client):
@@ -53,7 +53,7 @@ def test_page_code():
     assert not re.search(r"\beval\(|new Function|document\.write|document\.domain|openDatabase|document\.cookie|postMessage|<iframe", SCRIPTS)
     assert SCRIPTS.count("innerHTML") == 1  # svg(), appelée seulement avec des dessins fixes
     assert SCRIPTS.count("target: '_blank'") == SCRIPTS.count("rel: 'noopener noreferrer'") == 1
-    assert set(re.findall(r"localStorage\.\w+\('([^']+)'", SCRIPTS)) == {"tricam-look"}
+    assert set(re.findall(r"localStorage\.\w+\('([^']+)'", SCRIPTS)) == {"tricam-look", "tricam-grouped"}
     assert all(p.read_text("utf8").startswith("'use strict'") for p in STATIC.glob("*.js"))
 
 
@@ -66,7 +66,7 @@ def test_folder_browser_stays_in_place(tmp_path):
     for path in ("..", "../sources-privees", "jardin/../../img", str(tmp_path), "absent"):
         with pytest.raises(ValueError):
             lib.subfolders(path)
-    lib.db.close()
+    lib.close()
 
 
 def test_errors_do_not_show_internal_paths(caplog):

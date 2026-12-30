@@ -1,9 +1,9 @@
 'use strict'
 // Réglages, répartis en onglets.
-const form = $('form'), panes = [...form.querySelectorAll('.pane')], TEXT_FIELDS = ['model', 'theme', 'thumb_size', 'engine']
+const form = $('form'), panes = [...form.querySelectorAll('.pane')], TEXT_FIELDS = ['model', 'theme', 'thumb_size', 'engine', 'language']
 const sTabs = panes.map((p, i) => {
   p.id = `pane${i}`; p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-label', p.dataset.name)
-  const b = el('button', {type: 'button', textContent: p.dataset.name, onclick: () => openPane(i)})
+  const b = face(el('button', {type: 'button', onclick: () => openPane(i)}), p.dataset.symbol, p.dataset.name)
   b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', p.id)
   b.onkeydown = e => {
     const d = {ArrowRight: 1, ArrowLeft: -1}[e.key]
@@ -20,22 +20,24 @@ $('skins').append(...Object.entries(SKINS).map(([k, [name]]) => {
   const input = el('input', {type: 'radio', name: 'theme', value: k})
   const mini = svg(`<rect width="130" height="62" class="p-bg"/><rect x="10" y="9" width="46" height="6" rx="3" class="p-accent"/><rect x="10" y="22" width="70" height="31" rx="5" class="p-card"/><rect x="17" y="29" width="38" height="4" rx="2" class="p-ink"/><rect x="17" y="38" width="52" height="4" rx="2" class="p-dim"/><rect x="90" y="36" width="8" height="17" rx="2" class="p-false"/><rect x="101" y="28" width="8" height="25" rx="2" class="p-review"/><rect x="112" y="22" width="8" height="31" rx="2" class="p-keep"/>`, '0 0 130 62', '')
   mini.dataset.skin = k; mini.dataset.mode = skinMode(k)
-  return el('label', {className: 'skin'}, input, mini, el('span', {textContent: name}))
+  return el('label', {className: 'skin'}, input, mini, el('span', {textContent: T(name)}))
 }))
-const showLevels = () => { for (const k of ['low', 'high']) $(k + 'Out').textContent = Math.round(form[k].value * 100) + ' %' }
+const showLevels = () => { for (const k of ['low', 'high']) $(k + 'Out').textContent = pct(Math.round(form[k].value * 100)) }
 form.low.oninput = () => { if (+form.high.value < +form.low.value) form.high.value = form.low.value; showLevels() }
 form.high.oninput = () => { if (+form.low.value > +form.high.value) form.low.value = form.high.value; showLevels() }
-const GROUPS = {person: 'Personne', vehicle: 'Véhicule', animal: 'Animal'}
+const GROUPS = {person: T('Personne'), vehicle: T('Véhicule'), animal: T('Animal')}
 function showLearned(c) {
-  const pc = v => `${Math.round(v * 100)} %`, n = c.rejected + c.confirmed
+  const pc = v => pct(Math.round(v * 100)), n = c.rejected + c.confirmed
   const changed = Object.keys(GROUPS).filter(g => c.limits[g].join() !== c.base.join())
   $('learned').replaceChildren(
-    el('p', {className: 'help', textContent: n ? `Corrections retenues : ${nf.format(c.rejected)} faux positif${c.rejected > 1 ? 's' : ''}, ${nf.format(c.confirmed)} sujet${c.confirmed > 1 ? 's' : ''} confirmé${c.confirmed > 1 ? 's' : ''}.${changed.length ? '' : ` Un seuil change à partir de ${c.minimum} corrections pour un même sujet, si cela réduit les erreurs.`}` : `Aucune correction pour l'instant. Il en faut ${c.minimum} pour un même sujet.`}),
-    ...changed.map(g => el('div', {className: 'line'}, el('b', {textContent: GROUPS[g]}), el('span', {textContent: `à vérifier dès ${pc(c.limits[g][0])}, à conserver dès ${pc(c.limits[g][1])}`}))),
-    ...(n ? [smallButton('Oublier mes corrections', async () => {
-      if (!await ask('Oublier vos corrections ?', 'Les seuils des réglages seront rétablis et les images reclassées.', 'Oublier', true)) return
+    el('p', {className: 'help', textContent: n ? T('Corrections retenues : {a}, {b}.', {a: P(c.rejected, '{n} faux positif', '{n} faux positifs'), b: P(c.confirmed, '{n} sujet confirmé', '{n} sujets confirmés')}) + (changed.length || c.cameras.length ? '' : ' ' + T('Un seuil change à partir de {n} corrections pour un même sujet, si cela réduit les erreurs.', {n: c.minimum})) : T("Aucune correction pour l'instant. Il en faut {n} pour un même sujet.", {n: c.minimum})}),
+    ...changed.map(g => el('div', {className: 'line'}, el('b', {textContent: GROUPS[g]}), el('span', {textContent: T('à vérifier dès {a}, à conserver dès {b}', {a: pc(c.limits[g][0]), b: pc(c.limits[g][1])})}))),
+    ...c.cameras.flatMap(m => [...Object.entries(m.limits).map(([g, l]) => [`${m.name}, ${GROUPS[g]}`, T('à vérifier dès {a}, à conserver dès {b}', {a: pc(l[0]), b: pc(l[1])})]),
+      ...(m.alike ? [[m.name, P(m.alike, '{n} image comparée à vos corrections', '{n} images comparées à vos corrections')]] : [])]).map(([a, b]) => el('div', {className: 'line'}, el('b', {textContent: a}), el('span', {textContent: b}))),
+    ...(n ? [smallButton(T('Oublier mes corrections'), async () => {
+      if (!await ask(T('Oublier vos corrections ?'), T('Les seuils des réglages seront rétablis et les images reclassées.'), T('Oublier'), true, 'undo')) return
       showLearned(await api('corrections', 'DELETE')); await refresh(); await load()
-    })] : []))
+    }, '', 'undo', T('Revenir aux seuils choisis ci-dessus'))] : []))
 }
 // Aperçu immédiat de l'apparence ; Annuler ou Échap revient au choix enregistré.
 const previewLook = () => showLook({theme: form.theme.value, thumb_size: form.thumb_size.value})
@@ -47,7 +49,7 @@ $('settingsBtn').onclick = guard(async () => {
   showLearned(await api('corrections'))
   for (const [k, v] of Object.entries(cfg)) if (form[k]) form[k].type === 'checkbox' ? form[k].checked = v : form[k].value = v
   draft = {scan_hours: cfg.scan_hours, folders: cfg.folders, alerts: cfg.alerts}
-  $('engineInfo').textContent = stats.scan.engine ? `Utilisé en ce moment : ${stats.scan.engine}.` : "Le moteur choisi s'affichera ici après la prochaine analyse."
+  $('engineInfo').textContent = stats.scan.engine ? T('Utilisé en ce moment : {engine}.', {engine: S(stats.scan.engine)}) : T("Le moteur choisi s'affichera ici après la prochaine analyse.")
   $('videoInfo').hidden = stats.video_support
   showHours(); showCameras(cams); showFolders(); showAlerts(); await browse('')
   $('formError').textContent = ''; showLevels(); openPane(0); $('settings').showModal()
@@ -63,7 +65,7 @@ form.onsubmit = async e => {
   try {
     saveLook(await api('settings', 'PUT', body))
     if (Object.keys(names).length) await api('cameras', 'PUT', names)
-    $('settings').close(); toast('Réglages enregistrés.'); await refresh(); await load()
+    $('settings').close(); toast(T('Réglages enregistrés.')); await refresh(); await load(); followLanguage()
   } catch (err) { $('formError').textContent = err.message }
 }
 
@@ -73,18 +75,18 @@ let draft = {scan_hours: [], folders: [], alerts: []}
 const field = (type, value, set, props = {}) => {
   const i = el('input', {type, value, ...props}); i.oninput = () => set(i.value); return i
 }
-const smallButton = (text, onclick, label) => {
-  const b = el('button', {type: 'button', textContent: text, onclick: guard(onclick)}); if (label) b.setAttribute('aria-label', label); return b
+const smallButton = (text, onclick, label, symbol, tip) => {
+  const b = tipped(button(text, onclick, '', symbol), tip || label); b.type = 'button'; if (label) b.setAttribute('aria-label', label); return b
 }
-const timeRange = o => [' de ', field('time', o.from, v => { o.from = v }, {required: true, ariaLabel: 'Début'}), ' à ', field('time', o.to, v => { o.to = v }, {required: true, ariaLabel: 'Fin'})]
+const timeRange = o => [T(' de '), field('time', o.from, v => { o.from = v }, {required: true, ariaLabel: T('Début')}), T(' à '), field('time', o.to, v => { o.to = v }, {required: true, ariaLabel: T('Fin')})]
 
 function showHours() {
   $('hours').replaceChildren(...draft.scan_hours.map((h, i) => el('div', {className: 'line'}, el('span', {}, ...timeRange(h)),
-    smallButton('Retirer', () => { draft.scan_hours.splice(i, 1); showHours() }, `Retirer la plage ${i + 1}`))))
+    smallButton(T('Retirer'), () => { draft.scan_hours.splice(i, 1); showHours() }, T('Retirer la plage {n}', {n: i + 1}), 'cross'))))
   $('addHours').hidden = draft.scan_hours.length >= 6
   $('hoursHelp').textContent = draft.scan_hours.length
-    ? "Hors de ces plages, l'analyse se met en pause puis reprend où elle en était. « Analyser maintenant » fonctionne toujours."
-    : "Aucune plage : l'analyse a lieu à toute heure."
+    ? T("Hors de ces plages, l'analyse se met en pause puis reprend où elle en était. « Analyser maintenant » fonctionne toujours.")
+    : T("Aucune plage : l'analyse a lieu à toute heure.")
 }
 $('addHours').onclick = () => { draft.scan_hours.push({from: '22:00', to: '06:00'}); showHours() }
 
@@ -92,40 +94,41 @@ function showCameras(cams) {
   $('cams').replaceChildren(...cams.map(c => {
     const input = el('input', {type: 'text', maxLength: 60, placeholder: c.source, defaultValue: c.name, value: c.name})
     input.dataset.source = c.source
-    return el('label', {className: 'cam'}, c.sample ? el('img', {src: `api/thumb/${c.sample.id}?v=${c.sample.taken}-${c.sample.id}`, alt: ''}) : el('span'),
-      el('span', {}, input, el('small', {textContent: `${c.source} · ${nf.format(c.count)} fichier${c.count > 1 ? 's' : ''}`})))
+    return tipped(el('label', {className: 'cam'}, c.sample ? el('img', {src: `api/thumb/${c.sample.id}?v=${c.sample.taken}-${c.sample.id}`, alt: ''}) : el('span'),
+      el('span', {}, input, el('small', {textContent: `${c.source} · ${P(c.count, '{n} fichier', '{n} fichiers')}`}),
+        smallButton(c.zones ? T('Zones à ignorer ({n})', {n: c.zones}) : T('Zones à ignorer'), () => openZones(c.name || c.source), '', 'mask', T("Endroits de l'image où une détection est toujours un faux positif")))), T('Nom affiché dans les listes, les graphiques et les alertes'))
   }))
-  if (!cams.length) $('cams').append(el('p', {textContent: 'Les caméras apparaîtront après la première analyse.'}))
+  if (!cams.length) $('cams').append(el('p', {textContent: T('Les caméras apparaîtront après la première analyse.')}))
 }
 
 function showFolders() {
-  $('folderList').replaceChildren(el('div', {className: 'line'}, el('b', {textContent: 'Répertoire principal'})), ...draft.folders.map((f, i) => el('div', {className: 'line'}, el('b', {textContent: f}),
-    smallButton('Retirer', async () => { draft.folders.splice(i, 1); showFolders(); await browse('') }, `Retirer ${f}`))))
+  $('folderList').replaceChildren(el('div', {className: 'line'}, el('b', {textContent: T('Répertoire principal')})), ...draft.folders.map((f, i) => el('div', {className: 'line'}, el('b', {textContent: f}),
+    smallButton(T('Retirer'), async () => { draft.folders.splice(i, 1); showFolders(); await browse('') }, T('Retirer {name} de TriCam, sans toucher aux fichiers', {name: f}), 'cross'))))
 }
 async function browse(path) {
   const r = await api('folders?' + new URLSearchParams({path})), box = $('browser')
-  if (!r.available) return box.replaceChildren(el('p', {className: 'help', textContent: "Pour ajouter un répertoire, montez-le d'abord dans la stack sous /sources, par exemple « /volume1/cameras:/sources/cameras ». La marche à suivre est dans le guide d'installation."}))
+  if (!r.available) return box.replaceChildren(el('p', {className: 'help', textContent: T("Pour ajouter un répertoire, montez-le d'abord dans la stack sous /sources, par exemple « /volume1/cameras:/sources/cameras ». La marche à suivre est dans le guide d'installation.")}))
   const up = path.split('/').slice(0, -1).join('/'), join = n => path ? `${path}/${n}` : n
   const covered = p => draft.folders.some(f => `${p}/`.startsWith(`${f}/`) || `${f}/`.startsWith(`${p}/`))
-  box.replaceChildren(el('fieldset', {}, el('legend', {textContent: `Répertoires disponibles${path ? ` dans ${path}` : ''}`}),
-    ...(path ? [smallButton('← Remonter', () => browse(up))] : []),
+  box.replaceChildren(el('fieldset', {}, el('legend', {textContent: path ? T('Répertoires disponibles dans {path}', {path}) : T('Répertoires disponibles')}),
+    ...(path ? [smallButton(T('Remonter'), () => browse(up), '', 'up', T('Revenir au répertoire parent'))] : []),
     ...r.folders.map(n => el('div', {className: 'line'}, el('span', {textContent: n}), el('span', {},
-      smallButton('Ouvrir', () => browse(join(n)), `Ouvrir ${n}`), ' ',
-      ...(covered(join(n)) ? [] : [smallButton('Ajouter', async () => { draft.folders.push(join(n)); showFolders(); await browse(path) }, `Ajouter ${n}`)])))),
-    ...(r.folders.length ? [] : [el('p', {className: 'help', textContent: 'Aucun sous-répertoire.'})])))
+      smallButton(T('Ouvrir'), () => browse(join(n)), T('Ouvrir {name}', {name: n}), 'folder'), ' ',
+      ...(covered(join(n)) ? [] : [smallButton(T('Ajouter'), async () => { draft.folders.push(join(n)); showFolders(); await browse(path) }, T('Ajouter {name}', {name: n}), 'plus')])))),
+    ...(r.folders.length ? [] : [el('p', {className: 'help', textContent: T('Aucun sous-répertoire.')})])))
 }
 
 const ALERT_KINDS = {
-  jeedom_scenario: ['Jeedom : lancer un scénario', 'Adresse de Jeedom', 'http://192.168.1.10', 'Clé API', 'Numéro du scénario'],
-  jeedom_cmd: ['Jeedom : exécuter une commande', 'Adresse de Jeedom', 'http://192.168.1.10', 'Clé API', 'Numéro de la commande'],
-  ntfy: ['ntfy : notification sur téléphone', 'Adresse du sujet', 'https://ntfy.sh/mon-sujet-secret', 'Jeton (facultatif)'],
-  webhook: ['Autre service (webhook JSON)', 'Adresse', 'http://192.168.1.10:1880/tricam', 'Jeton (facultatif)'],
+  jeedom_scenario: [T('Jeedom : lancer un scénario'), T('Adresse de Jeedom'), 'http://192.168.1.10', T('Clé API'), T('Numéro du scénario')],
+  jeedom_cmd: [T('Jeedom : exécuter une commande'), T('Adresse de Jeedom'), 'http://192.168.1.10', T('Clé API'), T('Numéro de la commande')],
+  ntfy: [T('ntfy : notification sur téléphone'), T('Adresse du sujet'), 'https://ntfy.sh/mon-sujet-secret', T('Jeton (facultatif)')],
+  webhook: [T('Autre service (webhook JSON)'), T('Adresse'), 'http://192.168.1.10:1880/tricam', T('Jeton (facultatif)')],
 }
 function showAlerts(openId) {
   $('addAlert').hidden = draft.alerts.length >= 20
   $('alertList').replaceChildren(...draft.alerts.map((a, i) => {
     const [, urlLabel, urlHint, keyLabel, targetLabel] = ALERT_KINDS[a.kind]
-    const head = el('summary', {textContent: `${a.name || 'Sans nom'}${a.enabled ? '' : ' (désactivée)'}`})
+    const head = el('summary', {textContent: (a.name || T('Sans nom')) + (a.enabled ? '' : ` ${T('(désactivée)')}`)})
     const check = (text, on, set) => { const c = el('input', {type: 'checkbox', checked: on}); c.onchange = () => set(c.checked); return el('label', {className: 'inline'}, c, ` ${text}`) }
     const toggle = (list, v) => on => { on ? a[list].push(v) : a[list] = a[list].filter(x => x !== v) }
     const kind = el('select', {}, ...Object.entries(ALERT_KINDS).map(([k, v]) => el('option', {value: k, textContent: v[0], selected: k === a.kind})))
@@ -133,25 +136,25 @@ function showAlerts(openId) {
     const row = (text, ...x) => el('label', {className: 'row2'}, el('span', {textContent: text}), ...x)
     const result = el('span', {role: 'status'})
     const box = el('details', {className: 'alert', open: a.id === openId}, head,
-      check('Active', a.enabled, v => { a.enabled = v }),
-      row('Nom', field('text', a.name, v => { a.name = v; head.textContent = v || 'Sans nom' }, {required: true, maxLength: 40})),
-      row('Service', kind),
+      check(T('Active'), a.enabled, v => { a.enabled = v }),
+      row(T('Nom'), field('text', a.name, v => { a.name = v; head.textContent = v || T('Sans nom') }, {required: true, maxLength: 40})),
+      row(T('Service'), kind),
       row(urlLabel, field('url', a.url, v => { a.url = v }, {required: true, placeholder: urlHint, pattern: 'https?://.+'})),
-      row(keyLabel, field('password', a.key, v => { a.key = v }, {autocomplete: 'new-password', placeholder: a.keep_key ? 'Clé enregistrée' : '', required: a.kind.startsWith('jeedom') && !a.keep_key})),
+      row(keyLabel, field('password', a.key, v => { a.key = v }, {autocomplete: 'new-password', placeholder: a.keep_key ? T('Clé enregistrée') : '', required: a.kind.startsWith('jeedom') && !a.keep_key})),
       ...(targetLabel ? [row(targetLabel, field('text', a.target, v => { a.target = v }, {required: true, inputMode: 'numeric', pattern: '\\d+'}))] : []),
-      el('fieldset', {}, el('legend', {textContent: 'Prévenir pour'}), ...Object.entries({person: 'Une personne', animal: 'Un animal', vehicle: 'Un véhicule'}).map(([k, t]) => check(t, a.subjects.includes(k), toggle('subjects', k)))),
-      el('fieldset', {}, el('legend', {textContent: 'Caméras (aucune cochée : toutes)'}), ...[...new Set([...stats.cameras, ...a.cameras])].map(c => check(c, a.cameras.includes(c), toggle('cameras', c)))),
-      el('p', {}, 'Chaque jour', ...timeRange(a), ' (deux heures égales : toute la journée)'),
-      el('p', {}, 'Au plus une alerte toutes les ', field('number', a.pause, v => { a.pause = +v }, {min: 0, max: 1440, required: true}), ' min par caméra'),
-      el('div', {className: 'line'}, el('span', {}, smallButton('Envoyer un essai', async () => {
-        result.textContent = ' Envoi…'
-        try { await api('alerts/test', 'POST', a); result.textContent = ' Essai envoyé.' } catch (e) { result.textContent = ` ${e.message}` }
-      }), result), smallButton('Supprimer', () => { draft.alerts.splice(i, 1); showAlerts() }, `Supprimer l'alerte ${a.name}`)))
+      el('fieldset', {}, el('legend', {textContent: T('Prévenir pour')}), ...Object.entries({person: T('Une personne'), animal: T('Un animal'), vehicle: T('Un véhicule')}).map(([k, t]) => check(t, a.subjects.includes(k), toggle('subjects', k)))),
+      el('fieldset', {}, el('legend', {textContent: T('Caméras (aucune cochée : toutes)')}), ...[...new Set([...stats.cameras, ...a.cameras])].map(c => check(c, a.cameras.includes(c), toggle('cameras', c)))),
+      el('p', {}, T('Chaque jour'), ...timeRange(a), T(' (deux heures égales : toute la journée)')),
+      el('p', {}, T('Au plus une alerte toutes les '), field('number', a.pause, v => { a.pause = +v }, {min: 0, max: 1440, required: true}), T(' min par caméra')),
+      el('div', {className: 'line'}, el('span', {}, smallButton(T('Envoyer un essai'), async () => {
+        result.textContent = ` ${T('Envoi…')}`
+        try { await api('alerts/test', 'POST', a); result.textContent = ` ${T('Essai envoyé.')}` } catch (e) { result.textContent = ` ${e.message}` }
+      }, '', 'send', T("Envoie tout de suite une alerte d'essai, sans enregistrer")), result), smallButton(T('Supprimer'), () => { draft.alerts.splice(i, 1); showAlerts() }, T("Supprimer l'alerte {name}", {name: a.name}), 'bin')))
     return box
   }))
 }
 $('addAlert').onclick = () => {
   const id = `a${Date.now().toString(36)}`
-  draft.alerts.push({id, name: `Alerte ${draft.alerts.length + 1}`, enabled: true, kind: 'jeedom_scenario', url: '', key: '', keep_key: false, target: '', subjects: ['person', 'animal'], cameras: [], from: '22:00', to: '06:00', pause: 5})
+  draft.alerts.push({id, name: T('Alerte {n}', {n: draft.alerts.length + 1}), enabled: true, kind: 'jeedom_scenario', url: '', key: '', keep_key: false, target: '', subjects: ['person', 'animal'], cameras: [], from: '22:00', to: '06:00', pause: 5})
   showAlerts(id)
 }

@@ -2,6 +2,21 @@
 
 # Versions
 
+## 1.7.0
+
+- Interface en anglais, avec un bouton en haut de la page et un choix dans *Réglages > Apparence*. Par défaut, TriCam suit la langue du navigateur.
+- Infobulles sur les boutons, les menus, les filtres et les réglages.
+- Symboles dans les boutons et les menus.
+- Alertes en anglais si l'interface est réglée sur English.
+- Zones à ignorer, par caméra : une détection à cet endroit est un faux positif. TriCam en propose d'après vos corrections et les objets immobiles.
+- Corbeille automatique des images où rien n'est détecté : elle concerne maintenant aussi les images déjà analysées, et cocher la case agit même pendant une analyse.
+- Frise des enregistrements par date : fichiers analysés, en attente ou à la corbeille, avec analyse d'une période à la demande.
+- Pourcentage de fichiers analysés, en haut de la page et dans le tableau de bord.
+- Tableau de bord personnalisable : blocs affichés ou non, ordre et largeur.
+- Images semblables regroupées sur demande, dans chaque liste.
+- Apprentissage par caméra : seuils propres à chacune, et erreurs reconnues quand elles se répètent au même endroit.
+- La touche Entrée confirme la mise à la corbeille. Pour une suppression définitive, il faut toujours choisir le bouton.
+
 ## 1.6.0
 
 - Les actions « Tout mettre à la corbeille », « Tout restaurer » et « Vider » portent sur la liste affichée. Les nouvelles images n'interrompent plus l'action.

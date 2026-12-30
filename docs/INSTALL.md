@@ -10,7 +10,7 @@
    - [`docker-compose.smb.yml`](https://github.com/abarthau/TriCam/blob/main/docker-compose.smb.yml) if they are on a network share.
 3. Under *Environment variables*, add the required variables from the table below.
 4. Click *Deploy the stack*, then open `http://<machine>:8080`.
-5. Sign in with `admin` and your password, then click **Analyser maintenant** (analyse now).
+5. Sign in with `admin` and your password, then click **Analyse now**.
 
 The first analysis of a large folder can take hours. You can browse the results in the meantime.
 
@@ -57,9 +57,9 @@ A container only sees the folders it is given. Mount each folder under `/sources
       - /volume1/cameras:/sources/cameras
 ```
 
-Update the stack, then add the folder in *Réglages > Répertoires* (settings, folders).
+Update the stack, then add the folder in *Settings > Folders*.
 
-![Settings, folders tab](images/reglages-repertoires.png)
+![Settings, folders tab](images/en/reglages-repertoires.png)
 
 ## Update
 
@@ -79,7 +79,7 @@ The graphics unit in many Intel processors can speed up the analysis. In the sta
 2. remove the `#` from the `devices` and `group_add` lines;
 3. set `RENDER_GID` to the number printed by `stat -c %g /dev/dri/renderD128` on the Docker machine.
 
-TriCam first tries the graphics unit separately. It goes back to the processor if the driver fails or is slower. *Réglages > Analyse* shows the engine in use and its speed.
+TriCam first tries the graphics unit separately. It goes back to the processor if the driver fails or is slower. *Settings > Analysis* shows the engine in use and its speed.
 
 ## Access from outside
 
@@ -92,6 +92,6 @@ The interface uses HTTP. Do not open its port on your router. Use a VPN, or an H
 | The SMB share does not mount | `SMB_VERSION=2.1`, then `2.0`. Delete the stack's `images` volume before each try, because Docker keeps its old options. The files on the share are not erased. |
 | The port is already in use | Change `PORT`, for example to `8095`. |
 | Files cannot be moved to the trash | Set `PUID` and `PGID` to an account that can write to the folder. |
-| No image shows up | Check `IMAGES_PATH` or `SMB_PATH`, then look at the **Journal** tab. |
+| No image shows up | Check `IMAGES_PATH` or `SMB_PATH`, then look at the **Log** tab. |
 | A `.265` video does not play | The browser does not support H.265. Try another one; the analysis itself works. |
 | The password is refused | Check `TRICAM_USER` and `TRICAM_PASSWORD` in the stack, then update it. |
