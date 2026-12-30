@@ -108,3 +108,11 @@ def test_remote_control_has_its_own_key(client, monkeypatch, caplog):
     assert client.get(f"/api/remote/start?key={key}").status_code == 403
     record = main.logging.LogRecord("uvicorn.access", 20, "", 1, '%s - "%s %s HTTP/%s" %d', ("ip", "GET", f"/api/remote/start?key={key}", "1.1", 200), None)
     assert main.HideKey().filter(record) and key not in record.getMessage() and "/api/remote/start" in record.getMessage()
+
+
+def test_only_the_logo_is_public(client):
+    for path, start in (("/favicon.ico", b"\0\0\1\0"), ("/favicon.png", b"\x89PNG"), ("/logo.svg", b"<svg")):
+        r = client.get(path)
+        assert r.status_code == 200 and r.content.startswith(start), path
+    for path in ("/", "/app.js", "/favicon.ico/", "/favicon.ico/../app.js", "/favicon.ico/..%2fapp.js", "//favicon.ico", "/api/stats"):
+        assert client.get(path).status_code == 401, path

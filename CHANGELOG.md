@@ -10,6 +10,7 @@
 - Separating images by day can be turned off in *Settings > Appearance*.
 - **Jeedom** can start and stop analysis, and read its state. The addresses are created in *Settings > Analysis*, with a separate key.
 - **Android app**: live view, sorting and editing on your phone, with the gallery and the share menu. See the `android` folder.
+- The logo can be fetched without a password (`favicon.ico`), for example from KeePass. Everything else stays protected.
 - Lists display faster: formatting dates took more than half of the time.
 
 ## 1.10.0

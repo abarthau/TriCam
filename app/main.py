@@ -140,6 +140,8 @@ async def protect(request: Request, call_next):
     return response
 
 
+# Le logo, déjà public sur GitHub : un gestionnaire de mots de passe le demande sans être connecté.
+ICONS = ("/favicon.ico", "/favicon.png", "/logo.svg")
 REMOTE = ("/api/remote/start", "/api/remote/stop", "/api/remote/state")
 
 
@@ -156,7 +158,7 @@ logging.getLogger("uvicorn.access").addFilter(HideKey())
 
 async def guard(request: Request, call_next):
     # La commande à distance a sa propre clé : le mot de passe de TriCam n'a pas à être confié à Jeedom.
-    if PASSWORD and request.url.path != "/health" and request.url.path not in REMOTE:
+    if PASSWORD and request.url.path not in ("/health", *ICONS, *REMOTE):
         expected = "Basic " + base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode()
         given = request.headers.get("authorization", "")
         if not secrets.compare_digest(given.encode(), expected.encode()):

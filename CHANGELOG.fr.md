@@ -10,6 +10,7 @@
 - La séparation des images par jour se désactive dans *Réglages > Apparence*.
 - **Jeedom** peut démarrer et arrêter l'analyse, et connaître son état. Les adresses se créent dans *Réglages > Analyse*, avec une clé à part.
 - **Application Android** : direct, tri et retouche sur le téléphone, avec la galerie et le menu de partage. Voir le dossier `android`.
+- Le logo se récupère sans mot de passe (`favicon.ico`), par exemple depuis KeePass. Le reste demeure protégé.
 - Listes plus rapides à afficher : la mise en forme des dates prenait plus de la moitié du temps.
 
 ## 1.10.0
