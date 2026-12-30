@@ -17,6 +17,7 @@ Seule la dernière version publiée est corrigée.
 | GitHub | Deux fois par jour, sauf si vous le désactivez | Lecture du numéro de la dernière version. GitHub voit votre adresse IP. |
 | Votre service d'alerte | Quand une alerte que vous avez créée se déclenche | Nom de la caméra, sujet, date et heure. Jamais l'image. |
 | Votre serveur ntfy | Quand vous envoyez vous-même une image avec **Partager** | L'image choisie, le nom de la caméra, la date et l'heure. Sur un serveur public, toute personne qui connaît le nom du sujet peut la voir. |
+| Vos caméras réseau | Pendant que quelqu'un regarde l'onglet **Direct**, ou quand vous cliquez sur **Tester** | L'identifiant et le mot de passe saisis pour cette caméra, en clair si son adresse commence par `rtsp://` ou `http://` |
 
 Il n'y a ni statistique d'utilisation, ni compte, ni ressource chargée depuis un autre site.
 
@@ -34,7 +35,7 @@ Il n'y a ni statistique d'utilisation, ni compte, ni ressource chargée depuis u
 | HTTPS | **À votre charge** | TriCam sert du HTTP. Sans proxy HTTPS, le mot de passe circule sans chiffrement sur votre réseau. |
 | Requêtes venant d'un autre site | Fait | Toute action exige un en-tête qu'un autre site ne peut pas ajouter. |
 | Protections du navigateur | Fait | Politique de sécurité stricte, aucune ressource externe, affichage dans un cadre interdit. |
-| Clés des alertes | **Partiel** | Jamais renvoyées à l'interface ni écrites dans le journal, mais enregistrées en clair dans le volume `tricam-data`. |
+| Clés des alertes et mots de passe des caméras | **Partiel** | Jamais renvoyés à l'interface ni écrits dans le journal, mais enregistrés en clair dans le volume `tricam-data`. |
 | Moindre privilège | Fait | Le conteneur ne tourne pas en administrateur. Il ne voit que les dossiers que vous lui donnez. |
 | Suppression | Fait | Par défaut, rien n'est supprimé sans action. La corbeille permet de revenir en arrière jusqu'à ce qu'elle soit vidée. |
 | Journalisation | Fait | Analyses, suppressions, réglages et alertes sont dans l'onglet **Journal**. |
@@ -45,4 +46,4 @@ Il n'y a ni statistique d'utilisation, ni compte, ni ressource chargée depuis u
 1. Choisissez un mot de passe long, utilisé nulle part ailleurs.
 2. N'ouvrez pas le port de TriCam sur votre box.
 3. Donnez à `SMB_USER` un compte limité au dossier des caméras.
-4. Limitez l'accès au volume `tricam-data` : il contient des vignettes de vos images et les clés de vos alertes.
+4. Limitez l'accès au volume `tricam-data` : il contient des vignettes de vos images, les clés de vos alertes et les mots de passe de vos caméras.

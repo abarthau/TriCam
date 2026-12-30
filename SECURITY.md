@@ -17,6 +17,7 @@ Only the latest published version receives fixes.
 | GitHub | Twice a day, unless you turn it off | Reads the latest version number. GitHub sees your IP address. |
 | Your alert service | When an alert you created is triggered | Camera name, subject, date and time. Never the image. |
 | Your ntfy server | When you send an image yourself with **Share** | The chosen image, the camera name, the date and time. On a public server, anyone who knows the topic name can see it. |
+| Your network cameras | While someone is watching the **Live** tab, or when you click **Test** | The user name and password entered for that camera, unencrypted if its address starts with `rtsp://` or `http://` |
 
 There are no usage statistics, no account and no resource loaded from another site.
 
@@ -34,7 +35,7 @@ ANSSI is the French national cybersecurity agency. **TriCam has not been audited
 | HTTPS | **Up to you** | TriCam serves HTTP. Without an HTTPS proxy, the password travels unencrypted on your network. |
 | Requests from another site | Done | Every action requires a header that another site cannot add. |
 | Browser protections | Done | Strict security policy, no external resource, display in a frame forbidden. |
-| Alert keys | **Partial** | Never sent back to the interface or written to the log, but stored in clear text in the `tricam-data` volume. |
+| Alert keys and camera passwords | **Partial** | Never sent back to the interface or written to the log, but stored in clear text in the `tricam-data` volume. |
 | Least privilege | Done | The container does not run as administrator. It only sees the folders you give it. |
 | Deletion | Done | By default, nothing is deleted without an action. The trash lets you go back until it is emptied. |
 | Logging | Done | Analyses, deletions, settings and alerts are in the **Log** tab. |
@@ -45,4 +46,4 @@ ANSSI is the French national cybersecurity agency. **TriCam has not been audited
 1. Choose a long password that you use nowhere else.
 2. Do not open TriCam's port on your router.
 3. Give `SMB_USER` an account limited to the camera folder.
-4. Restrict access to the `tricam-data` volume: it holds thumbnails of your images and your alert keys.
+4. Restrict access to the `tricam-data` volume: it holds thumbnails of your images your alert keys and your camera passwords.

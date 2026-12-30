@@ -41,6 +41,10 @@
   <div class="panel"><h2>Enregistrements du partage</h2><p id="fInfo" class="help"></p><div id="fChart"></div></div>
   <div id="fDetail" class="panel" role="status"></div>
 </section>
+<section id="live" hidden>
+  <div id="lBar" class="filters"></div>
+  <div id="lGrid"></div>
+</section>
 <section id="journal" hidden>
   <div class="filters"><label data-icon="filter" data-tip="N'afficher qu'un type d'évènement">Type <select id="jKind">
     <option value="">Tous</option><option value="scan">Analyses</option><option value="trash">Mises à la corbeille</option>
@@ -69,7 +73,7 @@
 <div id="tip" role="tooltip" popover="manual" hidden></div>
 
 <dialog id="viewer">
-  <div class="viewerTop"><span id="vTitle"></span><span class="buttons"><button id="editBtn" data-icon="crop" data-tip="Rogner, tourner, régler la lumière et les couleurs (touche E). L'original n'est pas modifié">Retoucher</button><button id="shareBtn" data-icon="send" data-tip="Enregistrer une copie, l'envoyer par e-mail ou sur un téléphone (touche P)">Partager</button><button id="boxesBtn"></button><button data-v="close" data-icon="cross" data-tip="Revenir à la liste (Échap)">Fermer</button></span></div>
+  <div class="viewerTop"><span id="vTitle"></span><span class="buttons"><button id="editBtn" data-icon="crop" data-tip="Rogner, tourner, régler la lumière et les couleurs (touche E). L'original n'est pas modifié">Retoucher</button><button id="improveBtn" data-icon="wand" data-tip="Corriger la lumière et les couleurs en un clic, puis comparer et enregistrer. L'original n'est pas modifié">Améliorer</button><button id="shareBtn" data-icon="send" data-tip="Enregistrer une copie, l'envoyer par e-mail ou sur un téléphone (touche P)">Partager</button><button id="boxesBtn"></button><button data-v="close" data-icon="cross" data-tip="Revenir à la liste (Échap)">Fermer</button></span></div>
   <p id="vHeld" class="note" hidden></p>
   <div id="stage"><div id="frame"><img id="vImg" alt=""><div id="boxes"></div></div><video id="vVideo" controls hidden></video>
     <div id="zoomBar"><button id="zoomOut" aria-label="Dézoomer" data-tip="Dézoomer (touche - ou molette)">−</button><button id="zoomLevel" data-tip="Revenir à l'image entière (touche 0 ou double-clic)">100 %</button><button id="zoomIn" aria-label="Zoomer" data-tip="Zoomer (touche + ou molette). Glissez ensuite l'image pour la déplacer">+</button></div></div>
@@ -153,6 +157,16 @@
         <p class="note">Quand une alerte est active, les nouveaux fichiers sont analysés à toute heure, même hors des plages horaires.</p>
       </section>
     </div>
+    <div class="pane" data-name="Direct" data-symbol="play">
+      <p class="lead">Regardez vos caméras réseau dans l'onglet Direct. TriCam lit leur flux, sans son et sans enregistrer. Pendant ce temps, l'analyse est suspendue pour laisser le réseau aux caméras.</p>
+      <div id="liveList"></div>
+      <button type="button" id="addLive" data-icon="plus" data-tip="Jusqu'à seize caméras">Ajouter une caméra</button>
+      <details class="more"><summary>Trouver l'adresse de ma caméra</summary><p>Elle est dans la notice ou l'application de la caméra, souvent sous le nom RTSP ou ONVIF. Il faut parfois l'activer. Exemples, à adapter :</p><ul class="codes"><li><code>rtsp://192.168.1.20:554/stream1</code></li><li><code>rtsp://192.168.1.20/Streaming/Channels/102</code></li></ul><p>Si la caméra propose un second flux plus léger, choisissez-le : il ménage votre serveur.</p></details>
+      <section class="group"><h3>Mosaïque</h3>
+        <label class="opt"><span>Fluidité<small>Automatique : fluide jusqu'à quatre caméras. Économe : une image toutes les quelques secondes, pour ménager le processeur</small></span><select name="live_mode"><option value="auto">Automatique</option><option value="smooth">Fluide</option><option value="light">Économe</option></select></label>
+        <p class="note">Une caméra ouverte seule est toujours fluide.</p>
+      </section>
+    </div>
     <div class="pane" data-name="Apparence" data-symbol="palette">
       <section class="group"><h3>Affichage</h3>
         <label class="opt"><span>Langue<small>Les alertes sont en anglais si vous choisissez English.</small></span><select name="language"><option value="auto">Automatique</option><option value="fr">Français</option><option value="en">English</option></select></label>
@@ -198,7 +212,7 @@
         <p class="help">Tirez les bords du cadre pour rogner. Taille finale : <span id="eSize"></span></p>
       </section>
       <section><h3>Lumière et couleurs</h3>
-        <button type="button" id="eAuto" data-icon="wand" data-tip="Éclaircit une image trop sombre ou trop terne. Vous pouvez ajuster ensuite">Amélioration automatique</button>
+        <button type="button" id="eAuto" data-icon="wand" data-tip="Corrige la lumière, le contraste et les couleurs. Vous pouvez ajuster ensuite ; un second clic annule">Amélioration automatique</button>
         <label>Luminosité <output id="o-light"></output><input type="range" id="e-light" min="-100" max="100"></label>
         <label>Contraste <output id="o-contrast"></output><input type="range" id="e-contrast" min="-100" max="100"></label>
         <label data-tip="Éclaircit les zones sombres sans brûler les zones claires">Ombres <output id="o-shadows"></output><input type="range" id="e-shadows" min="-100" max="100"></label>
@@ -244,5 +258,6 @@
 <script src="zones.js"></script>
 <script src="editor.js"></script>
 <script src="timeline.js"></script>
+<script src="live.js"></script>
 </body>
 </html>

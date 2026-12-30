@@ -20,7 +20,7 @@ from queue import Empty, LifoQueue
 import numpy as np
 from PIL import Image
 
-from . import learning, notify, similar, video, zones
+from . import live, learning, notify, similar, video, zones
 from .detector import CHECK, DOUBT, MODELS, SURE, Detector, load_image
 
 log = logging.getLogger("tricam")
@@ -42,6 +42,7 @@ SETTING_NAMES = {
     "similar": "photos quasi identiques traitées ensemble", "similar_seconds": "durée d'une rafale (s)",
     "scan_hours": "plages horaires d'analyse", "engine": "moteur de calcul", "videos": "analyse des vidéos",
     "folders": "répertoires ajoutés", "watch_minutes": "recherche des nouveautés (min)", "alerts": "alertes",
+    "live": "caméras en direct", "live_mode": "mosaïque en direct",
     "model": "modèle", "deep": "analyse approfondie", "threads": "cœurs utilisés", "low": "seuil « à vérifier »", "high": "seuil « à conserver »",
     "person": "personnes", "vehicle": "véhicules", "animal": "animaux", "neighbour_seconds": "images voisines (s)", "min_size": "taille minimale d'un sujet",
     "scan_minutes": "intervalle d'analyse (min)", "auto_trash": "corbeille automatique", "trash_empty": "corbeille pendant l'analyse",
@@ -78,6 +79,8 @@ DEFAULTS = {
     "folders": [],
     "watch_minutes": 2,
     "alerts": [],
+    "live": [],
+    "live_mode": "auto",
     "learn": True,
     "language": "auto",
 }
@@ -217,7 +220,7 @@ class Library:
         self.scan_lock = threading.Lock()
         self.stop_event = threading.Event()
         self.state = {"running": False, "phase": "", "done": 0, "total": 0, "message": "", "finished_at": None, "eta": None,
-                      "quick": False, "paused": False, "engine": None}
+                      "quick": False, "paused": False, "engine": None, "live": False}
         self._lists = OrderedDict()  # listes montrées récemment : jeton -> identifiants
         self._urgent = []  # fichiers d'une période à analyser en premier, demandée dans l'interface
         self._urgent_left = set()  # ceux que l'analyse en cours n'a pas encore traités
@@ -568,6 +571,7 @@ class Library:
         self.state.update(phase="cameras", total=len(rows), done=0)
         with ThreadPoolExecutor(4) as pool:
             def read(r):
+                self._wait_live()
                 if self.stop_event.is_set() or not self._allowed():
                     return r, None
                 try:
@@ -703,6 +707,7 @@ class Library:
         if merged["folders"] != old["folders"]:
             merged["folders"] = self._check_folders(merged["folders"])
         merged["alerts"] = [self.with_key(a) for a in merged["alerts"]]
+        merged["live"] = [self.with_login(c) for c in merged["live"]]
         with self.lock, self.db:
             self._write_settings(merged)
         removed = [self._key(f) for f in old["folders"] if f not in merged["folders"]]
@@ -717,7 +722,7 @@ class Library:
         self.classify()
 
         def show(k, v):
-            if k == "alerts":  # contient des clés secrètes
+            if k in ("alerts", "live"):  # contient des clés secrètes
                 return ", ".join(a["name"] for a in v) or "aucune"
             if k == "scan_hours":
                 return ", ".join(f"{h['from']}–{h['to']}" for h in v) or "toute la journée"
@@ -743,6 +748,20 @@ class Library:
             elif saved and saved["key"]:
                 raise ValueError(f"Alerte « {alert['name']} » : l'adresse a changé, saisissez de nouveau la clé.")
         return alert
+
+    def with_login(self, cam):
+        """Caméra en direct prête à enregistrer : identifiants séparés de l'adresse, ou repris s'ils sont déjà connus."""
+        cam = dict(cam)
+        keep = cam.pop("keep_key", False)
+        cam["url"], user, key = live.split_address(cam["url"])
+        cam["user"], cam["key"] = cam["user"] or user, cam["key"] or key
+        saved = next((c for c in self.settings()["live"] if c["id"] == cam["id"]), None)
+        if keep and saved and not cam["user"] and not cam["key"]:
+            # Des identifiants ne partent jamais vers une autre machine que celle pour laquelle ils ont été saisis.
+            if live.host_of(saved["url"]) != live.host_of(cam["url"]):
+                raise ValueError(f"Caméra « {cam['name']} » : l'adresse a changé, saisissez de nouveau les identifiants.")
+            cam["user"], cam["key"] = saved["user"], saved["key"]
+        return cam
 
     # ---------- alertes ----------
     def alerts_active(self):
@@ -1079,6 +1098,7 @@ class Library:
             root = self._locate(prefix)[0]
             stack, whole, before = [root], True, len(files)
             while stack and not self.stop_event.is_set():
+                self._wait_live()
                 folder = stack.pop()
                 try:
                     with os.scandir(folder) as it:
@@ -1199,6 +1219,7 @@ class Library:
                     areas = self._areas(base, self._title(base, similar.title(im))) if self.zones() else zones.Rules([], cfg["min_size"])
                 consider(at, im, *detector.analyse(im, CHECK if cfg["deep"] else False, areas))
                 moving.append(((area[2] - area[0]) * (area[3] - area[1]) if area else 0, at, im))
+                self._wait_live()
                 if self.stop_event.is_set():
                     return {**got, "error": None}
                 if best[0] >= max(0.7, *(high for _, high in self.limits(cfg).values())):  # sujet certain : inutile de lire la suite
@@ -1299,6 +1320,22 @@ class Library:
                 os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
             except OSError:
                 pass
+
+    @staticmethod
+    def watched():
+        """Quelqu'un regarde-t-il les caméras en direct ? Remplacé par main.py."""
+        return False
+
+    def _wait_live(self):
+        """Suspend l'analyse pendant le direct, pour lui laisser le réseau. Renvoie la durée de l'attente."""
+        since = time.time()
+        try:
+            while self.watched() and not self.stop_event.is_set():
+                self.state["live"] = True
+                self.stop_event.wait(.3)
+        finally:
+            self.state["live"] = False
+        return time.time() - since
 
     def _give_way(self):
         """Pendant que quelqu'un utilise TriCam, l'analyse fait une courte pause entre deux images."""
@@ -1434,7 +1471,7 @@ class Library:
 
     def tidy(self):
         """Mise à la corbeille des images vides entre deux analyses, par petits lots."""
-        while not self.state["running"] and not self._closing and self._trash_empty(limit=100):
+        while not self.state["running"] and not self._closing and not self.watched() and self._trash_empty(limit=100):
             pass
 
     def _trash_empty(self, quick=False, limit=None):
@@ -1540,6 +1577,7 @@ class Library:
         with ThreadPoolExecutor(4) as pool:
             fresh = None
             while not self.stop_event.is_set():
+                started += self._wait_live()  # l'attente ne compte pas dans le temps restant
                 if not self._allowed():
                     self.state["paused"] = True
                     break

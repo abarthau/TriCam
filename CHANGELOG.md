@@ -4,6 +4,9 @@
 
 ## 1.11.0
 
+- **Live**: a tab to watch your network cameras (RTSP, RTMP, HTTP/MJPEG or HLS), as a grid or one at a time, with full screen and snapshots. Add them in *Settings > Live*. No sound and no recording.
+- Analysis is suspended while someone is watching live, then carries on where it was.
+- **Enhance**: a button in the viewer fixes light, contrast, a colour cast and dull colours in one click. Compare, adjust, then save a copy.
 - Separating images by day can be turned off in *Settings > Appearance*.
 - Lists display faster: formatting dates took more than half of the time.
 

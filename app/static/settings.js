@@ -1,6 +1,6 @@
 'use strict'
 // Réglages, répartis en onglets.
-const form = $('form'), panes = [...form.querySelectorAll('.pane')], TEXT_FIELDS = ['model', 'theme', 'thumb_size', 'engine', 'language']
+const form = $('form'), panes = [...form.querySelectorAll('.pane')], TEXT_FIELDS = ['model', 'theme', 'thumb_size', 'engine', 'language', 'live_mode']
 const sTabs = panes.map((p, i) => {
   p.id = `pane${i}`; p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-label', p.dataset.name)
   const b = face(el('button', {type: 'button', onclick: () => openPane(i)}), p.dataset.symbol, p.dataset.name)
@@ -56,10 +56,10 @@ async function openSettings(n) {
   const [cfg, cams] = await Promise.all([api('settings'), api('cameras')])
   showLearned(await api('corrections'))
   for (const [k, v] of Object.entries(cfg)) if (form[k]) form[k].type === 'checkbox' ? form[k].checked = v : form[k].value = v
-  draft = {scan_hours: cfg.scan_hours, folders: cfg.folders, alerts: cfg.alerts}
+  draft = {scan_hours: cfg.scan_hours, folders: cfg.folders, alerts: cfg.alerts, live: cfg.live}
   $('engineInfo').textContent = stats.scan.engine ? T('Utilisé en ce moment : {engine}.', {engine: S(stats.scan.engine)}) : T("Le moteur choisi s'affichera ici après la prochaine analyse.")
   $('videoInfo').hidden = stats.video_support
-  showHours(); showCameras(cams); showFolders(); showAlerts(); await browse('')
+  showHours(); showCameras(cams); showFolders(); showLiveList(); showAlerts(); await browse('')
   $('formError').textContent = ''; showLevels(); $('settings').showModal(); openPane(n); sTabs[n].focus({focusVisible: false})
 }
 form.onsubmit = async e => {
@@ -79,7 +79,7 @@ form.onsubmit = async e => {
 
 // ---------- listes : plages, caméras, répertoires, alertes ----------
 // Copie de travail des réglages en liste ; envoyée seulement à l'enregistrement.
-let draft = {scan_hours: [], folders: [], alerts: []}
+let draft = {scan_hours: [], folders: [], alerts: [], live: []}
 const field = (type, value, set, props = {}) => {
   const i = el('input', {type, value, ...props}); i.oninput = () => set(i.value); return i
 }
@@ -165,4 +165,31 @@ $('addAlert').onclick = () => {
   const id = `a${Date.now().toString(36)}`
   draft.alerts.push({id, name: T('Alerte {n}', {n: draft.alerts.length + 1}), enabled: true, kind: 'jeedom_scenario', url: '', key: '', keep_key: false, target: '', subjects: ['person', 'animal'], cameras: [], from: '22:00', to: '06:00', pause: 5})
   showAlerts(id)
+}
+
+// Caméras en direct : ni l'identifiant ni le mot de passe ne reviennent du serveur.
+function showLiveList(openId) {
+  $('addLive').hidden = draft.live.length >= 16
+  $('liveList').replaceChildren(...draft.live.map((c, i) => {
+    const head = el('summary', {textContent: c.name || T('Sans nom')}), result = el('p', {className: 'note'}), known = c.keep_key ? T('Enregistré') : ''
+    result.setAttribute('role', 'status')
+    const row = (text, x) => el('label', {className: 'row2'}, el('span', {textContent: text}), x)
+    const swap = by => () => { draft.live.splice(i + by, 0, ...draft.live.splice(i, 1)); showLiveList(c.id) }
+    return el('details', {className: 'alert', open: c.id === openId}, head,
+      row(T('Nom'), field('text', c.name, v => { c.name = v; head.textContent = v || T('Sans nom') }, {required: true, maxLength: 40})),
+      row(T('Adresse du flux'), field('text', c.url, v => { c.url = v }, {required: true, maxLength: 500, inputMode: 'url', autocomplete: 'off', spellcheck: false, placeholder: 'rtsp://192.168.1.20:554/stream1', pattern: ' *([Rr][Tt][Ss][Pp][Ss]?|[Hh][Tt][Tt][Pp][Ss]?|[Rr][Tt][Mm][Pp])://.+', title: T('Une adresse qui commence par rtsp, rtmp ou http')})),
+      row(T('Identifiant'), field('text', c.user, v => { c.user = v }, {autocomplete: 'off', maxLength: 100, placeholder: known})),
+      row(T('Mot de passe'), field('password', c.key, v => { c.key = v }, {autocomplete: 'new-password', maxLength: 200, placeholder: known})),
+      el('div', {className: 'line'}, el('span', {},
+        smallButton(T('Tester'), async () => {
+          result.textContent = T('Connexion…')
+          try { const r = await api('live/test', 'POST', {...c, url: c.url.trim()}); result.textContent = T('Image reçue : {w} × {h}, {codec}.', {w: r.width, h: r.height, codec: r.codec}) } catch (e) { result.textContent = e.message }
+        }, '', 'play', T('Se connecte à la caméra, sans enregistrer')), ' ',
+        ...(i ? [smallButton('', swap(-1), T('Monter {name}', {name: c.name}), 'up')] : []), ...(i < draft.live.length - 1 ? [smallButton('', swap(1), T('Descendre {name}', {name: c.name}), 'down')] : [])),
+      smallButton(T('Supprimer'), () => { draft.live.splice(i, 1); showLiveList() }, T('Supprimer la caméra {name}', {name: c.name}), 'bin')), result)
+  }))
+}
+$('addLive').onclick = () => {
+  const id = `c${Date.now().toString(36)}`
+  draft.live.push({id, name: T('Caméra {n}', {n: draft.live.length + 1}), url: '', user: '', key: '', keep_key: false}); showLiveList(id)
 }

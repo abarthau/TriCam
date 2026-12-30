@@ -8,6 +8,7 @@ const TABS = [
   ['favorite', T('Favoris'), T("Images marquées d'une étoile, archives comprises. Elles ne partent jamais à la corbeille automatiquement."), 'star', T('Vos images marquées d\'une étoile')],
   ['archive', T('Archives'), T("Images rangées hors de « À conserver ». Les fichiers restent à leur place, et vous pouvez les y remettre à tout moment."), 'archive', T('Images à conserver que vous avez rangées')],
   ['trash', T('Corbeille'), T("Les fichiers sont dans le dossier .tricam-corbeille du partage. L'espace est libéré quand vous la videz."), 'bin', T('Images écartées, encore récupérables')],
+  ['live', T('Direct'), '', 'camera', T('Vos caméras réseau en direct')],
   ['timeline', T('Frise'), '', 'timeline', T('Enregistrements par date, analysés ou en attente')],
   ['journal', T('Journal'), '', 'book', T('Analyses, suppressions, alertes et réglages, du plus récent au plus ancien')],
   ['error', T('Illisibles'), T("Fichiers corrompus ou incomplets. TriCam n'y touche pas."), 'warning', T("Fichiers que TriCam n'a pas pu lire")],
@@ -66,8 +67,8 @@ function summary() {
 
 // auto : rafraîchissement automatique, qui ne demande pas à l'analyse de laisser la place.
 async function load(append = false, auto = false) {
-  const page = {dashboard: loadDashboard, journal: loadJournal, timeline: loadTimeline}[tab]
-  $('dash').hidden = tab !== 'dashboard'; $('journal').hidden = tab !== 'journal'; $('timeline').hidden = tab !== 'timeline'; $('gallery').hidden = !!page
+  const page = {dashboard: loadDashboard, journal: loadJournal, timeline: loadTimeline, live: loadLive}[tab]
+  $('dash').hidden = tab !== 'dashboard'; $('journal').hidden = tab !== 'journal'; $('timeline').hidden = tab !== 'timeline'; $('live').hidden = tab !== 'live'; if (tab !== 'live') stopLive(); $('gallery').hidden = !!page
   if (page) { items = []; selected.clear(); total = 0; return page() }
   const mine = ++request
   const r = await api('images?' + new URLSearchParams({tab, offset: append ? loaded() : 0, limit: PAGE, ...filters(), ...($('grouped').checked && {grouped: true}), ...(auto && {auto: 1})}))
@@ -406,7 +407,7 @@ async function refresh() {
   $('hint').textContent = TABS.find(t => t[0] === tab)[2] + (tab === 'false' && stats.refused ? ' ' + T('Mise à la corbeille automatique en échec pour {n} ({reason}). Nouvel essai dans quelques minutes.', {n: plural(stats.refused.count), reason: S(stats.refused.reason)}) : '')
   updateProgress()
   $('tabs').replaceChildren(...TABS.filter(([k]) => k !== 'error' || stats.tabs.error || tab === 'error').map(([k, name, , symbol, tip]) => {
-    const b = tipped(el('button', {onclick: guard(() => go(k))}, icon(symbol), name, ...(['dashboard', 'timeline', 'journal'].includes(k) ? [] : [el('small', {textContent: nf.format(stats.tabs[k]?.count || 0)})])), tip)
+    const b = tipped(el('button', {onclick: guard(() => go(k))}, icon(symbol), name, ...(['dashboard', 'timeline', 'journal', 'live'].includes(k) ? [] : [el('small', {textContent: nf.format(stats.tabs[k]?.count || 0)})])), tip)
     b.setAttribute('aria-current', k === tab); return b
   }))
   options($('camera'), '', stats.cameras)
@@ -419,6 +420,7 @@ async function refresh() {
   }
   const t = stats.task
   if (t) $('scan').replaceChildren(el('progress', {max: Math.max(1, t.total), value: t.done}), ' ' + T('{verb} : {n}', {verb: S(t.label), n: `${nf.format(t.done)} / ${nf.format(t.total)}`}))
+  else if (s.running && s.live) $('scan').textContent = T('Analyse suspendue pendant le direct')
   else if (s.phase === 'cameras') $('scan').textContent = T('Identification des caméras : {n}', {n: `${nf.format(s.done)} / ${nf.format(s.total)}`})
   else if (s.running && s.phase === 'analysing') $('scan').replaceChildren(el('progress', {max: Math.max(1, s.total), value: s.done}), ' ' + T('{n} analysées', {n: `${nf.format(s.done)} / ${nf.format(s.total)}`}) + ` (${progress(s.done, s.total)})` + (s.eta > 60 ? T(', reste {time}', {time: duration(s.eta)}) : ''))
   else $('scan').textContent = s.running ? T('Lecture des dossiers : {n}…', {n: plural(s.total)}) : S(s.message) || (s.resumes && (s.paused || !s.finished_at) ? T('En pause, reprise à {time}', {time: s.resumes}) : '') || (s.finished_at ? T('Dernière analyse à {time}', {time: new Date(s.finished_at * 1000).toLocaleTimeString(LOCALE, {timeStyle: 'short'})}) : '')

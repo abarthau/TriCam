@@ -3,6 +3,7 @@ import base64
 import logging
 import os
 import secrets
+import signal
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -11,11 +12,11 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import notify, updates
+from . import live, notify, updates
 from .library import Library
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -23,6 +24,8 @@ BASE = Path(__file__).parent
 USER, PASSWORD = os.getenv("TRICAM_USER", "admin"), os.getenv("TRICAM_PASSWORD", "")
 library = Library(os.getenv("TRICAM_IMAGES", "/images"), os.getenv("TRICAM_DATA", "/data"),
                   os.getenv("TRICAM_MODELS", "/models"), os.getenv("TRICAM_SOURCES", "/sources"))
+direct = live.Live(library.settings)
+library.watched = direct.watched  # l'analyse laisse le réseau aux caméras regardées
 
 Tab = Literal["false", "review", "keep", "archive", "favorite", "error", "trash"]
 Subject = Literal["person", "vehicle", "animal", "none"]
@@ -74,7 +77,7 @@ async def scheduler():
         minutes = cfg["scan_minutes"]
         state, now = library.state, time.time()
         last = state["finished_at"]
-        if state["running"]:
+        if state["running"] or direct.watched():
             pass
         elif minutes > 0 and notify.in_hours(cfg["scan_hours"]) and (
                 last is None or state["paused"] or now - last >= minutes * 60):
@@ -89,12 +92,27 @@ async def scheduler():
         await asyncio.sleep(20)
 
 
+def end_live_on_exit():
+    """Le serveur attend la fin des connexions avant de s'arrêter : le direct doit donc se couper dès le signal."""
+    if threading.current_thread() is not threading.main_thread():
+        return
+    for number in (signal.SIGTERM, signal.SIGINT):
+        before = signal.getsignal(number)
+        if callable(before):
+            def closing(n, frame, before=before):
+                direct.halt()
+                before(n, frame)
+            signal.signal(number, closing)
+
+
 @asynccontextmanager
 async def lifespan(_):
+    end_live_on_exit()
     library.log_event("system", "TriCam démarré", detail=f"Version {updates.__version__}")
     task = asyncio.create_task(scheduler())
     yield
     task.cancel()
+    direct.close()
     library._closing = True  # une action groupée s'arrête au lot en cours : le reste ne bouge pas
     library.stop_event.set()
 
@@ -195,6 +213,15 @@ class Alert(BaseModel):
     pause: int = Field(5, ge=0, le=1440)
 
 
+class LiveCamera(BaseModel):
+    id: str = Field(pattern=r"^[a-z0-9]{1,20}$")
+    name: str = Field(min_length=1, max_length=40)
+    url: str = Field(pattern=r"(?i)^(rtsps?|https?|rtmp)://[^\s]+$", max_length=500)
+    user: str = Field("", max_length=100)
+    key: str = Field("", max_length=200)
+    keep_key: bool = False
+
+
 class Settings(BaseModel):
     model: str
     deep: bool
@@ -222,6 +249,8 @@ class Settings(BaseModel):
     folders: list[str] = Field([], max_length=20)
     watch_minutes: int = Field(2, ge=0, le=60)
     alerts: list[Alert] = Field([], max_length=20)
+    live: list[LiveCamera] = Field([], max_length=16)
+    live_mode: Literal["auto", "smooth", "light"] = "auto"
     learn: bool = True
     language: Literal["auto", "fr", "en"] = "auto"
 
@@ -433,6 +462,27 @@ async def share(alert_id: str, image_id: int, request: Request):
     return {"ok": True}
 
 
+@app.get("/api/live")
+def live_cameras():
+    return [{"id": c["id"], "name": c["name"]} for c in library.settings()["live"]]
+
+
+@app.get("/api/live/stream")
+async def live_stream(request: Request, ids: str = Query(max_length=400), large: bool = False):
+    if request.headers.get("x-tricam") != "1":  # une autre page ne doit pas pouvoir faire tourner les caméras
+        raise HTTPException(403, "En-tête X-TriCam manquant")
+    return StreamingResponse(direct.stream(list(dict.fromkeys(ids.split(",")))[:16], large), media_type="application/octet-stream",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/live/test")
+def test_live(body: LiveCamera):
+    try:
+        return live.probe(library.with_login(body.model_dump()))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
 @app.post("/api/scan")
 def scan():
     return {"started": start_scan(forced=True)}
@@ -485,7 +535,8 @@ def purge(sel: Selection):
 
 def public(cfg):
     """Réglages sans les clés secrètes ; « keep_key » signale qu'une clé est enregistrée."""
-    return {**cfg, "alerts": [{**a, "key": "", "keep_key": bool(a["key"])} for a in cfg["alerts"]]}
+    return {**cfg, "alerts": [{**a, "key": "", "keep_key": bool(a["key"])} for a in cfg["alerts"]],
+            "live": [{**c, "user": "", "key": "", "keep_key": bool(c["user"] or c["key"])} for c in cfg["live"]]}
 
 
 @app.get("/api/corrections")
@@ -510,6 +561,7 @@ def put_settings(body: Settings):
         saved = public(library.save_settings(body.model_dump(by_alias=True)))
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+    direct.refresh()
     tidying()
     return saved
 

@@ -30,7 +30,8 @@ Une caméra qui détecte les mouvements se déclenche aussi pour la pluie, les f
 - **Regrouper** les images semblables, pour trier toute une série d'un coup.
 - **Ignorer des zones** : entourez un arbre ou un drapeau, ses détections ne comptent plus. TriCam propose lui-même des zones.
 - **Parcourir les jours** : chaque liste est séparée par date. Repliez un jour, ou sélectionnez-le d'un clic.
-- **Zoomer, retoucher, partager** : rognez, éclaircissez une image de nuit, enregistrez une copie ou envoyez-la sur votre téléphone. L'original ne change jamais.
+- **Zoomer, retoucher, partager** : rognez, améliorez une image de nuit en un clic, enregistrez une copie ou envoyez-la sur votre téléphone. L'original ne change jamais.
+- **Regarder en direct** vos caméras réseau (RTSP, HTTP), en mosaïque ou en plein écran.
 - **Garder l'important** : des favoris et des archives pour les images à retrouver.
 - **Nettoyer sans risque** : les fichiers écartés vont dans une corbeille, d'où ils peuvent être restaurés. Par défaut, rien n'est déplacé ni supprimé sans votre action.
 - **Lire les vidéos**, y compris les `.264` et `.265` propres à certaines caméras.
@@ -103,11 +104,11 @@ Le pas à pas, les variables et le dépannage sont dans le [guide d'installation
 ## Limites
 
 - La détection n'est pas infaillible : une personne floue, lointaine ou en partie cachée peut être manquée. Parcourez les premiers résultats avant d'activer la mise à la corbeille automatique.
-- TriCam trie des fichiers déjà enregistrés. Ce n'est ni un système d'alarme ni un enregistreur.
+- TriCam trie des fichiers déjà enregistrés. Il montre les caméras en direct mais n'enregistre pas : ce n'est ni un système d'alarme ni un enregistreur.
 
 ## Vie privée et sécurité
 
-TriCam ne contacte l'extérieur que pour chercher une mise à jour sur GitHub, ce qui se désactive, et pour envoyer les alertes que vous configurez. Une alerte contient le nom de la caméra, le sujet et l'heure, jamais l'image. Une image ne sort de TriCam que si vous la partagez vous-même, par exemple vers votre téléphone avec ntfy.
+TriCam ne contacte l'extérieur que pour chercher une mise à jour sur GitHub, ce qui se désactive, et pour envoyer les alertes que vous configurez. Sur votre réseau, il lit les caméras que vous ajoutez à l'onglet Direct. Une alerte contient le nom de la caméra, le sujet et l'heure, jamais l'image. Une image ne sort de TriCam que si vous la partagez vous-même, par exemple vers votre téléphone avec ntfy.
 
 L'interface est protégée par un mot de passe, mais en HTTP : ne l'exposez pas directement sur Internet. Les protections du navigateur sont comparées aux recommandations de l'ANSSI dans une [grille](docs/GRILLE-ANSSI.md), écarts compris. C'est une auto-évaluation, pas une certification. Voir [Sécurité](SECURITY.fr.md).
 

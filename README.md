@@ -30,7 +30,8 @@ A motion-detecting camera also triggers on rain, leaves, insects and reflections
 - **Group** similar images, to sort a whole series at once.
 - **Ignore zones**: outline a tree or a flag and its detections no longer count. TriCam suggests zones itself.
 - **Go through the days**: every list is separated by date. Fold a day, or select it in one click.
-- **Zoom, edit and share**: crop, brighten a night image, save a copy or send it to your phone. The original never changes.
+- **Zoom, edit and share**: crop, enhance a night image in one click, save a copy or send it to your phone. The original never changes.
+- **Watch live** your network cameras (RTSP, HTTP), as a grid or full screen.
 - **Keep what matters**: favourites and an archive for the images you want to find again.
 - **Clean up safely**: discarded files go to a trash folder and can be restored. By default, nothing is moved or deleted unless you ask.
 - **Read videos**, including the `.264` and `.265` formats specific to some cameras.
@@ -103,11 +104,11 @@ Step-by-step instructions, variables and troubleshooting are in the [installatio
 ## Limits
 
 - Detection is not infallible: a blurred, distant or partly hidden person can be missed. Look through the first results before turning on automatic trashing.
-- TriCam sorts files that are already recorded. It is neither an alarm system nor a recorder.
+- TriCam sorts files that are already recorded. It shows cameras live but does not record: it is neither an alarm system nor a recorder.
 
 ## Privacy and security
 
-TriCam contacts the outside world only to look for an update on GitHub, which can be turned off, and to send the alerts you set up. An alert contains the camera name, the subject and the time, never the image. An image only leaves TriCam when you share it yourself, for example to your phone through ntfy.
+TriCam contacts the outside world only to look for an update on GitHub, which can be turned off, and to send the alerts you set up. On your network, it reads the cameras you add to the Live tab. An alert contains the camera name, the subject and the time, never the image. An image only leaves TriCam when you share it yourself, for example to your phone through ntfy.
 
 The interface is password-protected but uses HTTP: do not expose it directly to the internet. Its browser protections are compared with the recommendations of ANSSI, the French cybersecurity agency, in a [grid](docs/ANSSI-GRID.md) that also lists the gaps. This is a self-assessment, not a certification. See [Security](SECURITY.md).
 

@@ -19,6 +19,7 @@ TriCam existe en français et en anglais, et suit la langue de votre navigateur.
 | Favoris | Images marquées d'une étoile |
 | Archives | Images à conserver que vous avez rangées |
 | Corbeille | Fichiers écartés, restaurables |
+| Direct | Vos caméras réseau, en temps réel |
 | Frise | Nombre de fichiers par jour, analysés ou en attente |
 | Journal | Analyses, mises à la corbeille, suppressions, alertes et réglages modifiés |
 
@@ -70,7 +71,7 @@ Dans la visionneuse, tournez la molette, double-cliquez ou écartez deux doigts 
 
 ![Retouche d'une image](images/retouche.png)
 
-- **Amélioration automatique** éclaircit une image de nuit ou trop terne. Les curseurs restent réglables ensuite.
+- **Améliorer**, dans la visionneuse, ouvre la retouche avec l'**Amélioration automatique** déjà appliquée : lumière, contraste, dominante et couleurs ternes. **Avant** compare avec l'original, un second clic sur **Amélioration automatique** l'annule. Les curseurs restent réglables.
 - **Enregistrer une copie** télécharge l'image retouchée. L'original sur le partage ne change jamais. Pour choisir le dossier à chaque fois, activez dans votre navigateur l'option qui demande où enregistrer les fichiers.
 - Pendant la lecture d'une vidéo, **Retoucher** reprend l'image affichée.
 
@@ -206,6 +207,29 @@ Un drapeau, un arbre ou une voiture garée est parfois détecté sans cesse au m
 À l'enregistrement, les images de la caméra sont reclassées. Certaines sont relues à l'analyse suivante, pour chercher un sujet que l'objet ignoré aurait masqué. Supprimer une zone rétablit le classement. Les alertes tiennent compte des zones.
 
 Une personne qui passe dans une zone est ignorée aussi : dessinez au plus juste, et évitez les lieux de passage.
+
+## Regarder les caméras en direct
+
+![Onglet Direct](images/direct.png)
+
+L'onglet **Direct** affiche vos caméras réseau. Cliquez sur l'une d'elles pour la voir en grand, l'enregistrer en photo ou passer en plein écran.
+
+Dans *Réglages > Direct*, ajoutez chaque caméra avec son adresse, puis cliquez sur **Tester**. L'adresse figure dans la notice ou l'application de la caméra, et le flux RTSP doit parfois y être activé. Voici des formes courantes, qui varient selon les modèles :
+
+| Marque | Adresse |
+|---|---|
+| Hikvision | `rtsp://ADRESSE/Streaming/Channels/102` (`101` : pleine qualité) |
+| Dahua, Amcrest | `rtsp://ADRESSE/cam/realmonitor?channel=1&subtype=1` (`subtype=0` : pleine qualité) |
+| Reolink | `rtsp://ADRESSE/h264Preview_01_sub` (`_main` : pleine qualité) |
+| TP-Link Tapo | `rtsp://ADRESSE/stream2` (`stream1` : pleine qualité), avec le compte caméra créé dans l'application |
+| Axis | `rtsp://ADRESSE/axis-media/media.amp` |
+| D-Link | `rtsp://ADRESSE/live1.sdp`, ou `http://ADRESSE/video.cgi` |
+
+- Choisissez de préférence le flux secondaire, plus léger : TriCam décode chaque caméra affichée, ce qui occupe le processeur du serveur.
+- La mosaïque montre 5 images par seconde au plus, une caméra seule 12. Au-delà de quatre caméras, la mosaïque passe en mode économe : une image toutes les quelques secondes. Le réglage **Fluidité** permet d'en décider autrement.
+- Une caméra n'est lue que pendant qu'on la regarde. L'analyse est alors suspendue pour lui laisser le réseau, et les alertes attendent aussi. Elle reprend quelques secondes après la fermeture de l'onglet.
+- TriCam ne transmet pas le son et n'enregistre rien.
+- L'identifiant et le mot de passe restent sur le serveur. Si la caméra change d'adresse, il faut les saisir de nouveau.
 
 ## Recevoir des alertes
 

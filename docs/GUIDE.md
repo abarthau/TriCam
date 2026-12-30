@@ -19,6 +19,7 @@ TriCam is available in English and French. It follows your browser's language. T
 | Favourites | Images marked with a star |
 | Archive | Images to keep that you have filed away |
 | Trash | Discarded files, which can be restored |
+| Live | Your network cameras, in real time |
 | Timeline | Number of files per day, analysed or waiting |
 | Log | Analyses, moves to the trash, deletions, alerts and changed settings |
 
@@ -70,7 +71,7 @@ In the viewer, turn the wheel, double-click or spread two fingers to zoom in. Th
 
 ![Editing an image](images/en/retouche.png)
 
-- **Automatic enhancement** brightens a night image or a dull one. You can still move the sliders afterwards.
+- **Enhance**, in the viewer, opens the editor with **Automatic enhancement** already applied: light, contrast, colour cast and dull colours. **Before** compares with the original, and a second click on **Automatic enhancement** undoes it. You can still move the sliders.
 - **Save a copy** downloads the edited image. The original on the share never changes. To choose the folder each time, turn on the option in your browser that asks where to save files.
 - While a video is playing, **Edit** uses the frame on screen.
 
@@ -206,6 +207,29 @@ A flag, a tree or a parked car is sometimes detected again and again in the same
 When you save, the camera's images are reclassified. Some are read again at the next analysis, to look for a subject the ignored object may have hidden. Deleting a zone restores the classification. Alerts take zones into account.
 
 A person walking through a zone is ignored too: draw tightly, and avoid places where people pass.
+
+## Watch the cameras live
+
+![Live tab](images/en/direct.png)
+
+The **Live** tab shows your network cameras. Click one to view it full size, save a picture or go full screen.
+
+In *Settings > Live*, add each camera with its address, then click **Test**. The address is in the camera's manual or app, where the RTSP stream sometimes has to be turned on. Here are common forms, which vary between models:
+
+| Brand | Address |
+|---|---|
+| Hikvision | `rtsp://ADDRESS/Streaming/Channels/102` (`101`: full quality) |
+| Dahua, Amcrest | `rtsp://ADDRESS/cam/realmonitor?channel=1&subtype=1` (`subtype=0`: full quality) |
+| Reolink | `rtsp://ADDRESS/h264Preview_01_sub` (`_main`: full quality) |
+| TP-Link Tapo | `rtsp://ADDRESS/stream2` (`stream1`: full quality), with the camera account created in the app |
+| Axis | `rtsp://ADDRESS/axis-media/media.amp` |
+| D-Link | `rtsp://ADDRESS/live1.sdp`, or `http://ADDRESS/video.cgi` |
+
+- Prefer the secondary, lighter stream: TriCam decodes every camera on screen, which uses the server's processor.
+- The grid shows up to 5 images per second, a single camera 12. Beyond four cameras, the grid switches to light mode: one image every few seconds. The **Smoothness** setting lets you decide otherwise.
+- A camera is only read while someone is watching it. Analysis is suspended meanwhile to leave it the network, and alerts wait too. It resumes a few seconds after the tab is closed.
+- TriCam does not carry sound and records nothing.
+- The user name and password stay on the server. If the camera's address changes, you have to enter them again.
 
 ## Receive alerts
 

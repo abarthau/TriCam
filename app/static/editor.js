@@ -59,12 +59,13 @@ function drawPart(canvas, scale, box = [0, 0, 1, 1]) {
   return c.getImageData(0, 0, canvas.width, canvas.height)
 }
 function adjust(image, v) {
-  const d = image.data, [lo, hi] = v.auto || [0, 255], lut = new Float32Array(256)
+  const d = image.data, [lo, hi, ...cast] = v.auto || [0, 255, 1, 1, 1]
   const gamma = 2 ** (-v.shadows / 100), slope = v.contrast > 0 ? 1 + v.contrast / 60 : 1 + v.contrast / 125
-  for (let i = 0; i < 256; i++) lut[i] = (((Math.min(1, Math.max(0, (i - lo) / (hi - lo))) ** gamma - .5) * slope + .5) + v.light / 200) * 255
+  // Une table par couleur : la correction d'une dominante diffère pour le rouge, le vert et le bleu.
+  const [reds, greens, blues] = cast.map(k => Float32Array.from({length: 256}, (_, i) => (((Math.min(1, Math.max(0, (i * k - lo) / (hi - lo))) ** gamma - .5) * slope + .5) + v.light / 200) * 255))
   const color = 1 + v.color / 100
   for (let i = 0; i < d.length; i += 4) {
-    const r = lut[d[i]], g = lut[d[i + 1]], b = lut[d[i + 2]], gray = .299 * r + .587 * g + .114 * b
+    const r = reds[d[i]], g = greens[d[i + 1]], b = blues[d[i + 2]], gray = .299 * r + .587 * g + .114 * b
     d[i] = gray + (r - gray) * color; d[i + 1] = gray + (g - gray) * color; d[i + 2] = gray + (b - gray) * color
   }
   if (v.sharp > 0) {  // renforce l'écart entre un point et ses quatre voisins
@@ -96,7 +97,7 @@ function prepare() {
   const [w, h] = turned()
   edit.base = drawPart($('eCanvas'), Math.min(1, PREVIEW / Math.max(w, h))); fitEdit(); drawEdit()
 }
-function openEditor(it) {
+function openEditor(it, improve = false) {
   const video = $('vVideo'), playing = !video.hidden && video.readyState >= 2, source = playing ? video : $('vImg')
   if (playing) video.pause()
   const w = playing ? video.videoWidth : source.naturalWidth, h = playing ? video.videoHeight : source.naturalHeight
@@ -104,18 +105,33 @@ function openEditor(it) {
   edit = {it, source, w, h, turn: 0, crop: [0, 0, 1, 1], auto: null, saved: true}
   for (const k of TUNING) slider(k).value = 0
   $('eRatio').value = ''; $('eBefore').setAttribute('aria-pressed', false)
-  $('editor').showModal(); prepare()
+  $('editor').showModal(); prepare(); if (improve) improveAuto()
 }
 for (const k of TUNING) slider(k).oninput = () => { edit.saved = false; redraw() }
-// Étire les niveaux entre le plus sombre et le plus clair, puis remonte les ombres d'une image de nuit.
+// Dominante de couleur, puis niveaux étirés du plus sombre au plus clair, ombres d'une image de nuit et couleurs ternes.
 $('eAuto').onclick = () => {
-  edit.saved = false
-  if (edit.auto) { edit.auto = null; slider('shadows').value = 0; return drawEdit() }
-  const d = edit.base.data, count = new Uint32Array(256)
-  for (let i = 0; i < d.length; i += 4) count[Math.round(.299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2])]++
+  if (!edit.auto) return improveAuto()
+  edit.saved = false; edit.auto = null
+  for (const k of ['shadows', 'color']) slider(k).value = 0
+  drawEdit()
+}
+function improveAuto() {
+  const d = edit.base.data, count = new Uint32Array(256), sum = [0, 0, 0]
+  let vivid = 0, used = 0
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i + 1], b = d[i + 2], top = Math.max(r, g, b)
+    if (top < 20 || Math.min(r, g, b) > 245) continue  // noir ou brûlé : aucune couleur à lire
+    sum[0] += r; sum[1] += g; sum[2] += b; vivid += (top - Math.min(r, g, b)) / top; used++
+  }
+  vivid /= used || 1
+  // Moitié de l'écart seulement : une pelouse ou un coucher de soleil n'est pas une dominante. Rien sur une image de nuit, grise ou à peine teintée.
+  const mean = (sum[0] + sum[1] + sum[2]) / 3, gray = vivid < .1
+  const cast = sum.map(s => gray ? 1 : Math.min(1.2, Math.max(.85, 1 + (mean / (s || 1) - 1) / 2)))
+  for (let i = 0; i < d.length; i += 4) count[Math.min(255, Math.round(.299 * d[i] * cast[0] + .587 * d[i + 1] * cast[1] + .114 * d[i + 2] * cast[2]))]++
   const at = part => { let left = d.length / 4 * part, i = 0; while (i < 255 && (left -= count[i]) > 0) i++; return i }
   const lo = Math.min(at(.005), 100), hi = Math.max(at(.995), lo + 60), middle = Math.min(.98, Math.max(.02, (at(.5) - lo) / (hi - lo)))
-  edit.auto = [lo, hi]; slider('shadows').value = Math.round(Math.min(80, Math.max(0, -Math.log2(Math.log(.42) / Math.log(middle)) * 100)))
+  edit.saved = false; edit.auto = [lo, hi, ...cast]; slider('color').value = gray ? 0 : Math.round(Math.min(25, Math.max(0, (.3 - vivid) * 100)))
+  slider('shadows').value = Math.round(Math.min(80, Math.max(0, -Math.log2(Math.log(.42) / Math.log(middle)) * 100)))
   drawEdit()
 }
 $('eBefore').onclick = () => { $('eBefore').setAttribute('aria-pressed', $('eBefore').getAttribute('aria-pressed') !== 'true'); drawEdit() }
@@ -239,4 +255,5 @@ async function shareOriginal(it) {
 $('pClose').onclick = () => $('share').close()
 $('share').onclose = () => { $('pImg').removeAttribute('src'); URL.revokeObjectURL(shareUrl) }
 $('editBtn').onclick = guard(() => openEditor(items[current]))
+$('improveBtn').onclick = guard(() => openEditor(items[current], true))
 $('shareBtn').onclick = guard(() => shareOriginal(items[current]))

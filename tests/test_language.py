@@ -91,8 +91,9 @@ def test_server_messages():
 
 def test_fixed_messages_are_translated():
     """Messages sans partie variable, relevés dans le code du serveur."""
-    code = "\n".join((APP / f"{n}.py").read_text("utf8") for n in ("library", "main", "video", "updates"))
+    code = "\n".join((APP / f"{n}.py").read_text("utf8") for n in ("library", "main", "video", "updates", "live"))
     found = set(re.findall(r'(?:ValueError\(|HTTPException\(\d+, |log_event\("\w+", |_each\()"([^"{]+)"', code))
+    found |= set(re.findall(r'return "([^"{]+\.)"', (APP / "live.py").read_text("utf8")))
     assert len(found) > 15 and not found - set(SERVER)
 
 
