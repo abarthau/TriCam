@@ -2,8 +2,9 @@
 
 # Versions
 
-## 1.13.1
+## 1.14.0
 
+- **Caméras en direct** : un interrupteur par caméra dans *Réglages > Direct*. Désactivée, elle garde ses réglages, mais TriCam ne la contacte plus : ni image, ni orientation, ni détection.
 - L'analyse se suspend vraiment dès l'ouverture du direct. Elle continuait jusqu'à la fin d'une vidéo où rien ne bouge, d'une photo en analyse approfondie ou de la lecture d'un gros dossier.
 - **Arrêter l'analyse** agit aussi sans attendre la fin de la vidéo ou du dossier en cours.
 - L'état « Analyse suspendue pendant le direct » s'affiche environ une seconde après l'ouverture de l'onglet.

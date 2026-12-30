@@ -237,3 +237,26 @@ def test_analysis_waits_inside_a_large_folder(lib, monkeypatch):  # noqa: F811
     lib.watched = lambda: watching[0]
     late, told = freeze(lib, 1200, steps, watching)
     assert late == 0 and told
+
+
+def test_switched_off_camera_is_never_contacted(cams, lib):  # noqa: F811
+    from app import watch as guard
+    url, server = cams["http"]
+    off = {**live.ADDED, **cam(url + "/video", "h"), "on": False, "watch": True}
+    direct = live.Live(lambda: {"live_mode": "auto", "live": [off]})
+    assert not watch(direct, ["h"], .5) and not direct.sources and not direct.watched()
+    direct = live.Live(lambda: {"live_mode": "auto", "live": [off]})
+    source = direct._hold({**off, "on": True}, False)  # désactivée pendant la lecture : le flux se ferme
+    direct.refresh()
+    assert source.halt.is_set() and not direct.sources
+    lib.save_settings({"live": [off]})
+    lookout = guard.Guard(lib)
+    try:
+        lookout.refresh()
+        assert not lookout.states()
+        lib.save_settings({"live": [{**off, "on": True}]})
+        lookout.refresh()
+        assert lookout.states()
+        assert lib.settings()["live"][0]["key"] == "p@ss/1"
+    finally:
+        lookout.close()

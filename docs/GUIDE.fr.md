@@ -236,6 +236,7 @@ Dans *Réglages > Direct*, ajoutez chaque caméra avec son adresse, puis cliquez
 - Choisissez de préférence le flux secondaire, plus léger : TriCam décode chaque caméra affichée, ce qui occupe le processeur du serveur.
 - La mosaïque montre 5 images par seconde au plus, une caméra seule 12. Au-delà de quatre caméras, la mosaïque passe en mode économe : une image toutes les quelques secondes. Le réglage **Fluidité** permet d'en décider autrement.
 - Une caméra n'est lue que pendant qu'on la regarde. L'analyse est alors suspendue pour lui laisser le réseau, et les alertes attendent aussi. Elle reprend quelques secondes après la fermeture de l'onglet.
+- L'interrupteur à droite de chaque caméra, dans *Réglages > Direct*, la désactive sans perdre ses réglages. Elle disparaît de l'onglet **Direct** et TriCam ne la contacte plus, même pour la détection en direct. Les fichiers qu'elle envoie par FTP restent analysés.
 - TriCam ne transmet pas le son et n'enregistre rien.
 - L'identifiant et le mot de passe restent sur le serveur. Si la caméra change d'adresse, il faut les saisir de nouveau.
 

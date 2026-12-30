@@ -328,6 +328,7 @@ class Alert(BaseModel):
 
 class LiveCamera(BaseModel):
     id: str = Field(pattern=r"^[a-z0-9]{1,20}$")
+    on: bool = True  # désactivée, elle garde ses réglages mais n'est plus jamais contactée
     name: str = Field(min_length=1, max_length=40)
     url: str = Field(pattern=r"(?i)^(rtsps?|https?|rtmp)://[^\s]+$", max_length=500)
     user: str = Field("", max_length=100)
@@ -599,7 +600,7 @@ async def share(alert_id: str, image_id: int, request: Request):
 
 @app.get("/api/live")
 def live_cameras():
-    return [{"id": c["id"], "name": c["name"], "steer": c["steer"], "watch": c["watch"]} for c in library.settings()["live"]]
+    return [{"id": c["id"], "name": c["name"], "on": c["on"], "steer": c["steer"], "watch": c["watch"]} for c in library.settings()["live"]]
 
 
 @app.post("/api/live/onvif")
@@ -615,6 +616,8 @@ def steer(cam_id, order, *args):
     cam = next((c for c in library.settings()["live"] if c["id"] == cam_id), None)
     if cam is None:
         raise HTTPException(404, "Caméra introuvable")
+    if not cam["on"]:
+        raise HTTPException(400, "Cette caméra est désactivée.")
     if not cam["steer"]:
         raise HTTPException(400, "La caméra ne propose pas cette fonction.")
     if order != "presets":

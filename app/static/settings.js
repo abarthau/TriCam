@@ -179,7 +179,10 @@ function showLiveList(openId) {
     const note = text => el('small', {textContent: text})
     const tick = (text, on, set) => { const x = el('input', {type: 'checkbox', checked: on}); x.onchange = () => set(x.checked); return el('label', {className: 'inline'}, x, ` ${text}`) }
     const swap = by => () => { draft.live.splice(i + by, 0, ...draft.live.splice(i, 1)); showLiveList(c.id) }
-    return el('details', {className: 'alert', open: c.id === openId}, head,
+    // À côté du titre, et non dedans : le même appui n'ouvre pas les réglages de la caméra.
+    const on = el('input', {type: 'checkbox', className: 'switch', checked: c.on, ariaLabel: T('Activer {name}', {name: c.name})}), off = el('small', {textContent: T('Désactivée'), hidden: c.on})
+    tipped(on, T('Désactivée, une caméra garde ses réglages mais TriCam ne la contacte plus'))
+    const card = el('div', {className: c.on ? 'liveCard' : 'liveCard off'}, el('details', {className: 'alert', open: c.id === openId}, head,
       row(T('Nom'), field('text', c.name, v => { c.name = v; head.textContent = v || T('Sans nom') }, {required: true, maxLength: 40})),
       row(T('Adresse ONVIF (facultatif)'), field('text', c.onvif, v => { c.onvif = v }, {maxLength: 300, inputMode: 'url', autocomplete: 'off', spellcheck: false, placeholder: '192.168.1.20'})),
       row(T('Adresse du flux'), field('text', c.url, v => { c.url = v }, {required: true, maxLength: 500, inputMode: 'url', autocomplete: 'off', spellcheck: false, placeholder: 'rtsp://192.168.1.20:554/stream1', pattern: ' *([Rr][Tt][Ss][Pp][Ss]?|[Hh][Tt][Tt][Pp][Ss]?|[Rr][Tt][Mm][Pp])://.+', title: T('Une adresse qui commence par rtsp, rtmp ou http')})),
@@ -208,12 +211,14 @@ function showLiveList(openId) {
           try { const r = await api('live/test', 'POST', {...c, url: c.url.trim()}); result.textContent = T('Image reçue : {w} × {h}, {codec}.', {w: r.width, h: r.height, codec: r.codec}) } catch (e) { result.textContent = e.message }
         }, '', 'play', T('Se connecte à la caméra, sans enregistrer')), ' ',
         ...(i ? [smallButton('', swap(-1), T('Monter {name}', {name: c.name}), 'up')] : []), ...(i < draft.live.length - 1 ? [smallButton('', swap(1), T('Descendre {name}', {name: c.name}), 'down')] : [])),
-      smallButton(T('Supprimer'), () => { draft.live.splice(i, 1); showLiveList() }, T('Supprimer la caméra {name}', {name: c.name}), 'bin')), result)
+      smallButton(T('Supprimer'), () => { draft.live.splice(i, 1); showLiveList() }, T('Supprimer la caméra {name}', {name: c.name}), 'bin')), result), off, on)
+    on.onchange = () => { c.on = on.checked; off.hidden = c.on; card.classList.toggle('off', !c.on) }
+    return card
   }))
 }
 $('addLive').onclick = () => {
   const id = `c${Date.now().toString(36)}`
-  draft.live.push({id, name: T('Caméra {n}', {n: draft.live.length + 1}), url: '', user: '', key: '', keep_key: false, onvif: '', profile: '', steer: '', low_url: '', watch: false, trigger: 'image', camera: ''}); showLiveList(id)
+  draft.live.push({id, name: T('Caméra {n}', {n: draft.live.length + 1}), on: true, url: '', user: '', key: '', keep_key: false, onvif: '', profile: '', steer: '', low_url: '', watch: false, trigger: 'image', camera: ''}); showLiveList(id)
 }
 
 // Commande à distance : les adresses contiennent la clé, que le serveur ne garde pas. Elles ne s'affichent donc qu'une fois.

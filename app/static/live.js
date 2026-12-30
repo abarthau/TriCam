@@ -1,11 +1,12 @@
 'use strict'
 // Onglet Direct : lecture, pilotage et sujets vus par les caméras surveillées.
 // Toutes les caméras arrivent par une seule connexion : un navigateur n'en ouvre que six par site.
-let liveCams = [], liveOne = null, liveRun = null, liveKey = ''
+let liveCams = [], liveOff = false, liveOne = null, liveRun = null, liveKey = ''
 const liveTiles = new Map()
 
 async function loadLive() {
-  const cams = await api('live')
+  const all = await api('live'), cams = all.filter(c => c.on)
+  liveOff = all.length > cams.length
   if (tab !== 'live') return
   liveSeen(cams).catch(() => {}) // la lecture n'attend pas cette liste
   const key = JSON.stringify(cams)
@@ -28,7 +29,7 @@ function showLive() {
   stopLive(); liveTiles.clear()
   const shown = liveOne ? liveCams.filter(c => c.id === liveOne) : liveCams
   $('lGrid').className = shown.length === 1 ? 'alone' : ''
-  $('lGrid').replaceChildren(...shown.map(liveTile), ...(liveCams.length ? [] : [el('div', {className: 'empty'}, el('p', {textContent: T('Aucune caméra en direct pour le moment.')}), button(T('Ajouter une caméra'), () => openSettings(panes.indexOf($('addLive').closest('.pane'))), 'primary', 'plus'))]))
+  $('lGrid').replaceChildren(...shown.map(liveTile), ...(liveCams.length ? [] : [el('div', {className: 'empty'}, el('p', {textContent: liveOff ? T('Toutes vos caméras sont désactivées.') : T('Aucune caméra en direct pour le moment.')}), button(liveOff ? T('Choisir les caméras') : T('Ajouter une caméra'), () => openSettings(panes.indexOf($('addLive').closest('.pane'))), 'primary', liveOff ? 'camera' : 'plus'))]))
   $('lBar').replaceChildren(...(liveOne ? [button(T('Toutes les caméras'), () => { liveOne = null; showLive() }, '', 'left')] : []), ...(shown.length === 1 ? [
     button(T("Enregistrer l'image"), saveLive, '', 'down', T('Une photo de ce qui est affiché')), button(T('Plein écran'), () => $('lGrid').requestFullscreen(), '', 'zoom')] : []))
   if (shown.length === 1 && shown[0].steer) { $('lGrid').append(livePad(shown[0])); livePresets(shown[0]) }

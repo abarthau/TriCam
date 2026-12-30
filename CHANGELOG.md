@@ -2,8 +2,9 @@
 
 # Changelog
 
-## 1.13.1
+## 1.14.0
 
+- **Live cameras**: a switch for each camera in *Settings > Live*. When off, it keeps its settings, but TriCam no longer contacts it: no picture, no steering, no detection.
 - The analysis now really pauses as soon as the live view opens. It used to carry on until the end of a video where nothing moves, of a photo in deep analysis, or of the reading of a large folder.
 - **Stop analysis** also acts without waiting for the end of the current video or folder.
 - The "Analysis paused during live view" status appears about a second after the tab opens.

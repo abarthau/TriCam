@@ -187,7 +187,7 @@ class Guard:
 
     def refresh(self):
         """Démarre, arrête ou relance les lectures selon les réglages."""
-        cams = {c["id"]: c for c in self.library.settings()["live"] if c["watch"]}
+        cams = {c["id"]: c for c in self.library.settings()["live"] if c["on"] and c["watch"]}
         with self.lock:
             if self.closing:
                 return

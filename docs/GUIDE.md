@@ -236,6 +236,7 @@ In *Settings > Live*, add each camera with its address, then click **Test**. The
 - Prefer the secondary, lighter stream: TriCam decodes every camera on screen, which uses the server's processor.
 - The grid shows up to 5 images per second, a single camera 12. Beyond four cameras, the grid switches to light mode: one image every few seconds. The **Smoothness** setting lets you decide otherwise.
 - A camera is only read while someone is watching it. Analysis is suspended meanwhile to leave it the network, and alerts wait too. It resumes a few seconds after the tab is closed.
+- The switch to the right of each camera, in *Settings > Live*, turns it off without losing its settings. It disappears from the **Live** tab and TriCam no longer contacts it, even for live detection. The files it sends over FTP are still analysed.
 - TriCam does not carry sound and records nothing.
 - The user name and password stay on the server. If the camera's address changes, you have to enter them again.
 

@@ -18,7 +18,7 @@ import av
 
 log = logging.getLogger("tricam")
 # Champs ajoutés après la première version de la vue en direct.
-ADDED = {"onvif": "", "profile": "", "steer": "", "low_url": "", "watch": False, "trigger": "image", "camera": ""}
+ADDED = {"on": True, "onvif": "", "profile": "", "steer": "", "low_url": "", "watch": False, "trigger": "image", "camera": ""}
 PORTS = {"rtsp": 554, "rtsps": 322, "http": 80, "https": 443, "rtmp": 1935}
 # Un flux ne peut pas renvoyer FFmpeg vers un fichier local ou un autre protocole.
 PROTOCOLS = {"rtsp": "rtsp,rtp,rtcp,tcp,udp", "rtsps": "rtsps,rtsp,rtp,rtcp,tcp,udp,tls", "http": "http,https,tcp,tls,crypto",
@@ -236,7 +236,7 @@ class Live:
     def refresh(self):
         """Après un changement de réglages : ferme les flux retirés ou modifiés."""
         cfg = self.settings()
-        self.mode, cams = cfg["live_mode"], {c["id"]: c for c in cfg["live"]}
+        self.mode, cams = cfg["live_mode"], {c["id"]: c for c in cfg["live"] if c.get("on", True)}
         with self.lock:
             for i, s in list(self.sources.items()):
                 if cams.get(i) != s.cam:
@@ -266,7 +266,7 @@ class Live:
     async def stream(self, ids, large):
         """Suite de messages : rang de la caméra, genre (0 image, 1 état, 2 détections), taille, contenu."""
         self.refresh()
-        cams = {c["id"]: c for c in self.settings()["live"]}
+        cams = {c["id"]: c for c in self.settings()["live"] if c.get("on", True)}
         held = [(k, self._hold(cams[i], large)) for k, i in enumerate(ids) if i in cams]
         seen, told, framed = {}, {}, {}
         self.viewers += bool(held)
