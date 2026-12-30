@@ -151,6 +151,7 @@ function showAlerts(openId) {
       row(keyLabel, field('password', a.key, v => { a.key = v }, {autocomplete: 'new-password', placeholder: a.keep_key ? T('Clé enregistrée') : '', required: a.kind.startsWith('jeedom') && !a.keep_key})),
       ...(targetLabel ? [row(targetLabel, field('text', a.target, v => { a.target = v }, {required: true, inputMode: 'numeric', pattern: '\\d+'}))] : []),
       el('fieldset', {}, el('legend', {textContent: T('Prévenir pour')}), ...Object.entries({person: T('Une personne'), animal: T('Un animal'), vehicle: T('Un véhicule')}).map(([k, t]) => check(t, a.subjects.includes(k), toggle('subjects', k)))),
+      check(T("Prévenir aussi à la fin d'une sauvegarde de TriCam, à toute heure"), a.backup, v => { a.backup = v }),
       el('fieldset', {}, el('legend', {textContent: T('Caméras (aucune cochée : toutes)')}), ...[...new Set([...stats.cameras, ...draft.live.filter(c => c.watch).map(c => c.camera || c.name), ...a.cameras])].map(c => check(c, a.cameras.includes(c), toggle('cameras', c)))),
       el('p', {}, T('Chaque jour'), ...timeRange(a), T(' (deux heures égales : toute la journée)')),
       el('p', {}, T('Au plus une alerte toutes les '), field('number', a.pause, v => { a.pause = +v }, {min: 0, max: 1440, required: true}), T(' min par caméra')),
@@ -163,7 +164,7 @@ function showAlerts(openId) {
 }
 $('addAlert').onclick = () => {
   const id = `a${Date.now().toString(36)}`
-  draft.alerts.push({id, name: T('Alerte {n}', {n: draft.alerts.length + 1}), enabled: true, kind: 'jeedom_scenario', url: '', key: '', keep_key: false, target: '', subjects: ['person', 'animal'], cameras: [], from: '22:00', to: '06:00', pause: 5})
+  draft.alerts.push({id, name: T('Alerte {n}', {n: draft.alerts.length + 1}), enabled: true, kind: 'jeedom_scenario', url: '', key: '', keep_key: false, target: '', subjects: ['person', 'animal'], backup: false, cameras: [], from: '22:00', to: '06:00', pause: 5})
   showAlerts(id)
 }
 
@@ -226,6 +227,6 @@ function showRemote(r) {
     const i = el('input', {type: 'text', readOnly: true, value: new URL(`api/remote/${action}?key=${r.key}`, location.href).href}); i.onfocus = () => i.select()
     return el('label', {className: 'row2'}, el('span', {textContent: text}), i)
   }
-  $('remoteUrls').replaceChildren(...(r.key ? [line(T('Démarrer'), 'start'), line(T('Arrêter'), 'stop'), line(T('État (1 ou 0)'), 'state'), el('p', {className: 'note', textContent: T("Copiez ces adresses maintenant : elles ne s'afficheront plus. Après un arrêt, l'analyse automatique attend un nouveau démarrage.")})]
+  $('remoteUrls').replaceChildren(...(r.key ? [line(T('Démarrer'), 'start'), line(T('Arrêter'), 'stop'), line(T('État (1 ou 0)'), 'state'), line(T('Sauvegarder'), 'backup'), line(T('Date de la dernière sauvegarde'), 'backup-date'), line(T('État de la sauvegarde'), 'backup-state'), el('p', {className: 'note', textContent: T("Copiez ces adresses maintenant : elles ne s'afficheront plus. Après un arrêt, l'analyse automatique attend un nouveau démarrage.")})]
     : r.active ? [el('p', {className: 'note', textContent: T('Active. Les adresses ont été affichées à leur création.')})] : []))
 }

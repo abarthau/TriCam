@@ -237,7 +237,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** Photo de profil : Android montre son sélecteur, et la page ne reçoit que le fichier choisi. */
+    /** Photo de profil ou sauvegarde : Android montre son sélecteur, et la page ne reçoit que le fichier choisi. */
     @Override
     @SuppressWarnings("deprecation")
     protected void onActivityResult(int request, int result, Intent data) {
@@ -251,10 +251,11 @@ public final class MainActivity extends Activity {
         @Override
         @SuppressWarnings("deprecation")
         public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+            boolean image = String.join(",", params.getAcceptTypes()).startsWith("image/");  // sinon une sauvegarde, d'un type inconnu d'Android
             if (picked != null) picked.onReceiveValue(null);
             picked = callback;
             try {
-                startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICK);
+                startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(image ? "image/*" : "*/*"), PICK);
             } catch (ActivityNotFoundException e) {
                 picked = null;
                 Toast.makeText(MainActivity.this, R.string.no_app, Toast.LENGTH_SHORT).show();

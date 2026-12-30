@@ -277,18 +277,43 @@ Alert texts are in English if you choose English in *Settings > Appearance*, oth
 
 ## Control analysis from Jeedom
 
-In *Settings > Analysis > Control from Jeedom*, click **Create the addresses** and copy them right away: they are shown only once. They contain a separate key, which only allows these three actions:
+In *Settings > Analysis > Control from Jeedom*, click **Create the addresses** and copy them right away: they are shown only once. They contain a separate key, which only allows these actions:
 
 | Address | Effect |
 |---|---|
 | `…/api/remote/start?key=…` | Starts analysis, even outside the scheduled hours |
 | `…/api/remote/stop?key=…` | Stops analysis. Automatic analysis and the search for new files then wait for a start, even if TriCam restarts. |
 | `…/api/remote/state?key=…` | Answers `1` if an analysis is running, otherwise `0` |
+| `…/api/remote/backup?key=…` | Starts a [backup](#back-up-and-restore) |
+| `…/api/remote/backup-date?key=…` | Answers the date of the last successful backup, for example `2026-12-30 03:00:05`. Empty if there is none. |
+| `…/api/remote/backup-state?key=…` | Answers `1` during a backup, `2` if the last one failed, otherwise `0` |
 
-In Jeedom, with the **Script** plugin, create a device and three HTTP commands: an action to start, an action to stop and a binary info for the state. Paste the matching address into each, then use them in your scenarios. Any tool that can call an address works too.
+In Jeedom, with the **Script** plugin, create a device and HTTP commands: an action to start, stop or back up, a binary info for the state of the analysis, an *other* info for the date, and a numeric info for the state of the backup. Paste the matching address into each, then use them in your scenarios. Any tool that can call an address works too.
 
 - After a stop, alerts are no longer sent, since new files are not analysed. **Analyse now** also restarts automatic analysis.
 - If a key has leaked, **New addresses** replaces it and **Turn off** deletes it. TriCam only keeps a fingerprint of it.
+
+If your addresses come from an earlier version, the same key works: just replace `start` with `backup`, `backup-date` or `backup-state`.
+
+**Be notified when a backup ends**: in *Settings > Alerts*, open or create a Jeedom alert and tick **Also notify at the end of a TriCam backup**. With no subject ticked, it is used only for that. A scenario receives the tags `sujet="sauvegarde"` and `etat`, which is `ok` or `echec`, with `date` and `heure`. A command receives a sentence, for example "TriCam: backup of 30/12/2026 at 03:00:05 completed, 42.0 MB".
+
+## Back up and restore
+
+Open *Settings > System > Backups*. A backup is a single `.tricam` file holding the sorting, your corrections, the settings, the accounts, the alert and camera keys, and the log. Your photos and videos are not part of it.
+
+1. Choose a **backup password**. It encrypts the files: write it down somewhere other than TriCam, nobody can recover it.
+2. Click **Back up now**, or choose a period: every day, every week or every 30 days, at the time you want.
+3. **Download** keeps a copy on your device.
+
+TriCam keeps the latest backups, five by default, and erases the oldest. It never erases those of another installation. By default they go to the `.tricam-sauvegardes` folder of the share, to survive the loss of the TriCam volume. Each file is read back in full before it counts as completed. After a failure, TriCam tries again six hours later.
+
+**Import** replaces everything in TriCam with the content of the backup, accounts included. The analysis stops, then everyone signs in again. Thumbnails are rebuilt as you browse the images. On a new installation:
+
+1. Install the same version of TriCam or a newer one, with the same folders.
+2. Sign in with the details from the stack, then open the backups: those on the share are already listed. Otherwise, click **Import a file**.
+3. Enter the backup password. The account from the new stack stays an administrator.
+
+The replaced data stays in `tricam-avant-import.db`, in the volume, until the next import.
 
 ## Accounts and profile
 

@@ -38,7 +38,8 @@ Il n'y a ni statistique d'utilisation, ni compte en ligne, ni ressource chargée
 | Requêtes venant d'un autre site | Fait | Toute action exige un en-tête qu'un autre site ne peut pas ajouter. |
 | Protections du navigateur | Fait | Politique de sécurité stricte, aucune ressource externe, affichage dans un cadre interdit. |
 | Clés des alertes et mots de passe des caméras | **Partiel** | Jamais renvoyés à l'interface ni écrits dans le journal, mais enregistrés en clair dans le volume `tricam-data`. |
-| Commande à distance | Fait | Désactivée par défaut. Clé aléatoire à part, limitée au démarrage, à l'arrêt et à l'état de l'analyse. Seule son empreinte est enregistrée, et elle est retirée des journaux. |
+| Commande à distance | Fait | Désactivée par défaut. Clé aléatoire à part, limitée à l'analyse (démarrage, arrêt, état) et aux sauvegardes (lancement, date, état), sans accès à leur contenu. Seule son empreinte est enregistrée, et elle est retirée des journaux. |
+| Sauvegardes | Fait | Chiffrées par AES-256-GCM avec une clé tirée de votre mot de passe (scrypt), et réservées aux administrateurs. Un fichier modifié ou coupé est refusé. Pour les sauvegardes automatiques, la clé est enregistrée dans le volume `tricam-data`. |
 | Moindre privilège | Fait | Le conteneur ne tourne pas en administrateur. Il ne voit que les dossiers que vous lui donnez. |
 | Suppression | Fait | Par défaut, rien n'est supprimé sans action. La corbeille permet de revenir en arrière jusqu'à ce qu'elle soit vidée. |
 | Journalisation | Fait | Analyses, suppressions, réglages et alertes sont dans l'onglet **Journal**. |

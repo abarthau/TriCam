@@ -37,6 +37,14 @@ def matches(alert, camera, taken, subjects):
     return [s for s in subjects if s in alert["subjects"]]
 
 
+def jeedom_request(alert, query):
+    url = alert["url"].strip().rstrip("/")
+    if not url.endswith("jeeApi.php"):
+        url += "/core/api/jeeApi.php"
+    # Dans le corps de la requête, la clé n'apparaît pas dans les journaux du serveur web.
+    return urllib.request.Request(url, urllib.parse.urlencode({"apikey": alert["key"], "id": alert["target"], **query}).encode())
+
+
 def request_for(alert, camera, taken, subjects, media="image", language="fr"):
     """media : "image", "video" ou "live" (sujet vu en direct)."""
     what = " et ".join(NAMES[s] for s in subjects)
@@ -48,22 +56,39 @@ def request_for(alert, camera, taken, subjects, media="image", language="fr"):
         text = f"{title}, {MEDIA_ENGLISH[media]} {at:%d/%m/%Y at %H:%M:%S}"
     url = alert["url"].strip().rstrip("/")
     if alert["kind"].startswith("jeedom"):
-        if not url.endswith("jeeApi.php"):
-            url += "/core/api/jeeApi.php"
-        query = {"apikey": alert["key"], "id": alert["target"]}
         if alert["kind"] == "jeedom_scenario":
             clean = camera.replace('"', "'")
-            query |= {"type": "scenario", "action": "start",
+            query = {"type": "scenario", "action": "start",
                       "tags": f'camera="{clean}" sujet="{what}" date="{at:%d/%m/%Y}" heure="{at:%H:%M:%S}"'}
         else:  # « value » sert aux commandes info, « title » et « message » aux commandes action
-            query |= {"type": "cmd", "title": "TriCam", "message": text, "value": text}
-        # Dans le corps de la requête, la clé n'apparaît pas dans les journaux du serveur web.
-        return urllib.request.Request(url, urllib.parse.urlencode(query).encode())
+            query = {"type": "cmd", "title": "TriCam", "message": text, "value": text}
+        return jeedom_request(alert, query)
     headers = {"Authorization": f"Bearer {alert['key']}"} if alert["key"] else {}
     if alert["kind"] == "ntfy":
         return urllib.request.Request(url, text.encode(), {**headers, "Title": "TriCam", "Tags": "camera"})
     body = {"camera": camera, "subjects": subjects, "text": text, "taken": at.astimezone().isoformat(),
             "media": media}
+    return urllib.request.Request(url, json.dumps(body).encode(), {**headers, "Content-Type": "application/json"})
+
+
+def backup_request(alert, at, size, error="", language="fr"):
+    """Fin d'une sauvegarde. Dans un scénario Jeedom, le tag « etat » vaut « ok » ou « echec »."""
+    at, big = datetime.fromtimestamp(at), f"{max(size / 1048576, 0.1):.1f}"
+    if language == "en":
+        text = f"TriCam: backup of {at:%d/%m/%Y at %H:%M:%S} " + ("failed" if error else f"completed, {big} MB")
+    else:
+        text = f"TriCam : sauvegarde du {at:%d/%m/%Y à %H:%M:%S} " + ("en échec" if error else f"terminée, {big.replace('.', ',')} Mo")
+    state = "echec" if error else "ok"
+    if alert["kind"] == "jeedom_scenario":
+        return jeedom_request(alert, {"type": "scenario", "action": "start",
+                                      "tags": f'camera="" sujet="sauvegarde" date="{at:%d/%m/%Y}" heure="{at:%H:%M:%S}" etat="{state}"'})
+    if alert["kind"] == "jeedom_cmd":
+        return jeedom_request(alert, {"type": "cmd", "title": "TriCam", "message": text, "value": text})
+    headers = {"Authorization": f"Bearer {alert['key']}"} if alert["key"] else {}
+    url = alert["url"].strip().rstrip("/")
+    if alert["kind"] == "ntfy":
+        return urllib.request.Request(url, text.encode(), {**headers, "Title": "TriCam", "Tags": "warning" if error else "floppy_disk"})
+    body = {"event": "backup", "state": state, "text": text, "at": at.astimezone().isoformat(), "bytes": size}
     return urllib.request.Request(url, json.dumps(body).encode(), {**headers, "Content-Type": "application/json"})
 
 
@@ -95,7 +120,14 @@ def deliver(request, timeout=10):
 
 def send(alert, camera, taken, subjects, media="image", language="fr"):
     """Envoie l'alerte. Lève ValueError avec un message sans donnée secrète."""
-    answer = deliver(request_for(alert, camera, taken, subjects, media, language))
+    check_answer(alert, deliver(request_for(alert, camera, taken, subjects, media, language)))
+
+
+def send_backup(alert, at, size, error="", language="fr"):
+    check_answer(alert, deliver(backup_request(alert, at, size, error, language)))
+
+
+def check_answer(alert, answer):
     # Jeedom répond parfois 200 avec un texte d'erreur.
     if alert["kind"].startswith("jeedom") and any(w in answer.lower() for w in ("autoris", "authorized", "aucun", "erreur", "error")):
         raise ValueError(f"réponse de Jeedom : {answer[:120].replace(alert['key'] or chr(0), '***')}")

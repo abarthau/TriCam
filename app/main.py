@@ -13,17 +13,19 @@ from typing import Annotated, Literal
 from fastapi import Body, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
-from . import dlink, live, notify, onvif, updates, watch
+from . import backup as backups_module, dlink, live, notify, onvif, updates, watch
 from .accounts import COOKIE, SESSION_DAYS, Accounts
-from .library import Library
+from .library import Library, failure
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 BASE = Path(__file__).parent
 library = Library(os.getenv("TRICAM_IMAGES", "/images"), os.getenv("TRICAM_DATA", "/data"),
                   os.getenv("TRICAM_MODELS", "/models"), os.getenv("TRICAM_SOURCES", "/sources"))
-accounts = Accounts(library, os.getenv("TRICAM_USER", "admin"), os.getenv("TRICAM_PASSWORD", ""))
+STACK = os.getenv("TRICAM_USER", "admin"), os.getenv("TRICAM_PASSWORD", "")
+accounts = Accounts(library, *STACK)
+backups = backups_module.Backups(library)
 lookout = watch.Guard(library)
 direct = live.Live(library.settings, lookout.view)
 library.watched = direct.watched  # l'analyse laisse le réseau aux caméras regardées
@@ -68,9 +70,25 @@ def start_urgent():
     threading.Thread(target=work, daemon=True).start()
 
 
+class Pause:
+    """Import d'une sauvegarde : plus rien ne doit toucher à la base pendant son remplacement."""
+    on, busy = False, 0
+
+
 async def scheduler():
-    watched = tidied = 0
     while True:
+        try:
+            await planned()
+        except Exception:  # base remplacée au même moment, partage coupé...
+            logging.getLogger("tricam").exception("Tâche planifiée interrompue")
+        await asyncio.sleep(20)
+
+
+async def planned():
+    watched = tidied = 0
+    while not Pause.on:
+        if await asyncio.to_thread(backups.due):
+            threading.Thread(target=backups.run, args=(True,), daemon=True).start()
         cfg = await asyncio.to_thread(library.settings)
         if cfg["update_check"] and updates.due():
             asyncio.create_task(asyncio.to_thread(check_updates))
@@ -83,7 +101,7 @@ async def scheduler():
         elif minutes > 0 and notify.in_hours(cfg["scan_hours"]) and (
                 last is None or state["paused"] or now - last >= minutes * 60):
             start_scan()
-        elif cfg["watch_minutes"] and now - watched >= cfg["watch_minutes"] * 60 and any(a["enabled"] for a in cfg["alerts"]):
+        elif cfg["watch_minutes"] and now - watched >= cfg["watch_minutes"] * 60 and any(a["enabled"] and a["subjects"] for a in cfg["alerts"]):
             # Les alertes demandent de voir vite les nouveaux fichiers, même hors des plages d'analyse.
             watched = now
             start_scan(quick=True)
@@ -145,7 +163,7 @@ async def protect(request: Request, call_next):
 
 # Le logo, déjà public sur GitHub : un gestionnaire de mots de passe le demande sans être connecté.
 ICONS = ("/favicon.ico", "/favicon.png", "/logo.svg")
-REMOTE = ("/api/remote/start", "/api/remote/stop", "/api/remote/state")
+REMOTE = tuple(f"/api/remote/{a}" for a in ("start", "stop", "state", "backup", "backup-date", "backup-state"))
 
 
 class HideKey(logging.Filter):
@@ -164,7 +182,7 @@ PUBLIC = ("/health", *ICONS, *REMOTE, "/api/login", "/login.js", "/theme.js", "/
 # Ce qu'un compte « utilisateur » peut faire en plus de regarder : trier, lancer l'analyse, orienter une caméra, gérer son profil.
 ALLOWED = re.compile(r"/api/(override|trash|archive|favorite|restore|scan|scan/stop|period/scan|share/[^/]+/\d+"
                      r"|live/[^/]+/(move|stop|presets)|me|me/password|me/photo|logout)")
-ADMIN_ONLY = re.compile(r"/api/(accounts|folders|remote-key)\b")
+ADMIN_ONLY = re.compile(r"/api/(accounts|folders|remote-key|backup)\b")
 
 
 def app_or_tool(request):
@@ -215,6 +233,11 @@ def refuse(request):
 
 async def guard(request: Request, call_next):
     path = request.url.path
+    if Pause.on and path != "/health":
+        wait = "TriCam importe une sauvegarde. Réessayez dans un instant."
+        if path == "/":
+            return Response(wait, 503, {"Refresh": "3"}, "text/plain; charset=utf-8")
+        return JSONResponse({"detail": wait}, 503)
     request.state.account, request.state.session = None, ""
     length = request.headers.get("content-length", "")
     if path == "/api/login" and (not length.isdigit() or int(length) > 4096):  # personne n'est encore identifié
@@ -234,7 +257,11 @@ async def guard(request: Request, call_next):
     # Une vraie action, et non un rafraîchissement automatique : l'analyse laisse la place un instant.
     if request.method != "GET" or request.url.path == "/api/images" and "auto" not in request.query_params:
         library.touched = time.monotonic()
-    response = await call_next(request)
+    Pause.busy += 1
+    try:
+        response = await call_next(request)
+    finally:
+        Pause.busy -= 1
     response.headers.setdefault("Cache-Control", "no-cache")
     return response
 
@@ -285,11 +312,18 @@ class Alert(BaseModel):
     key: str = Field("", max_length=300)
     keep_key: bool = False
     target: str = Field("", pattern=r"^\d*$", max_length=10)
-    subjects: list[Literal["person", "animal", "vehicle"]] = Field(min_length=1)
+    subjects: list[Literal["person", "animal", "vehicle"]]
+    backup: bool = False  # prévenir aussi à la fin d'une sauvegarde
     cameras: list[str] = []
     start: str = Field("00:00", alias="from", pattern=HOUR)
     to: str = Field("00:00", pattern=HOUR)
     pause: int = Field(5, ge=0, le=1440)
+
+    @model_validator(mode="after")
+    def useful(self):
+        if not self.subjects and not self.backup:
+            raise ValueError("Une alerte doit avoir au moins un sujet.")
+        return self
 
 
 class LiveCamera(BaseModel):
@@ -461,8 +495,9 @@ def images(tab: Tab, camera: str | None = None, folder: str | None = None, offse
 
 @app.get("/api/thumb/{image_id}")
 def thumb(image_id: int):
-    path = library.thumbs / f"{image_id}.jpg"
-    if not path.is_file():
+    try:
+        path = library.thumbnail(image_id)
+    except OSError:
         raise HTTPException(404)
     # L'adresse contient la date de l'image : la vignette peut rester en cache.
     return FileResponse(path, headers={"Cache-Control": "private, max-age=604800"})
@@ -657,7 +692,7 @@ def test_live(body: LiveCamera):
 
 
 @app.get("/api/remote/{action}")
-async def remote(action: Literal["start", "stop", "state"], key: str = Query("", max_length=200)):
+async def remote(action: Literal["start", "stop", "state", "backup", "backup-date", "backup-state"], key: str = Query("", max_length=200)):
     """Commande depuis Jeedom ou un autre outil de domotique, qui ne sait souvent qu'appeler une adresse."""
     if not await asyncio.to_thread(library.is_remote_key, key):
         logging.getLogger("tricam").warning("Commande à distance refusée : clé incorrecte")
@@ -665,6 +700,8 @@ async def remote(action: Literal["start", "stop", "state"], key: str = Query("",
         return Response("Clé incorrecte", status_code=403)
     if action == "state":
         return Response("1" if library.state["running"] else "0", media_type="text/plain")
+    if action.startswith("backup"):
+        return await asyncio.to_thread(remote_backup, action)
 
     def act():
         library.set_halted(action == "stop")
@@ -674,6 +711,19 @@ async def remote(action: Literal["start", "stop", "state"], key: str = Query("",
         else:
             start_scan(forced=True)
     await asyncio.to_thread(act)
+    return Response("OK", media_type="text/plain")
+
+
+def remote_backup(action):
+    last = backups.last() or {}
+    if action == "backup-date":  # vide tant qu'aucune sauvegarde n'a réussi
+        at = last.get("ok_at")
+        return Response(f"{datetime.fromtimestamp(at):%Y-%m-%d %H:%M:%S}" if at else "", media_type="text/plain")
+    if action == "backup-state":  # 1 : en cours, 2 : la dernière a échoué, 0 : rien à signaler
+        return Response("1" if backups.running.locked() else "2" if last and not last["ok"] else "0", media_type="text/plain")
+    if not backups.ready():
+        return Response("Choisissez d'abord le mot de passe des sauvegardes dans TriCam.", 409, media_type="text/plain")
+    start_backup()
     return Response("OK", media_type="text/plain")
 
 
@@ -785,6 +835,156 @@ def put_settings(body: Settings):
     lookout.refresh()
     tidying()
     return saved
+
+
+# ---------- sauvegardes ----------
+Place = Literal["share", "data"]
+UPLOAD = "import-recu.tricam"
+
+
+class BackupSettings(BaseModel):
+    days: Literal[0, 1, 7, 30]
+    hour: str = Field(pattern=HOUR)
+    keep: int = Field(ge=1, le=60)
+    place: Place
+    password: str = Field("", max_length=200)
+
+
+class Restore(BaseModel):
+    place: Place | None = None  # absent : le fichier qui vient d'être envoyé
+    name: str = Field("", max_length=60)
+    password: str = Field("", max_length=200)
+
+
+def start_backup():
+    if not backups.running.locked():
+        threading.Thread(target=backups.run, daemon=True).start()
+
+
+@app.get("/api/backup")
+def backup_state():
+    return {**backups.config(), "ready": backups.ready(), "running": backups.running.locked(), "last": backups.last(),
+            "next": backups.next_at(), "files": backups.files()}
+
+
+@app.put("/api/backup")
+def configure_backup(body: BackupSettings):
+    attempt(backups.configure, body.model_dump(exclude={"password"}), body.password)
+    library.log_event("settings", "Sauvegardes réglées")
+    return backup_state()
+
+
+@app.post("/api/backup")
+def run_backup():
+    if not backups.ready():
+        raise HTTPException(400, "Choisissez d'abord le mot de passe des sauvegardes.")
+    start_backup()
+    return {"ok": True}
+
+
+def backup_file(place, name):
+    try:
+        return backups.path(place, name)
+    except KeyError:
+        raise HTTPException(404, "Sauvegarde introuvable")
+
+
+@app.get("/api/backup/{place}/{name}")
+def download_backup(place: Place, name: str):
+    return FileResponse(backup_file(place, name), media_type="application/octet-stream", filename=name, headers={"Cache-Control": "no-store"})
+
+
+@app.delete("/api/backup/{place}/{name}")
+def delete_backup(place: Place, name: str):
+    backup_file(place, name)
+    try:
+        backups.delete(place, name)
+    except OSError as exc:
+        raise HTTPException(400, failure(name, exc))
+    library.log_event("settings", "Sauvegarde supprimée", detail=name)
+    return {"ok": True}
+
+
+@app.put("/api/backup/file")
+async def receive_backup(request: Request):
+    """Reçoit une sauvegarde sur le disque, sans la garder en mémoire."""
+    target, size = library.data / UPLOAD, 0
+    try:
+        with open(target, "wb") as f:
+            async for part in request.stream():
+                size += len(part)
+                if size > 4 << 30:
+                    raise HTTPException(413, "Sauvegarde trop lourde (4 Go au plus)")
+                await asyncio.to_thread(f.write, part)
+        salt = backups_module.salt_of(target)
+        if salt is None:
+            raise HTTPException(400, backups_module.UNREADABLE)
+        return {"own": salt.hex() == backups._get("backup_key", {}).get("salt")}
+    except BaseException as exc:
+        target.unlink(missing_ok=True)
+        if isinstance(exc, OSError):
+            raise HTTPException(400, failure("sauvegarde", exc)) from None
+        raise
+
+
+@app.post("/api/backup/restore")
+def restore_backup(request: Request, body: Restore):
+    path = backup_file(body.place, body.name) if body.place else library.data / UPLOAD
+    if not path.is_file():
+        raise HTTPException(404, "Sauvegarde introuvable")
+    if not backups.running.acquire(blocking=False):
+        raise HTTPException(409, "Une sauvegarde est en cours. Réessayez quand elle sera terminée.")
+    try:
+        try:
+            ready, meta = backups.prepare(path, body.password)
+        except OSError as exc:
+            raise ValueError(failure(path.name, exc)) from None
+        try:
+            replace_base(ready)
+        finally:
+            ready.unlink(missing_ok=True)
+        (library.data / UPLOAD).unlink(missing_ok=True)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    finally:
+        backups.running.release()
+    library.log_event("system", "Sauvegarde importée", detail=f"{datetime.fromtimestamp(meta['at']):%d/%m/%Y %H:%M}, version {meta['version']}")
+    return {"images": meta["images"], "at": meta["at"]}
+
+
+def replace_base(ready):
+    """Arrête tout ce qui lit ou écrit la base, la remplace, puis relance."""
+    global accounts
+    Pause.on = True
+    locks = []
+    try:
+        direct.close()
+        lookout.close()
+        library._urgent = []
+        library.stop_event.set()
+        for lock in (library.scan_lock, library._emptying):
+            if not lock.acquire(timeout=60):
+                raise ValueError("L'analyse en cours ne s'est pas arrêtée. Réessayez dans un instant.")
+            locks.append(lock)
+        end = time.monotonic() + 20
+        while Pause.busy > 1 and time.monotonic() < end:  # les demandes en cours finissent, sauf celle-ci
+            time.sleep(0.05)
+        old, locks = locks, []
+        try:
+            backups_module.swap(library, ready)
+        finally:
+            for lock in old:  # remplacés par ceux de la nouvelle base
+                lock.release()
+        accounts = Accounts(library, *STACK)
+        backups.tried = 0.0
+    finally:
+        for lock in locks:
+            lock.release()
+        library.stop_event.clear()
+        direct.closing, lookout.closing, lookout.worker, lookout.watchers = False, False, None, {}
+        Pause.on = False
+        direct.refresh()
+        lookout.refresh()
 
 
 # ---------- comptes ----------

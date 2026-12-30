@@ -129,7 +129,7 @@
         <p class="note">Changer le modèle ou l'analyse approfondie relance l'analyse de toutes les images.</p>
       </section>
       <section class="group"><h3>Commande depuis Jeedom</h3>
-        <div class="opt"><span>Démarrer ou arrêter l'analyse à distance<small>Trois adresses à appeler depuis Jeedom ou un autre outil, sans lui confier votre mot de passe</small></span><span class="buttons" id="remoteButtons"></span></div>
+        <div class="opt"><span>Piloter l'analyse et les sauvegardes à distance<small>Des adresses à appeler depuis Jeedom ou un autre outil, sans lui confier votre mot de passe</small></span><span class="buttons" id="remoteButtons"></span></div>
         <div id="remoteUrls"></div>
       </section>
       <details class="group advanced"><summary>Réglages avancés</summary>
@@ -195,6 +195,9 @@
       <section class="group"><h3>Mises à jour</h3>
         <label class="opt"><span>Vérifier sur GitHub<small>Deux fois par jour, sans envoyer de donnée</small></span><input type="checkbox" class="switch" name="update_check"></label>
         <p id="sVersion" class="note"></p>
+      </section>
+      <section class="group"><h3>Sauvegarde</h3>
+        <div class="opt"><span>Exporter et importer TriCam<small>Classements, réglages, comptes et journal, dans un fichier chiffré. À la demande ou automatiquement</small></span><button type="button" id="backupBtn" data-icon="disk">Sauvegardes</button></div>
       </section>
       <section class="group" id="appServer" hidden><h3>Application Android</h3>
         <button type="button" id="appChange" data-icon="refresh" data-tip="Saisir une autre adresse ou d'autres identifiants">Changer de serveur</button>
@@ -306,6 +309,33 @@
     <div class="row"><button type="button" id="aCancel" data-icon="cross">Annuler</button><button class="primary" data-icon="check">Enregistrer</button></div>
   </form>
 </dialog>
+<dialog id="backup">
+  <div class="viewerTop"><h2>Sauvegardes</h2><button type="button" id="bClose" data-icon="cross">Fermer</button></div>
+  <p class="help">Une sauvegarde contient les classements, les réglages, les comptes, les clés des alertes et des caméras, et le journal. Vos photos et vidéos restent sur le partage et n'en font pas partie.</p>
+  <div class="line"><span><span id="bLast" role="status"></span> <span id="bNext" class="help"></span></span><button type="button" id="bNow" class="primary" data-icon="disk">Sauvegarder maintenant</button></div>
+  <h3>Fichiers</h3>
+  <div id="bFiles"></div><p id="bNone" class="help">Aucun fichier de sauvegarde.</p>
+  <button type="button" id="bUpload" data-icon="up">Importer un fichier</button><input type="file" id="bFile" accept=".tricam" hidden>
+  <form id="bImport" class="fields" hidden>
+    <h3 id="iTitle"></h3>
+    <p>Tout ce que TriCam contient aujourd'hui est remplacé par cette sauvegarde, comptes compris. Vos fichiers ne bougent pas. Vous devrez vous reconnecter.</p>
+    <div id="iPassRow" class="fields"><label for="iPass">Mot de passe de cette sauvegarde</label><input id="iPass" type="password" autocomplete="off" maxlength="200"></div>
+    <p id="iError" class="bad" role="alert"></p>
+    <div class="row"><button type="button" id="iCancel" data-icon="cross">Annuler</button><button id="iGo" class="danger" data-icon="undo">Tout remplacer</button></div>
+  </form>
+  <form id="bForm" class="fields">
+    <h3>Réglages des sauvegardes</h3>
+    <label for="bPass">Mot de passe des sauvegardes, 10 caractères au moins</label><input id="bPass" type="password" autocomplete="new-password" minlength="10" maxlength="200">
+    <p class="help">Il chiffre les fichiers. Gardez-le ailleurs : sans lui, une sauvegarde est inutilisable sur une nouvelle installation.</p>
+    <div class="two"><div><label for="bDays">Sauvegarde automatique</label><select id="bDays"><option value="0">Jamais</option><option value="1">Chaque jour</option><option value="7">Chaque semaine</option><option value="30">Tous les 30 jours</option></select></div>
+      <div><label for="bHour">Heure</label><input id="bHour" type="time" required></div>
+      <div><label for="bKeep">Nombre de fichiers gardés</label><input id="bKeep" type="number" min="1" max="60" required></div>
+      <div><label for="bPlace">Emplacement</label><select id="bPlace"><option value="share">Partage des images</option><option value="data">Volume de TriCam</option></select></div></div>
+    <p class="help">Sur le partage, les fichiers vont dans le dossier .tricam-sauvegardes. Ils restent disponibles si le volume de TriCam est perdu.</p>
+    <p id="bError" class="bad" role="alert"></p>
+    <button class="primary">Enregistrer</button>
+  </form>
+</dialog>
 <dialog id="confirm"><form method="dialog"><h2 id="cTitle"></h2><p id="cText"></p>
   <div class="row"><button value="no" data-icon="cross">Annuler</button><button id="cOk" value="yes"></button></div></form></dialog>
 <div id="toast" role="status" popover="manual"></div>
@@ -318,6 +348,7 @@
 <script src="settings.js"></script>
 <script src="zones.js"></script>
 <script src="editor.js"></script>
+<script src="backup.js"></script>
 <script src="timeline.js"></script>
 <script src="live.js"></script>
 <script src="native.js"></script>

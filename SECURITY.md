@@ -38,7 +38,8 @@ ANSSI is the French national cybersecurity agency. **TriCam has not been audited
 | Requests from another site | Done | Every action requires a header that another site cannot add. |
 | Browser protections | Done | Strict security policy, no external resource, display in a frame forbidden. |
 | Alert keys and camera passwords | **Partial** | Never sent back to the interface or written to the log, but stored in clear text in the `tricam-data` volume. |
-| Remote control | Done | Off by default. Separate random key, limited to starting, stopping and reading the state of analysis. Only its fingerprint is stored, and it is removed from the logs. |
+| Remote control | Done | Off by default. Separate random key, limited to the analysis (start, stop, state) and to backups (start, date, state), with no access to their content. Only its fingerprint is stored, and it is removed from the logs. |
+| Backups | Done | Encrypted with AES-256-GCM using a key derived from your password (scrypt), and reserved for administrators. A modified or truncated file is refused. For automatic backups, the key is stored in the `tricam-data` volume. |
 | Least privilege | Done | The container does not run as administrator. It only sees the folders you give it. |
 | Deletion | Done | By default, nothing is deleted without an action. The trash lets you go back until it is emptied. |
 | Logging | Done | Analyses, deletions, settings and alerts are in the **Log** tab. |

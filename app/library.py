@@ -245,6 +245,7 @@ class Library:
         self._sorting = False
         self._examples = {}  # caméra -> exemples pour learning.judge
         self._mp4_lock = threading.Lock()
+        self._thumbing = threading.Semaphore(3)  # vignettes refaites en même temps, sans occuper tout le partage
         self._recover()
 
     _closing = False
@@ -811,7 +812,7 @@ class Library:
 
     # ---------- alertes ----------
     def alerts_active(self):
-        return any(a["enabled"] for a in self.settings()["alerts"])
+        return any(a["enabled"] and a["subjects"] for a in self.settings()["alerts"])
 
     def _alert(self, camera, taken, got, is_video, cfg):
         if not 0 <= time.time() - taken + 300 <= notify.MAX_AGE + 300:
@@ -2130,6 +2131,32 @@ class Library:
         out = io.BytesIO()
         video.frame_at(self.file_of(row), row["moment"] or 0).save(out, "JPEG", quality=85)
         return out.getvalue()
+
+    def thumbnail(self, image_id):
+        """Vignette d'une image, refaite d'après le fichier si elle manque (après l'import d'une sauvegarde). Lève OSError sinon."""
+        path = self.thumbs / f"{image_id}.jpg"
+        if path.is_file():
+            return path
+        row = self.get(image_id)
+        if not row or row["error"]:
+            raise FileNotFoundError(errno.ENOENT, "vignette introuvable")
+        with self._thumbing:
+            if not path.is_file():
+                part = path.with_suffix(f".{secrets.token_hex(4)}.part")
+                try:
+                    # Fichier lu d'un coup puis refermé : resté ouvert, il ne pourrait pas partir à la corbeille.
+                    data = self.poster(row) if row["media"] == "video" else self.file_of(row).read_bytes()
+                    with Image.open(io.BytesIO(data)) as im:
+                        im.draft("RGB", (800, 600))  # un JPEG se lit alors directement en petit
+                        im = im.convert("RGB")
+                        im.thumbnail((400, 300))
+                        im.save(part, "JPEG", quality=72)
+                    os.replace(part, path)
+                except (ValueError, SyntaxError) as exc:
+                    raise OSError(errno.EIO, str(exc)) from None
+                finally:
+                    part.unlink(missing_ok=True)
+        return path
 
     def playable(self, row):
         """Copie MP4 temporaire d'une vidéo ; seules les 10 dernières sont gardées."""

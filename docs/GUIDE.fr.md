@@ -277,18 +277,43 @@ Le texte des alertes est en français, ou en anglais si vous choisissez English 
 
 ## Commander l'analyse depuis Jeedom
 
-Dans *Réglages > Analyse > Commande depuis Jeedom*, cliquez sur **Créer les adresses** et copiez-les aussitôt : elles ne s'affichent qu'une fois. Elles contiennent une clé à part, qui ne permet que ces trois actions :
+Dans *Réglages > Analyse > Commande depuis Jeedom*, cliquez sur **Créer les adresses** et copiez-les aussitôt : elles ne s'affichent qu'une fois. Elles contiennent une clé à part, qui ne permet que ces actions :
 
 | Adresse | Effet |
 |---|---|
 | `…/api/remote/start?key=…` | Démarre l'analyse, même hors des plages horaires |
 | `…/api/remote/stop?key=…` | Arrête l'analyse. L'analyse automatique et la recherche des nouveautés attendent ensuite un démarrage, même si TriCam redémarre. |
 | `…/api/remote/state?key=…` | Répond `1` si une analyse est en cours, sinon `0` |
+| `…/api/remote/backup?key=…` | Lance une [sauvegarde](#sauvegarder-et-restaurer) |
+| `…/api/remote/backup-date?key=…` | Répond la date de la dernière sauvegarde réussie, par exemple `2026-12-30 03:00:05`. Vide s'il n'y en a pas. |
+| `…/api/remote/backup-state?key=…` | Répond `1` pendant une sauvegarde, `2` si la dernière a échoué, sinon `0` |
 
-Dans Jeedom, avec le plugin **Script**, créez un équipement et trois commandes de type HTTP : une action pour démarrer, une action pour arrêter, et une info binaire pour l'état. Collez l'adresse correspondante dans chacune, puis utilisez-les dans vos scénarios.
+Dans Jeedom, avec le plugin **Script**, créez un équipement et des commandes de type HTTP : une action pour démarrer, arrêter ou sauvegarder, une info binaire pour l'état de l'analyse, une info *autre* pour la date, et une info numérique pour l'état de la sauvegarde. Collez l'adresse correspondante dans chacune, puis utilisez-les dans vos scénarios.
 
 - Après un arrêt, les alertes ne partent plus, puisque les nouveaux fichiers ne sont plus analysés. **Analyser maintenant** relance aussi l'analyse automatique.
 - Si une clé a fuité, **Nouvelles adresses** la remplace et **Désactiver** la supprime. TriCam n'en garde qu'une empreinte.
+
+Si vos adresses datent d'une version précédente, la même clé convient : remplacez seulement `start` par `backup`, `backup-date` ou `backup-state`.
+
+**Être averti à la fin d'une sauvegarde** : dans *Réglages > Alertes*, ouvrez ou créez une alerte Jeedom et cochez **Prévenir aussi à la fin d'une sauvegarde**. Sans aucun sujet coché, elle ne sert qu'à cela. Un scénario reçoit les tags `sujet="sauvegarde"` et `etat`, qui vaut `ok` ou `echec`, avec `date` et `heure`. Une commande reçoit une phrase, par exemple « TriCam : sauvegarde du 30/12/2026 à 03:00:05 terminée, 42,0 Mo ».
+
+## Sauvegarder et restaurer
+
+Ouvrez *Réglages > Système > Sauvegardes*. Une sauvegarde est un seul fichier `.tricam` qui contient les classements, vos corrections, les réglages, les comptes, les clés des alertes et des caméras, et le journal. Vos photos et vidéos n'en font pas partie.
+
+1. Choisissez un **mot de passe des sauvegardes**. Il chiffre les fichiers : notez-le ailleurs que dans TriCam, personne ne peut le retrouver.
+2. Cliquez sur **Sauvegarder maintenant**, ou choisissez une période : chaque jour, chaque semaine ou tous les 30 jours, à l'heure voulue.
+3. **Télécharger** garde une copie sur votre appareil.
+
+TriCam garde les dernières sauvegardes, cinq par défaut, et efface les plus anciennes. Il n'efface jamais celles d'une autre installation. Par défaut, elles vont dans le dossier `.tricam-sauvegardes` du partage, pour survivre à la perte du volume de TriCam. Chaque fichier est relu en entier avant d'être déclaré réussi. Après un échec, TriCam réessaie six heures plus tard.
+
+**Importer** remplace tout le contenu de TriCam par celui de la sauvegarde, comptes compris. L'analyse s'arrête, puis chacun se reconnecte. Les vignettes sont refaites au fur et à mesure que vous parcourez les images. Sur une nouvelle installation :
+
+1. Installez TriCam dans la même version ou plus récente, avec les mêmes dossiers.
+2. Connectez-vous avec les accès de la stack, puis ouvrez les sauvegardes : celles du partage sont déjà proposées. Sinon, cliquez sur **Importer un fichier**.
+3. Saisissez le mot de passe des sauvegardes. Le compte de la nouvelle stack reste administrateur.
+
+Les données remplacées restent dans `tricam-avant-import.db`, dans le volume, jusqu'à l'import suivant.
 
 ## Comptes et profil
 

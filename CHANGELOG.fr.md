@@ -8,7 +8,9 @@
 - **Mon profil** : nom affiché, identifiant, photo et mot de passe se changent depuis le bouton à votre nom.
 - **Page de connexion** à la place de la fenêtre du navigateur, avec déconnexion. Après la mise à jour, connectez-vous une fois avec les accès de la stack.
 - **Mot de passe oublié** : une nouvelle valeur de `TRICAM_PASSWORD` dans la stack rétablit le premier compte.
-- **Application Android 1.0.1** : choix de la photo de profil. La version 1.0.0 continue de fonctionner.
+- **Application Android 1.0.1** : choix de la photo de profil et d'une sauvegarde à importer. La version 1.0.0 continue de fonctionner.
+- **Sauvegardes** : exportez et importez TriCam dans un fichier chiffré, à la demande ou automatiquement, chaque jour, chaque semaine ou tous les 30 jours.
+- **Jeedom** : lancez une sauvegarde, lisez la date de la dernière et soyez averti quand elle est terminée.
 - **Fichiers illisibles** : l'onglet **Illisibles** permet maintenant de les mettre à la corbeille, un par un, par sélection ou tous à la fois.
 - **Vidéos abîmées** : TriCam saute les passages perdus d'un fichier `.264` ou `.265` et lit les images restantes. Le fichier n'est pas modifié. Celles déjà déclarées illisibles sont relues une fois, à la prochaine analyse.
 

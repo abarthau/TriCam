@@ -8,7 +8,9 @@
 - **My profile**: display name, user name, photo and password can be changed from the button with your name.
 - **Sign-in page** instead of the browser's own window, with sign-out. After the update, sign in once with the details from the stack.
 - **Forgotten password**: a new value for `TRICAM_PASSWORD` in the stack restores the first account.
-- **Android app 1.0.1**: choice of the profile photo. Version 1.0.0 keeps working.
+- **Android app 1.0.1**: choice of the profile photo and of a backup to import. Version 1.0.0 keeps working.
+- **Backups**: export and import TriCam in an encrypted file, on demand or automatically, every day, every week or every 30 days.
+- **Jeedom**: start a backup, read the date of the last one and be notified when it is finished.
 - **Unreadable files**: the **Unreadable** tab now lets you put them in the trash, one by one, by selection or all at once.
 - **Damaged videos**: TriCam skips the lost parts of a `.264` or `.265` file and reads the remaining images. The file is not modified. Those already reported as unreadable are read once more, at the next analysis.
 

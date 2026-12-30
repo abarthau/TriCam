@@ -110,7 +110,7 @@ def test_api(lib, monkeypatch):  # noqa: F811
 
     from app import main
     monkeypatch.setattr(main, "library", lib)
-    monkeypatch.setattr(main, "PASSWORD", "")
+    monkeypatch.setattr(main, "accounts", main.Accounts(lib))  # aucun compte : ouvert à tous
     add(lib, "A26010508000010.jpg", 0)
     lib.scan()
     web, head = TestClient(main.app), {"X-TriCam": "1"}
