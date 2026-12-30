@@ -4,7 +4,7 @@ const TABS = [
   ['dashboard', T('Tableau de bord'), '', 'chart', T('Statistiques, espace disque et dernières images conservées')],
   ['false', T('Faux positifs'), T("Aucun sujet détecté. Parcourez la liste, puis mettez-la à la corbeille."), 'leaf', T('Images sans sujet : pluie, feuilles, insectes…')],
   ['review', T('À vérifier'), T("Détection incertaine, ou image prise juste avant ou après une image à conserver."), 'eye', T('Images dont TriCam doute : à vous de décider')],
-  ['keep', T('À conserver'), T("Un sujet a été détecté. Cliquez sur les photos pour les sélectionner (Maj + clic pour une série), ou sur « Agrandir » pour les voir en grand."), 'check', T('Images où un sujet est détecté')],
+  ['keep', T('À conserver'), T("Un sujet a été détecté. Cliquez sur les photos pour les sélectionner (glissez, ou Maj + clic, pour une série), ou sur « Agrandir » pour les voir en grand."), 'check', T('Images où un sujet est détecté')],
   ['favorite', T('Favoris'), T("Images marquées d'une étoile, archives comprises. Elles ne partent jamais à la corbeille automatiquement."), 'star', T('Vos images marquées d\'une étoile')],
   ['archive', T('Archives'), T("Images rangées hors de « À conserver ». Les fichiers restent à leur place, et vous pouvez les y remettre à tout moment."), 'archive', T('Images à conserver que vous avez rangées')],
   ['trash', T('Corbeille'), T("Les fichiers sont dans le dossier .tricam-corbeille du partage. L'espace est libéré quand vous la videz."), 'bin', T('Images écartées, encore récupérables')],
@@ -90,25 +90,29 @@ function why(i) {
 }
 const when = i => new Date(i.taken * 1000).toLocaleString(LOCALE, {dateStyle: 'short', timeStyle: 'medium'})
 
+// Coche ou décoche une vignette, avec tout son groupe s'il est replié.
+function setCard(k, on) {
+  for (const i of idsOf(items[k])) on ? selected.add(i) : selected.delete(i)
+  const c = $('grid').children[k], open = c.querySelector('.open')
+  c.classList.toggle('sel', on); c.querySelector('input').checked = on
+  if (open.hasAttribute('aria-pressed')) open.setAttribute('aria-pressed', on)
+}
+const isOn = k => idsOf(items[k]).every(i => selected.has(i))
+
 function render() {
-  const g = $('grid'), clickSelects = tab === 'keep' || tab === 'archive'; g.replaceChildren()
+  const g = $('grid'), clickSelects = tab === 'keep' || tab === 'archive'; dragEnd(); g.replaceChildren()
   items.forEach((it, n) => {
     const on_ = idsOf(it).every(i => selected.has(i)), box = el('input', {type: 'checkbox', checked: on_})
     box.setAttribute('aria-label', T('Sélectionner {path}', {path: it.path}))
     const pick = (on, shift) => {
       const range = shift && lastPick !== null ? [Math.min(lastPick, n), Math.max(lastPick, n)] : [n, n]
-      for (let k = range[0]; k <= range[1]; k++) {
-        for (const i of idsOf(items[k])) on ? selected.add(i) : selected.delete(i)
-        const c = g.children[k]
-        c.classList.toggle('sel', on); c.querySelector('input').checked = on
-        if (clickSelects) c.querySelector('.open').setAttribute('aria-pressed', on)
-      }
+      for (let k = range[0]; k <= range[1]; k++) setCard(k, on)
       lastPick = n; renderActions()
     }
     box.onclick = e => pick(box.checked, e.shiftKey)
     const open = el('button', {className: 'open', onclick: e => clickSelects ? pick(!idsOf(it).every(i => selected.has(i)), e.shiftKey) : show(n)}, el('img', {src: `api/thumb/${it.id}?v=${it.taken}-${it.id}`, loading: 'lazy', alt: it.error ? T('Aperçu impossible') : T('Image du {date}', {date: when(it)})}))
     if (clickSelects) open.setAttribute('aria-pressed', on_)
-    g.append(tipped(el('div', {className: 'card' + (on_ ? ' sel' : '') + (it.ids ? ' stacked' : it.inside ? ' inside' : '')}), it.path)); g.lastChild.append(open, tipped(el('label', {className: 'pick'}, box), T('Sélectionner (Maj + clic : toute la série)')),
+    g.append(tipped(el('div', {className: 'card' + (on_ ? ' sel' : '') + (it.ids ? ' stacked' : it.inside ? ' inside' : '')}), it.path)); g.lastChild.append(open, tipped(el('label', {className: 'pick'}, box), T('Sélectionner. Pour une série : clic maintenu et glissé, ou Maj + clic')),
       ...(starred() ? [starButton(it)] : []),
       ...(clickSelects ? [button(T('Agrandir'), () => show(n), 'zoom', 'zoom', T('Voir en grand'))] : []),
       ...(it.media === 'video' ? [el('span', {className: 'badge', textContent: `▶ ${Math.max(1, Math.round(it.duration || 0))} s`})] : []),
@@ -140,6 +144,59 @@ async function send(url, body) {
   if (!r.favorites) return r
   return await ask(T('Mettre aussi vos favoris à la corbeille ?'), P(r.favorites, 'La sélection contient {n} favori.', 'La sélection contient {n} favoris.'), T('Mettre à la corbeille')) ? api(url, 'POST', {...body, favorites: true}) : null
 }
+
+// Clic maintenu puis glissé : sélectionne la série parcourue, ou la désélectionne si la première image l'était.
+// Revenir en arrière rend aux images leur état d'avant.
+const HOLD = 350, SLIP = 8, EDGE = 70
+let sweep = null, dragged = false
+function dragTo(k) {
+  if (k === sweep.at) return
+  sweep.at = k
+  const lo = Math.min(sweep.from, k), hi = Math.max(sweep.from, k)
+  for (const j of sweep.before.keys()) if (j < lo || j > hi) { setCard(j, sweep.before.get(j)); sweep.before.delete(j) }
+  for (let j = lo; j <= hi; j++) if (!sweep.before.has(j)) { sweep.before.set(j, isOn(j)); setCard(j, sweep.on) }
+  lastPick = k; renderActions()
+}
+function dragStart() {
+  clearTimeout(sweep.timer); sweep.active = dragged = true; sweep.on = !isOn(sweep.from)
+  // Les boutons qui apparaissent décalent la liste : l'image doit rester sous le pointeur.
+  const card = $('grid').children[sweep.from], top = card.getBoundingClientRect().top
+  $('grid').classList.add('dragging'); dragTo(sweep.from); scrollBy(0, card.getBoundingClientRect().top - top); sweep.frame = requestAnimationFrame(dragScroll)
+}
+// Près du haut ou du bas de l'écran, la page défile et la sélection suit.
+function dragScroll() {
+  if (!sweep?.active) return
+  const top = $('bar').getBoundingClientRect().bottom, y = sweep.y
+  const by = y < top + EDGE ? y - top - EDGE : y > innerHeight - EDGE ? y - innerHeight + EDGE : 0
+  if (by) { scrollBy(0, Math.max(-14, Math.min(14, by / 4))); dragOver() }
+  sweep.frame = requestAnimationFrame(dragScroll)
+}
+function dragOver() {
+  const y = Math.max($('bar').getBoundingClientRect().bottom + 2, Math.min(innerHeight - 2, sweep.y))
+  const card = document.elementFromPoint(Math.max(0, Math.min(innerWidth - 1, sweep.x)), y)?.closest('#grid > .card')
+  if (card) dragTo([...$('grid').children].indexOf(card))
+}
+function dragEnd() {
+  if (!sweep) return
+  clearTimeout(sweep.timer); cancelAnimationFrame(sweep.frame); $('grid').classList.remove('dragging'); sweep = null
+  setTimeout(() => { dragged = false }) // le clic qui suit le relâchement est ignoré
+}
+$('grid').onpointerdown = e => {
+  const card = e.target.closest('.card')
+  if (e.pointerType !== 'mouse' || e.button || e.shiftKey || !card || e.target.closest('.star, .fold, .zoom')) return
+  sweep = {from: [...$('grid').children].indexOf(card), x: e.clientX, y: e.clientY, before: new Map(), timer: setTimeout(dragStart, HOLD)}
+}
+addEventListener('pointermove', e => {
+  if (!sweep) return
+  if (!sweep.active && Math.hypot(e.clientX - sweep.x, e.clientY - sweep.y) < SLIP) return
+  if (!sweep.active) dragStart()
+  sweep.x = e.clientX; sweep.y = e.clientY; dragOver()
+})
+addEventListener('pointerup', dragEnd)
+addEventListener('pointercancel', dragEnd)
+addEventListener('blur', dragEnd)
+$('grid').ondragstart = e => e.preventDefault() // sinon le navigateur déplace l'image elle-même
+$('grid').addEventListener('click', e => { if (dragged) { e.preventDefault(); e.stopPropagation() } }, true)
 
 // Déplie un groupe sur place ; la première image garde de quoi le replier.
 async function unfold(it) {

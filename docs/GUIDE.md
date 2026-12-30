@@ -34,7 +34,7 @@ TriCam is available in English and French. It follows your browser's language. T
 
 ![False positives tab](images/en/faux-positifs.png)
 
-Clicking an image selects it. Shift + click selects a range, and **Select all** every image shown. **Enlarge** opens the viewer, which frames the detected subject:
+Clicking an image selects it. For a range, hold the mouse button down and drag to the last image, or use Shift + click. Near the bottom of the screen, the page scrolls. Starting from an image already selected clears the range. **Select all** takes every image shown. **Enlarge** opens the viewer, which frames the detected subject:
 
 ![Viewer](images/en/visionneuse.png)
 

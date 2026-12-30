@@ -39,7 +39,7 @@ Une caméra qui détecte les mouvements se déclenche aussi pour la pluie, les f
 
 ### En images
 
-**Sélectionner** d'un clic, ou une série avec Maj + clic, puis agrandir :
+**Sélectionner** d'un clic, ou une série en glissant la souris, puis agrandir :
 
 ![Sélection de photos et visionneuse](docs/images/selection.gif)
 

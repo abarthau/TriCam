@@ -34,7 +34,7 @@ TriCam existe en français et en anglais, et suit la langue de votre navigateur.
 
 ![Onglet Faux positifs](images/faux-positifs.png)
 
-Un clic sur une image la sélectionne. Maj + clic sélectionne une série, et **Tout sélectionner** toutes les images affichées. **Agrandir** ouvre la visionneuse, qui encadre le sujet détecté :
+Un clic sur une image la sélectionne. Pour une série, gardez le bouton de la souris enfoncé et glissez jusqu'à la dernière image, ou utilisez Maj + clic. Près du bas de l'écran, la page défile. Partir d'une image déjà sélectionnée désélectionne la série. **Tout sélectionner** prend toutes les images affichées. **Agrandir** ouvre la visionneuse, qui encadre le sujet détecté :
 
 ![Visionneuse](images/visionneuse.png)
 

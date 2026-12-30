@@ -7,6 +7,7 @@
 - Archive: images *to keep* can be filed in a separate tab, then moved back to *To keep*. The files do not move.
 - Favourites: a star on each image, and a tab that shows only those. A favourite is never moved to the trash automatically.
 - **Select all**: one button selects every image shown in a list.
+- Mouse selection: hold the button down and drag to select a range of images.
 - Opening an image no longer changes the current selection.
 - Detection: deep analysis takes a second, closer look at uncertain detections. Fewer pieces of furniture, covers and shadows mistaken for subjects. At the first analysis, TriCam reads again the images already classified on an uncertain detection.
 - Similar images: groups are stricter about light, position and number of subjects. They are rebuilt the first time you use them.

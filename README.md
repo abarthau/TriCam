@@ -39,7 +39,7 @@ A motion-detecting camera also triggers on rain, leaves, insects and reflections
 
 ### In pictures
 
-**Select** with a click, or a range with Shift + click, then enlarge:
+**Select** with a click, or a range by dragging the mouse, then enlarge:
 
 ![Selecting photos and using the viewer](docs/images/en/selection.gif)
 

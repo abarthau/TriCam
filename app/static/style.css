@@ -23,6 +23,7 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:
 .card .open{display:block;width:100%;padding:0;border:0;border-radius:0;background:#000;aspect-ratio:4/3;outline-offset:-3px}
 .card img{width:100%;height:100%;object-fit:contain;display:block;color:#ccc}
 .card .star{position:absolute;top:4px;left:38px;padding:4px;border:0;background:none;color:#fff;line-height:0;filter:drop-shadow(0 0 2px #000)}.card .star .icon{width:22px;height:22px;margin:0}.star[aria-pressed=true] .icon{color:#e0a100;fill:currentColor}.card .star[aria-pressed=true] .icon{color:#ffc53d}
+#grid.dragging{user-select:none;cursor:copy}#grid.dragging *{cursor:inherit}
 .card .pick{position:absolute;top:0;left:0;padding:8px;cursor:pointer}.pick input{width:20px;height:20px;accent-color:var(--accent);margin:0;display:block}
 .meta{padding:7px 10px;font-size:13px}.meta div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.meta .why{color:var(--dim)}
 .empty{grid-column:1/-1;text-align:center;color:var(--dim);padding:60px 0}
