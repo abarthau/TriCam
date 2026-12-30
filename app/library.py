@@ -10,12 +10,13 @@ import shutil
 import sqlite3
 import threading
 import time
-from collections import Counter, OrderedDict, deque
+from collections import OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 
 from . import learning, notify, similar, video, zones
 from .detector import MODELS, Detector, load_image
@@ -90,6 +91,10 @@ CREATE TABLE IF NOT EXISTS feedback(
   path TEXT PRIMARY KEY, at REAL NOT NULL, wanted INTEGER NOT NULL, model TEXT NOT NULL,
   person REAL, vehicle REAL, animal REAL);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- Fichiers du partage qui restent à analyser. known : 0 nouveau, 1 déjà au catalogue, 2 au catalogue mais illisible.
+CREATE TABLE IF NOT EXISTS waiting(
+  path TEXT PRIMARY KEY, taken REAL NOT NULL, size INTEGER NOT NULL, mtime REAL NOT NULL, known INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS waiting_time ON waiting(taken);
 """
 
 # Colonnes calculées et index qui contiennent tout ce que lisent les listes et les statistiques.
@@ -107,7 +112,11 @@ SUBJECT_BITS = {"person": 1, "vehicle": 2, "animal": 4}
 # source : caméra reconnue d'après le nom du fichier, la taille de l'image et le nom incrusté.
 # camera : nom affiché ; plusieurs sources peuvent porter le même.
 ADDED = {"source": "TEXT", "title": "INTEGER", "same_as": "INTEGER", "media": "TEXT NOT NULL DEFAULT 'image'",
-         "duration": "REAL", "moment": "REAL"}
+         "duration": "REAL", "moment": "REAL",
+         # Aspect des détections, et avis tiré des corrections (voir learning.py).
+         "marks": "BLOB", "hints": "TEXT",
+         # Aspect général, groupe d'images semblables, et si l'image représente ce groupe (voir similar.py).
+         "look": "BLOB", "batch": "INTEGER", "leader": "INTEGER"}
 INDEXES = """
 DROP INDEX IF EXISTS by_list;
 DROP INDEX IF EXISTS by_verdict;
@@ -116,6 +125,9 @@ DROP INDEX IF EXISTS by_listing;
 CREATE INDEX IF NOT EXISTS by_page ON images(trashed, kind, taken, id, camera, folder, media, subjects, size);
 CREATE INDEX IF NOT EXISTS by_time ON images(taken, kind, camera, size);
 CREATE INDEX IF NOT EXISTS by_camera_time ON images(camera, taken);
+CREATE INDEX IF NOT EXISTS by_batch ON images(trashed, kind, batch, taken, id, camera, folder, media, subjects, size);
+CREATE INDEX IF NOT EXISTS by_leader ON images(camera, taken) WHERE leader=1;
+CREATE INDEX IF NOT EXISTS without_batch ON images(taken) WHERE batch IS NULL AND error IS NULL;
 CREATE INDEX IF NOT EXISTS by_folder ON images(folder);
 CREATE INDEX IF NOT EXISTS by_source ON images(source, title);
 """
@@ -162,6 +174,10 @@ class Library:
         if "source" not in {r["name"] for r in self.db.execute("PRAGMA table_info(freed)")}:
             self.db.execute("ALTER TABLE freed ADD COLUMN source TEXT")
             self.db.execute("UPDATE freed SET source=camera")
+        present = {r["name"] for r in self.db.execute("PRAGMA table_info(feedback)")}
+        for name, definition in (("source", "TEXT"), ("taken", "REAL"), ("boxes", "TEXT"), ("marks", "BLOB")):
+            if name not in present:
+                self.db.execute(f"ALTER TABLE feedback ADD COLUMN {name} {definition}")
         self.db.commit()
         self.db.executescript(INDEXES)
         self.titles = {}  # base -> [(id, empreinte, source)]
@@ -175,13 +191,30 @@ class Library:
         self.state = {"running": False, "phase": "", "done": 0, "total": 0, "message": "", "finished_at": None, "eta": None,
                       "quick": False, "paused": False, "engine": None}
         self._lists = OrderedDict()  # listes montrées récemment : jeton -> identifiants
-        self._ahead = Counter()  # instants, à la seconde, des fichiers encore à analyser
+        self._urgent = []  # fichiers d'une période à analyser en premier, demandée dans l'interface
+        self._urgent_left = set()  # ceux que l'analyse en cours n'a pas encore traités
         self._listed_at = 0.0  # début de la dernière lecture des dossiers
         self._refused = set()  # mises à la corbeille automatiques en échec pendant cette analyse
         self._detector = None
         self._alerted = {}  # (alerte, caméra) -> instant du dernier envoi
         self._sender = ThreadPoolExecutor(1)
+        self._teacher = ThreadPoolExecutor(1)  # compare les images aux corrections, en arrière-plan
+        self._to_teach = set()
+        self._sorter = ThreadPoolExecutor(1)  # regroupe les images d'avant cette fonction
+        self._sorting = False
+        self._examples = {}  # caméra -> exemples pour learning.judge
         self._mp4_lock = threading.Lock()
+
+    _closing = False
+
+    def close(self):
+        """Attend les tâches d'arrière-plan avant de fermer la base."""
+        self._closing = True
+        self.stop_event.set()
+        self._teacher.shutdown(cancel_futures=True)
+        self._sorter.shutdown(cancel_futures=True)
+        self._sender.shutdown(cancel_futures=True)
+        self.db.close()
 
     # ---------- répertoires ----------
     @staticmethod
@@ -296,6 +329,10 @@ class Library:
         if changes:
             for name in {new for _, new in changes} if areas else ():
                 self._rescore(name)
+            self._examples = {}
+            self._to_teach |= {new for _, new in changes}
+            self.learn(log=False)
+            self._teacher.submit(self._teach)
             self.classify()
             self.log_event("settings", "Caméras renommées", detail=" ; ".join(f"{a} → {b}" for a, b in changes))
         return self.cameras()
@@ -309,7 +346,7 @@ class Library:
     def zone_info(self, camera):
         """Zones d'une caméra, images où les dessiner et zones proposées."""
         areas = self.zones().get(camera, [])
-        low = {g: v[0] for g, v in self.limits().items()}
+        low = {g: v[0] for g, v in self.limits(camera=camera).items()}
         shown = lambda r: [b[2:6] for b in json.loads(r["boxes"]) if b[1] >= low[b[0]]]
         with self.lock:
             samples = self.db.execute(
@@ -356,17 +393,23 @@ class Library:
         areas = self.zones().get(camera, [])
         with self.lock, self.db:
             changes, again = [], []
-            for r in self.db.execute("SELECT id,path,media,person,vehicle,animal,boxes FROM images WHERE camera=? AND boxes<>'[]'", (camera,)):
+            for r in self.db.execute("SELECT * FROM images WHERE camera=? AND boxes<>'[]'", (camera,)):
                 old = {g: r[g] for g in GROUP_COLUMNS}
                 new = zones.adjust(old, json.loads(r["boxes"]), areas)
                 if new != old:
                     changes.append((*new.values(), r["id"], r["path"]))
                     top = [max(v or 0 for v in s.values()) for s in (old, new)]
-                    if top[1] < top[0] and (r["media"] == "video" or top[0] >= 0.5 > top[1]):
-                        again.append((r["id"],))
+                    if not r["trashed_at"] and not r["override"] and top[1] < top[0] and (r["media"] == "video" or top[0] >= 0.5 > top[1]):
+                        again.append(r)
             self.db.executemany("UPDATE images SET person=?,vehicle=?,animal=? WHERE id=?", [c[:4] for c in changes])
             self.db.executemany("UPDATE feedback SET person=?,vehicle=?,animal=? WHERE path=?", [(*c[:3], c[4]) for c in changes])
-            self.db.executemany("UPDATE images SET model='' WHERE id=?", again)
+            self._read_again(again)
+
+    def _read_again(self, rows):
+        """Des images du catalogue sont à relire ; à appeler dans une transaction."""
+        self.db.executemany("UPDATE images SET model='' WHERE id=?", [(r["id"],) for r in rows])
+        self.db.executemany("INSERT OR REPLACE INTO waiting VALUES(?,?,?,?,?)",
+                            [(r["path"], r["taken"], r["size"], r["mtime"], 2 if r["error"] else 1) for r in rows])
 
     def _areas(self, base, title):
         areas = self.zones()
@@ -536,6 +579,8 @@ class Library:
             with self.lock:
                 self._forget([r["id"] for r in self.db.execute("SELECT id,path FROM images WHERE trashed=0")
                               if r["path"].partition("/")[0] in removed])
+                with self.db:
+                    self.db.executemany("DELETE FROM waiting WHERE substr(path,1,?)=?", [(len(k) + 1, k + "/") for k in removed])
         self.learn(log=False)
         self.classify()
 
@@ -571,11 +616,13 @@ class Library:
     def alerts_active(self):
         return any(a["enabled"] for a in self.settings()["alerts"])
 
-    def _alert(self, camera, taken, scores, is_video, cfg):
+    def _alert(self, camera, taken, got, is_video, cfg):
         if not 0 <= time.time() - taken + 300 <= notify.MAX_AGE + 300:
             return
-        limits = self.limits(cfg)
-        subjects = [g for g in GROUP_COLUMNS if scores.get(g, 0) >= limits[g][1]]
+        hints = got.get("hints") if cfg["learn"] else None
+        boxes = got.get("boxes", [])
+        found = self._levels(camera, got["scores"], boxes, hints or [0] * len(boxes), self.limits(cfg, camera), self.zones())
+        subjects = [g for g in GROUP_COLUMNS if found[g] == 2]
         for a in cfg["alerts"]:
             found, slot = notify.matches(a, camera, taken, subjects), (a["id"], camera)
             if not found or abs(taken - self._alerted.get(slot, 0)) < a["pause"] * 60:
@@ -592,49 +639,73 @@ class Library:
             self.log_event("alert", f"Alerte « {alert['name']} » non envoyée", detail=f"{camera} : {what}. {exc}", level="error")
 
     # ---------- seuils et corrections ----------
-    def limits(self, cfg=None):
-        """Seuils en vigueur, par sujet : {"person": (bas, haut), …}."""
+    def limits(self, cfg=None, camera=None):
+        """Seuils en vigueur, par sujet : {"person": (bas, haut), …}. Une caméra assez corrigée a les siens."""
         cfg = cfg or self.settings()
         with self.lock:
             row = self.db.execute("SELECT value FROM settings WHERE key='learned'").fetchone()
         learned = json.loads(row[0]) if row and cfg["learn"] else {}
-        return {g: tuple(learned.get(g) or (cfg["low"], cfg["high"])) for g in GROUP_COLUMNS}
+        own = learned.get("cameras", {}).get(camera, {})
+        return {g: tuple(own.get(g) or learned.get(g) or (cfg["low"], cfg["high"])) for g in GROUP_COLUMNS}
 
     def _remember(self, row, wanted):
         """Note une correction ; à appeler dans une transaction. wanted=None l'oublie."""
         if wanted is None:
             self.db.execute("DELETE FROM feedback WHERE path=?", (row["path"],))
         elif not row["error"] and row["subjects"]:
-            self.db.execute("INSERT OR REPLACE INTO feedback VALUES(?,?,?,?,?,?,?)",
-                            (row["path"], time.time(), wanted, row["model"], row["person"], row["vehicle"], row["animal"]))
+            self.db.execute("INSERT OR REPLACE INTO feedback(path,at,wanted,model,person,vehicle,animal,source,taken,boxes,marks) "
+                            "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                            (row["path"], time.time(), wanted, row["model"], row["person"], row["vehicle"], row["animal"],
+                             row["source"], row["taken"], row["boxes"], row["marks"]))
+        self._to_teach.add(row["camera"])
 
     def learn(self, log=True):
         """Recalcule les seuils d'après les corrections. Renvoie les changements, en clair."""
         cfg = self.settings()
         before, learned, summary = self.limits(cfg), {}, []
         with self.lock:
+            row = self.db.execute("SELECT value FROM settings WHERE key='learned'").fetchone()
+            old_cameras = json.loads(row[0]).get("cameras", {}) if row else {}
+            before_of = {c: self.limits(cfg, c) for c in old_cameras}
             # Des scores issus d'un autre modèle ne se comparent pas.
             last = self.db.execute("SELECT model FROM feedback ORDER BY at DESC LIMIT 1").fetchone()
             rows = self.db.execute("SELECT * FROM feedback WHERE model=? ORDER BY at DESC LIMIT 2000",
                                    (last["model"],)).fetchall() if last else []
-            for g in GROUP_COLUMNS if cfg["learn"] and rows else ():
+            def adjust(g, rows, camera=None):
+                """Seuils d'un sujet d'après des corrections ; None s'il y en a trop peu."""
                 floor = max(0.05, cfg["low"] - 0.10)
                 rejected = [r[g] for r in rows if not r["wanted"] and (r[g] or 0) >= cfg["low"]]
                 confirmed = [r[g] for r in rows if r["wanted"] and (r[g] or 0) >= floor]
                 if len(rejected) + len(confirmed) < learning.MINIMUM:
-                    continue
+                    return None
                 # Images laissées en place au moment de la dernière correction : supposées justes.
                 kept = [r[0] for r in self.db.execute(
                     f"""SELECT {g} FROM images WHERE trashed=0 AND kind IN ('keep','review') AND override IS NULL AND {g}>=? AND taken<=?
-                    AND path NOT IN (SELECT path FROM feedback) ORDER BY taken DESC LIMIT 2000""", (cfg["high"], rows[0]["at"]))]
-                learned[g] = learning.adjust(cfg["low"], cfg["high"], rejected, confirmed, kept)
+                    {"AND camera=?" if camera else ""} AND path NOT IN (SELECT path FROM feedback) ORDER BY taken DESC LIMIT 2000""",
+                    (cfg["high"], rows[0]["at"], *([camera] if camera else [])))]
+                return learning.adjust(cfg["low"], cfg["high"], rejected, confirmed, kept)
+            for g in GROUP_COLUMNS if cfg["learn"] and rows else ():
+                by_camera, others = {}, []
+                for r in rows:
+                    by_camera.setdefault(self._name(r["source"]) if r["source"] else None, []).append(r)
+                for camera, mine in by_camera.items():
+                    own = adjust(g, mine, camera) if camera else None
+                    if own:
+                        learned.setdefault("cameras", {}).setdefault(camera, {})[g] = own
+                    else:
+                        others += mine
+                # Les caméras peu corrigées partagent leurs corrections.
+                shared = adjust(g, sorted(others, key=lambda r: -r["at"])) if others else None
+                if shared:
+                    learned[g] = shared
             with self.db:
                 self._write_settings({"learned": learned})
-        after = self.limits(cfg)
         percent = lambda pair: f"{pair[0] * 100:.0f} et {pair[1] * 100:.0f} %"
-        for g in GROUP_COLUMNS:
-            if before[g] != after[g]:
-                summary.append(f"{SETTING_NAMES[g]} : {percent(before[g])} → {percent(after[g])}")
+        for camera in (None, *sorted({*old_cameras, *learned.get("cameras", {})})):
+            was, after = (before if camera is None else before_of[camera] if camera in before_of else before), self.limits(cfg, camera)
+            for g in GROUP_COLUMNS:
+                if was[g] != after[g] and (camera is None or after[g] != self.limits(cfg)[g] or was[g] != before[g]):
+                    summary.append(f"{camera + ', ' if camera else ''}{SETTING_NAMES[g]} : {percent(was[g])} → {percent(after[g])}")
         if summary and log:
             self.log_event("classify", "Seuils ajustés selon vos corrections", detail=" ; ".join(summary))
         return summary
@@ -644,18 +715,144 @@ class Library:
         changes = self.learn()
         if changes:
             self.classify()
+        if self._to_teach:
+            self._teacher.submit(self._teach)
         return changes
+
+    @staticmethod
+    def _levels(camera, scores, boxes, hints, limits, areas):
+        """Certitude par sujet, selon les corrections et sans les détections des zones à ignorer."""
+        mine = areas.get(camera, [])
+        seen = [(b, h) for b, h in zip(boxes, hints) if not zones.ignored(b[2:6], mine)] if mine else list(zip(boxes, hints))
+        return learning.levels(scores, [b for b, _ in seen], [h for _, h in seen], limits)
+
+    def _teach(self):
+        """Compare les images des caméras corrigées aux exemples, puis reclasse celles dont l'avis change."""
+        try:
+            with self.lock:
+                cameras, self._to_teach = self._to_teach, set()
+            for camera in sorted(cameras):
+                changed = self._compare(camera)
+                if changed:
+                    self.log_event("classify", "Images reclassées selon vos corrections", changed, detail=camera)
+        except Exception:
+            log.exception("Comparaison aux corrections impossible")
+
+    def _sources(self, camera):
+        with self.lock:
+            return [r[0] for r in self.db.execute("SELECT DISTINCT source FROM images WHERE camera=?", (camera,))]
+
+    def _looks(self, table, row, image_id):
+        """Aspects des détections d'une image ; les calcule d'après sa miniature s'ils manquent."""
+        if row["marks"]:
+            return row["marks"]
+        try:
+            with Image.open(self.thumbs / f"{image_id}.jpg") as im:
+                data = learning.marks(im, json.loads(row["boxes"]))
+        except OSError:  # image supprimée depuis
+            return None
+        with self.lock, self.db:
+            self.db.execute(f"UPDATE {table} SET marks=? WHERE path=?", (data, row["path"]))
+        return data
+
+    def _learn_examples(self, camera):
+        """Exemples d'une caméra, d'après les corrections ; None s'il n'y en a pas."""
+        sources = self._sources(camera)
+        with self.lock, self.db:
+            # Corrections d'une ancienne version, ou caméra séparée depuis.
+            self.db.execute("""UPDATE feedback SET source=i.source,taken=i.taken,boxes=COALESCE(feedback.boxes,i.boxes)
+                FROM images i WHERE i.path=feedback.path AND feedback.source IS NOT i.source""")
+            rows = self.db.execute(
+                f"""SELECT f.*,i.id FROM feedback f LEFT JOIN images i ON i.path=f.path
+                WHERE f.source IN ({','.join('?' * len(sources))}) AND f.boxes IS NOT NULL ORDER BY f.at DESC LIMIT ?""",
+                (*sources, learning.EXAMPLES)).fetchall()
+        places, looks, moments, wanted = [], [], [], []
+        low = {g: v[0] for g, v in self.limits(camera=camera).items()}
+        for r in rows:
+            boxes, data = json.loads(r["boxes"]), self._looks("feedback", r, r["id"])
+            if not data or len(data) != len(boxes) * learning.SIZE ** 2:
+                continue
+            for b, look in zip(boxes, learning.unpack(data)):
+                if b[1] >= (learning.WEAK if r["wanted"] else min(low[b[0]], self.settings()["low"])):
+                    places.append(b[2:6]); looks.append(look); moments.append(int(r["taken"])); wanted.append(bool(r["wanted"]))
+        self._examples[camera] = (np.array(places), np.array(looks), np.array(moments), np.array(wanted)) if places else None
+        return self._examples[camera]
+
+    def _hints(self, camera, boxes, data):
+        """Avis sur les détections d'une nouvelle image, en JSON ; None sans avis."""
+        if camera not in self._examples:
+            self._learn_examples(camera)
+        examples = self._examples[camera]
+        if not examples or not boxes:
+            return None
+        found = learning.judge(np.array([b[2:6] for b in boxes]), learning.unpack(data), examples)
+        return json.dumps(found.tolist()) if found.any() else None
+
+    def _compare(self, camera):
+        """Revoit l'avis sur toutes les images d'une caméra. Renvoie le nombre de classements modifiés."""
+        examples = self._learn_examples(camera)
+        with self.lock:
+            rows = self.db.execute("""SELECT id,path,taken,boxes,marks,hints FROM images WHERE camera=? AND trashed=0
+                AND error IS NULL AND boxes<>'[]'""", (camera,)).fetchall()
+        owner, places, looks, hints = [], [], [], {}
+        for r in rows if examples else ():
+            boxes = json.loads(r["boxes"])
+            near = learning.overlap(np.array([b[2:6] for b in boxes]), examples[0]) >= learning.PLACE
+            data = self._looks("images", r, r["id"]) if near.any() else None  # la miniature n'est lue que si l'endroit correspond
+            if data and len(data) == len(boxes) * learning.SIZE ** 2:
+                hints[r["id"]] = [0] * len(boxes)
+                for n, look in enumerate(learning.unpack(data)):
+                    if near[n].any():
+                        owner.append((r["id"], n)); places.append(boxes[n][2:6]); looks.append(look)
+        if owner:
+            for (i, n), h in zip(owner, learning.judge(np.array(places), np.array(looks), examples)):
+                hints[i][n] = int(h)
+        new = lambda r: json.dumps(hints[r["id"]]) if any(hints.get(r["id"], ())) else None
+        changes = [(new(r), r["id"], r["taken"]) for r in rows if new(r) != r["hints"]]
+        if not changes:
+            return 0
+        kinds = "SELECT id,kind FROM images WHERE camera=? AND trashed=0"
+        with self.lock:
+            before = dict(self.db.execute(kinds, (camera,)).fetchall())
+            with self.db:
+                self.db.executemany("UPDATE images SET hints=? WHERE id=?", [c[:2] for c in changes])
+            self.classify((min(c[2] for c in changes), max(c[2] for c in changes)))
+            return sum(before.get(i) != k for i, k in self.db.execute(kinds, (camera,)).fetchall())
+
+    def _teach_older(self):
+        """Une seule fois : tire parti des corrections faites avant cette fonction."""
+        with self.lock:
+            if self.db.execute("SELECT 1 FROM settings WHERE key='taught'").fetchone():
+                return
+            self._to_teach |= {r[0] for r in self.db.execute(
+                "SELECT DISTINCT i.camera FROM feedback f JOIN images i ON i.path=f.path")}
+            with self.db:
+                self._write_settings({"taught": True})
+        self._corrected()
 
     def corrections(self):
         cfg = self.settings()
         with self.lock:
             counts = self.db.execute("SELECT COALESCE(SUM(wanted=0),0), COALESCE(SUM(wanted=1),0) FROM feedback").fetchone()
         return {"rejected": counts[0], "confirmed": counts[1], "minimum": learning.MINIMUM, "limits": self.limits(cfg),
-                "base": (cfg["low"], cfg["high"])}
+                "base": (cfg["low"], cfg["high"]), **self._learned_by_camera(cfg)}
+
+    def _learned_by_camera(self, cfg):
+        """Pour chaque caméra corrigée : ses seuils propres et les images reclassées par ressemblance."""
+        with self.lock:
+            row = self.db.execute("SELECT value FROM settings WHERE key='learned'").fetchone()
+            alike = dict(self.db.execute("SELECT camera,COUNT(*) FROM images WHERE trashed=0 AND hints IS NOT NULL GROUP BY camera").fetchall())
+        own = json.loads(row[0]).get("cameras", {}) if row else {}
+        if not cfg["learn"]:
+            return {"cameras": []}
+        return {"cameras": [{"name": c, "limits": {g: self.limits(cfg, c)[g] for g in own.get(c, {})}, "alike": alike.get(c, 0)}
+                            for c in sorted({*own, *alike})]}
 
     def forget_corrections(self):
         with self.lock, self.db:
             self.db.execute("DELETE FROM feedback")
+            self.db.execute("UPDATE images SET hints=NULL WHERE hints IS NOT NULL")
+        self._examples = {}
         self.learn(log=False)
         self.classify()
         self.log_event("classify", "Corrections oubliées, seuils des réglages rétablis")
@@ -667,7 +864,12 @@ class Library:
         span=(début, fin) limite le calcul aux images de cette période et à leurs voisines.
         """
         cfg = self.settings()
-        limits = {g: v for g, v in self.limits(cfg).items() if cfg[g]}
+        by_camera, areas = {}, self.zones()
+
+        def limits_of(camera):
+            if camera not in by_camera:
+                by_camera[camera] = {g: v for g, v in self.limits(cfg, camera).items() if cfg[g]}
+            return by_camera[camera]
         window = cfg["neighbour_seconds"]
         margin = max(window, cfg["similar_seconds"])
         where, args = "1", ()
@@ -675,12 +877,18 @@ class Library:
             where, args = "taken BETWEEN ? AND ?", (span[0] - 2 * margin, span[1] + 2 * margin)
         with self.lock, self.db:
             rows = self.db.execute(
-                f"""SELECT id,camera,taken,person,vehicle,animal,error,verdict,near,same_as FROM images
+                f"""SELECT id,camera,taken,person,vehicle,animal,error,verdict,near,same_as,hints,
+                CASE WHEN hints IS NULL THEN NULL ELSE boxes END boxes FROM images
                 WHERE {where} ORDER BY camera,taken""", args).fetchall()
             result = []
             for r in rows:
                 if r["error"]:
                     result.append("error")
+                    continue
+                limits = limits_of(r["camera"])
+                if r["hints"] and cfg["learn"]:
+                    found = self._levels(r["camera"], dict(r), json.loads(r["boxes"]), json.loads(r["hints"]), limits, areas)
+                    result.append(("false", "review", "keep")[max(found.values(), default=0)])
                     continue
                 result.append("keep" if any((r[g] or 0) >= high for g, (_, high) in limits.items()) else
                               "review" if any((r[g] or 0) >= low for g, (low, _) in limits.items()) else "false")
@@ -715,7 +923,7 @@ class Library:
     # ---------- analyse ----------
     def _allowed(self):
         """L'analyse est-elle permise à cette heure ? Toujours vrai si elle a été demandée à la main."""
-        return self._forced or notify.in_hours(self.settings()["scan_hours"])
+        return self._forced or bool(self._urgent or self._urgent_left) or notify.in_hours(self.settings()["scan_hours"])
 
     def _walk(self, recent=False):
         """Liste les fichiers. Renvoie (fichiers, préfixes des racines lues en entier et non vides).
@@ -881,43 +1089,61 @@ class Library:
         prefix, taken = parse_name(rel.rsplit("/", 1)[-1], mtime)
         im = got["im"]
         base = f"{prefix} · {got['full'][0]}×{got['full'][1]}" if im else prefix
-        scores = got.get("scores", {})
+        scores, boxes, marks = got.get("scores", {}), got.get("boxes", []), None
+        look = batch = leader = None
+        if im:
+            im.thumbnail((400, 300))
+            marks = learning.marks(im, boxes) if boxes else None
+            look = similar.look(im)
         with self.lock, self.db:
             source = self._source_of(base, got.get("title"))
             camera = self._name(source)
+            if look:
+                groups = self._groups(camera, taken, taken, rel)
+                batch, leader = groups.place(taken, boxes, look, secrets.randbits(48))
             row = {"path": rel, "folder": self._group(rel), "source": source, "camera": camera, "taken": taken,
                    "size": size, "mtime": mtime, "model": model, **{g: scores.get(g) for g in GROUP_COLUMNS},
-                   "boxes": json.dumps(got.get("boxes", [])), "error": got["error"] or None, "title": got.get("title"),
+                   "boxes": json.dumps(boxes), "marks": marks, "hints": self._hints(camera, boxes, marks), "error": got["error"] or None, "title": got.get("title"),
                    "same_as": got.get("same_as"), "media": "video" if self._is_video(got["item"]) else "image",
-                   "duration": got.get("duration"), "moment": got.get("moment"), "verdict": "pending"}
+                   "duration": got.get("duration"), "moment": got.get("moment"), "verdict": "pending",
+                   "look": look, "batch": batch, "leader": 1 if leader else None}
             image_id = self.db.execute(
                 f"""INSERT INTO images({','.join(row)}) VALUES({','.join('?' * len(row))}) ON CONFLICT(path) DO UPDATE SET
                 {','.join(f'{c}=excluded.{c}' for c in row if c != 'path')} RETURNING id""", (*row.values(),)).fetchone()[0]
+            self.db.execute("DELETE FROM waiting WHERE path=?", (rel,))
         if im:
-            im.thumbnail((400, 300))
             im.save(self.thumbs / f"{image_id}.jpg", quality=72)
+        got["hints"] = json.loads(row["hints"]) if row["hints"] else None
         return image_id, camera, taken
 
-    def scan(self, quick=False, forced=False):
+    def scan(self, quick=False, forced=False, urgent=False):
         """Analyse les nouveaux fichiers. Renvoie False si une analyse tourne déjà.
 
         quick : ne traite que les fichiers de la dernière heure. forced : ignore les plages horaires.
+        urgent : seulement la période demandée par `reanalyse`, sans relire les dossiers.
         """
         if not self.scan_lock.acquire(timeout=0 if quick else 1):
             return False
         self.stop_event.clear()
-        self._forced = forced or quick
+        self._teach_older()
+        self._forced, paused = forced or quick, self.state["paused"]
         self.state.update(running=True, quick=quick, phase="listing", done=0, total=0, message="", eta=None, paused=False)
         try:
-            self._scan(quick)
+            self._scan(quick, urgent)
         except Exception as exc:
+            self._urgent = []  # sans cela, la même erreur reviendrait sans fin
             log.exception("Analyse interrompue")
             self.state["message"] = f"Analyse interrompue : {exc}"
             if not quick:  # sinon la même ligne reviendrait toutes les deux minutes
                 self.log_event("scan", "Analyse interrompue", detail=str(exc), level="error")
         finally:
             self.state.update(running=False, phase="", eta=None)
-            if not quick:
+            if self.stop_event.is_set():
+                self._urgent = []
+            self._urgent_left.clear()
+            if quick or urgent:  # une grande analyse mise en pause reste à reprendre
+                self.state["paused"] = self.state["paused"] or paused
+            else:
                 self.state["finished_at"] = time.time()
             self.scan_lock.release()
         return True
@@ -927,7 +1153,7 @@ class Library:
     def _known(self):
         with self.lock:
             return ({r["path"]: r for r in self.db.execute(
-                "SELECT id,path,size,mtime,model,override FROM images WHERE trashed_at IS NULL")},
+                "SELECT id,path,size,mtime,model,override,error FROM images WHERE trashed_at IS NULL")},
                 {r[0] for r in self.db.execute("SELECT path FROM images WHERE trashed_at IS NOT NULL")})
 
     def _get_detector(self, cfg):
@@ -937,9 +1163,55 @@ class Library:
             self.state["engine"] = self._detector[1].info
         return self._detector[1]
 
-    def _scan(self, quick):
+    def _set_waiting(self, todo, known, complete=()):
+        """Note les fichiers à analyser. La liste des racines lues en entier (`complete`) est remplacée."""
+        state = lambda path: 0 if path not in known else 2 if known[path]["error"] else 1
+        rows = [(i[0], self._taken(i), i[1], i[2], state(i[0])) for i in todo]
+        with self.lock, self.db:
+            if complete:
+                old = [(r[0],) for r in self.db.execute("SELECT path FROM waiting")
+                       if (r[0].partition("/")[0] + "/" if r[0].startswith(EXTRA) else "") in complete]
+                self.db.executemany("DELETE FROM waiting WHERE path=?", old)
+                self._write_settings({"listed": time.time()})
+            self.db.executemany("INSERT OR REPLACE INTO waiting VALUES(?,?,?,?,?)", rows)
+
+    def reanalyse(self, start, end, everything=False):
+        """Analyse en premier les fichiers en attente entre deux instants ; everything : relit aussi les autres.
+
+        Les images classées à la main et celles de la corbeille ne sont pas relues. Renvoie le nombre de fichiers.
+        """
+        cfg = self.settings()
+        with self.lock, self.db:
+            if everything:
+                self._read_again(self.db.execute("SELECT * FROM images WHERE trashed=0 AND override IS NULL AND taken>=? AND taken<?",
+                                                 (start, end)).fetchall())
+            items = [tuple(r) for r in self.db.execute("SELECT path,size,mtime FROM waiting WHERE taken>=? AND taken<?", (start, end))]
+            if not (cfg["videos"] and video.av):
+                items = [i for i in items if not self._is_video(i)]
+            if not items:
+                raise ValueError("Rien à analyser sur cette période.")
+            asked = {i[0] for i in self._urgent}
+            self._urgent = self._urgent + [i for i in items if i[0] not in asked]
+        return len(items)
+
+    def _scan(self, quick, urgent=False):
         cfg = self.settings()
         engine = cfg["model"] + ("+zoom" if cfg["deep"] else "")
+        if urgent:
+            self.state.update(phase="analysing", total=len(self._urgent))
+            self._refused.clear()
+            stored, unread = self._run([], engine, cfg, False)
+            if unread:
+                self.state["message"] = f"{unread} fichier(s) illisible(s), nouvel essai à la prochaine analyse."
+            if stored:
+                self._split_cameras()
+                self.classify()
+                self.log_event("scan", "Période analysée à votre demande", len(stored))
+            if self.stop_event.is_set():
+                self.state["message"] = "Analyse arrêtée."
+            else:
+                self._trash_empty()
+            return
         self._listed_at = time.time()
         files, complete = self._walk(recent=quick)
         known, trashed = self._known()
@@ -952,10 +1224,10 @@ class Library:
             if prefix in complete and path not in present and not is_off:
                 gone.append(r["id"])
         self._forget(gone)
+        self._set_waiting(todo, known, () if quick else complete)
         self.state.update(phase="analysing", total=len(todo), done=0)
-        self._ahead = Counter(int(self._taken(i)) for i in todo)
         self._refused.clear()
-        stored, unread = self._run(todo, engine, cfg, quick) if todo else (set(), 0)
+        stored, unread = self._run(todo, engine, cfg, quick) if todo or self._urgent else (set(), 0)
         if unread:
             complete = set()
             self.state["message"] = f"{unread} fichier(s) illisible(s), nouvel essai à la prochaine analyse."
@@ -1013,12 +1285,13 @@ class Library:
         oldest = now - 3000 if quick else 0
         ready, mounted = [], {}
         with self.lock:
-            rows = self.db.execute("SELECT id,taken,path FROM images WHERE trashed=0 AND kind='false' AND subjects=0 AND model<>'' "
-                                   "AND taken BETWEEN ? AND ? ORDER BY taken DESC", (oldest, newest))
+            # Une voisine, ou l'image elle-même, encore à analyser peut montrer un sujet : on attend.
+            rows = self.db.execute("SELECT id,path FROM images i WHERE trashed=0 AND kind='false' AND subjects=0 AND model<>'' "
+                                   "AND taken BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM waiting w "
+                                   "WHERE w.taken BETWEEN i.taken-? AND i.taken+?) ORDER BY taken DESC",
+                                   (oldest, newest, window + 1, window + 1))
             for r in rows:
-                # Une voisine, ou l'image elle-même, encore à analyser peut montrer un sujet : on attend.
-                second = int(r["taken"])
-                if r["id"] in self._refused or any(self._ahead[t] > 0 for t in range(second - window, second + window + 1)):
+                if r["id"] in self._refused:
                     continue
                 root = self._locate(r["path"])[0]
                 if root not in mounted:
@@ -1048,6 +1321,17 @@ class Library:
                 if not self._allowed():
                     self.state["paused"] = True
                     break
+                if self._urgent:  # période demandée dans l'interface : elle passe devant
+                    with self.lock:
+                        first, self._urgent = self._urgent, []
+                    reading = {f.result()["item"][0] for f in queue}
+                    first = sorted((i for i in first if i[0] not in reading), key=lambda i: (self._is_video(i), -self._taken(i)))
+                    asked = {i[0] for i in first}
+                    self._urgent_left |= asked
+                    waiting = deque(first + [i for i in waiting if i[0] not in asked])
+                    self.state["total"] = self.state["done"] + len(queue) + len(waiting)
+                    left = {v: sum(self._is_video(i) == v for i in waiting) + sum(self._is_video(f.result()["item"]) == v for f in queue)
+                            for v in (True, False)}
                 # Pendant une longue analyse, les nouveautés passent devant pour que les alertes partent vite.
                 now = time.time()
                 if not quick and fresh is None and cfg["watch_minutes"] and now - watched > cfg["watch_minutes"] * 60:
@@ -1058,7 +1342,7 @@ class Library:
                     waiting.extendleft(reversed(new))
                     for i in new:
                         left[self._is_video(i)] += 1
-                        self._ahead[int(self._taken(i))] += 1
+                    self._set_waiting(new, self._known()[0])
                     self.state["total"] += len(new)
                     fresh, watched = None, time.time()
                 while len(queue) < 16 and waiting:
@@ -1078,11 +1362,10 @@ class Library:
                         refs[ref[0]] = {**ref[1], "id": image_id}
                     span = (min(span[0], taken), max(span[1], taken)) if span else (taken, taken)
                     if got["im"] is not None and cfg["alerts"]:
-                        self._alert(camera, taken, got["scores"], is_video, cfg)
+                        self._alert(camera, taken, got, is_video, cfg)
                 elif got["error"] is None and not self.stop_event.is_set():
                     unread += 1
-                if got["im"] is not None or got["error"]:  # un fichier illisible sera relu
-                    self._ahead[int(self._taken(item))] -= 1
+                self._urgent_left.discard(item[0])
                 now = time.time()
                 spent[is_video][0] += 1
                 # Pour une photo, on compte aussi l'attente du réseau.
@@ -1157,24 +1440,88 @@ class Library:
             shown = set(shown.tolist())
             return [i for i in self.select_ids(*filters) if i in shown]
 
-    def list(self, tab, camera=None, folder=None, offset=0, limit=100, media=None, subject=None):
+    # ---------- groupes d'images semblables ----------
+    def _groups(self, camera, start, end, but=None):
+        """Groupes d'une caméra autour d'une période. but : image en cours de remplacement."""
+        with self.lock:
+            rows = self.db.execute("SELECT batch,taken,boxes,look FROM images WHERE camera=? AND leader=1 AND taken BETWEEN ? AND ? "
+                                   "AND path IS NOT ? ORDER BY taken", (camera, start - similar.SPAN, end + similar.SPAN, but)).fetchall()
+        return similar.Groups((r["batch"], r["taken"], json.loads(r["boxes"]), r["look"]) for r in rows)
+
+    def _ungrouped(self):
+        with self.lock:
+            return self.db.execute("SELECT COUNT(*) FROM images WHERE batch IS NULL AND error IS NULL").fetchone()[0]
+
+    def group_older(self):
+        """Lance, si besoin, le regroupement des images déjà analysées. Renvoie le nombre d'images restantes."""
+        left = self._ungrouped()
+        if left and not self._sorting:
+            self._sorting = True
+            self._sorter.submit(self._group_older)
+        return left
+
+    def _group_older(self):
+        try:
+            with self.lock:
+                cameras = [r[0] for r in self.db.execute("SELECT DISTINCT camera FROM images")]
+            for camera in cameras:
+                while not self._closing:
+                    with self.lock:
+                        rows = self.db.execute("""SELECT id,taken,boxes FROM images INDEXED BY without_batch WHERE batch IS NULL
+                            AND error IS NULL AND camera=? ORDER BY taken DESC LIMIT 400""", (camera,)).fetchall()
+                    if not rows:
+                        break
+                    groups, out = self._groups(camera, rows[-1]["taken"], rows[0]["taken"]), []
+                    for r in rows:
+                        try:
+                            with Image.open(self.thumbs / f"{r['id']}.jpg") as im:
+                                data = similar.look(im)
+                            batch, leader = groups.place(r["taken"], json.loads(r["boxes"]), data, secrets.randbits(48))
+                        except OSError:  # sans miniature : l'image reste seule
+                            data, batch, leader = None, secrets.randbits(48), False
+                        out.append((data, batch, 1 if leader else None, r["id"]))
+                    with self.lock, self.db:
+                        self.db.executemany("UPDATE images SET look=?,batch=?,leader=? WHERE id=? AND batch IS NULL", out)
+        except Exception:
+            log.exception("Regroupement impossible")
+        finally:
+            self._sorting = False
+
+    def list(self, tab, camera=None, folder=None, offset=0, limit=100, media=None, subject=None, grouped=False, batch=None):
+        """Images d'un onglet. grouped : une seule image par groupe, la plus récente, avec toutes les autres dans `ids`.
+
+        batch : seulement les images de ce groupe.
+        """
         where, args = self._where(tab, camera, folder, media, subject)
+        if batch is not None:
+            where, args = where + " AND batch=?", [*args, batch]
+        groups, members = None, {}
         with self.lock:
             count, size = self.db.execute(f"SELECT COUNT(*),COALESCE(SUM(size),0) FROM images WHERE {where}", args).fetchone()
+            chosen, chosen_args = f"SELECT id FROM images WHERE {where} ORDER BY taken DESC,id DESC LIMIT ? OFFSET ?", (*args, limit, offset)
+            if grouped:
+                by = "COALESCE(batch,-id)"
+                groups = self.db.execute(f"SELECT COUNT(DISTINCT {by}) FROM images WHERE {where}", args).fetchone()[0]
+                for r in self.db.execute(f"""SELECT id,MAX(taken) last,GROUP_CONCAT(id) ids FROM images WHERE {where}
+                        GROUP BY {by} ORDER BY last DESC,id DESC LIMIT ? OFFSET ?""", chosen_args):
+                    members[r["id"]] = [int(i) for i in r["ids"].split(",")]
+                chosen, chosen_args = "SELECT value FROM json_each(?)", (json.dumps(list(members)),)
             rows = self.db.execute(
                 f"""SELECT id,path,camera,taken,size,person,vehicle,animal,boxes,error,near,override,verdict,trashed_at,
-                media,duration,moment,same_as
-                FROM images WHERE id IN (SELECT id FROM images WHERE {where} ORDER BY taken DESC,id DESC LIMIT ? OFFSET ?)
-                ORDER BY taken DESC,id DESC""", (*args, limit, offset)).fetchall()
+                media,duration,moment,same_as,hints,batch
+                FROM images WHERE id IN ({chosen})
+                ORDER BY taken DESC,id DESC""", chosen_args).fetchall()
             token = None
-            if offset == 0 and tab in ("false", "review", "trash"):
+            if offset == 0 and batch is None and tab in ("false", "review", "trash"):
                 token = self._remember_list(self.select_ids(tab, camera, folder, media, subject))
         areas = self.zones()
 
         def boxes(r):  # le dernier élément indique une détection ignorée
             mine = areas.get(r["camera"], [])
             return [[*b[:6], zones.ignored(b[2:6], mine)] for b in json.loads(r["boxes"])]
-        return {"count": count, "bytes": size, "list": token, "items": [{**dict(r), "boxes": boxes(r)} for r in rows]}
+        items = [{**dict(r), "boxes": boxes(r), **({"ids": members[r["id"]]} if len(members.get(r["id"], ())) > 1 else {})} for r in rows]
+        return {"count": count, "bytes": size, "list": token, "items": items, "groups": groups,
+                "ungrouped": self.group_older() if grouped else 0}
 
     def stats(self):
         cfg = self.settings()
@@ -1192,8 +1539,63 @@ class Library:
                 (SELECT trashed, kind, COUNT(*) n, SUM(size) b FROM images GROUP BY trashed, kind) GROUP BY t""").fetchall()
             cameras = [r[0] for r in self.db.execute("SELECT DISTINCT camera FROM images ORDER BY 1")]
             folders = [r[0] for r in self.db.execute("SELECT DISTINCT folder FROM images ORDER BY 1 DESC")]
+            waiting, again = self.db.execute("SELECT COUNT(*),COALESCE(SUM(known>0),0) FROM waiting").fetchone()
+            listed = self.db.execute("SELECT value FROM settings WHERE key='listed'").fetchone()
+        done = sum(r["n"] for r in rows if r["t"] != "trash") - again
         return {"tabs": {r["t"]: {"count": r["n"], "bytes": r["b"]} for r in rows},
-                "cameras": cameras, "folders": folders}
+                "cameras": cameras, "folders": folders,
+                "files": {"done": done, "total": done + waiting, "listed": json.loads(listed[0]) if listed else None}}
+
+    # ---------- frise ----------
+    def timeline(self, by="day", start=None, end=None):
+        """Nombre de fichiers par mois, jour ou heure : analysés, en attente, illisibles ou à la corbeille."""
+        return self._cached(("timeline", by, start, end), lambda: self._timeline(by, start, end))
+
+    def _timeline(self, by, start, end):
+        where, args = "taken>=? AND taken<?", (start if start is not None else -1e12, end if end is not None else 1e12)
+        slot = "CAST(taken/900 AS INTEGER)"  # quart d'heure, comme pour le tableau de bord
+        with self.lock:
+            rows = self.db.execute(
+                f"""SELECT {slot} s, CASE WHEN trashed THEN 'trash' WHEN kind='error' THEN 'error' ELSE 'done' END k, COUNT(*) n
+                FROM images WHERE {where} GROUP BY 1,2""", args).fetchall()
+            waiting = self.db.execute(f"SELECT {slot} s, known, COUNT(*) n FROM waiting WHERE {where} GROUP BY 1,2", args).fetchall()
+        cut, out = {"month": 7, "day": 10, "hour": 13}[by], {}
+
+        def add(at, kind, n):
+            t = time.localtime(at * 900)
+            key = f"{t.tm_year:04d}-{t.tm_mon:02d}-{t.tm_mday:02d}T{t.tm_hour:02d}"[:cut]
+            line = out.get(key) or out.setdefault(key, {"key": key, "done": 0, "trash": 0, "error": 0, "wait": 0})
+            line[kind] += n
+        for r in rows:
+            add(r["s"], r["k"], r["n"])
+        for r in waiting:
+            add(r["s"], "wait", r["n"])
+            if r["known"]:
+                add(r["s"], "error" if r["known"] == 2 else "done", -r["n"])
+        return {"by": by, "rows": [out[k] for k in sorted(out)]}
+
+    def period(self, start, end):
+        """Détail d'une période de la frise. again : images qu'une réanalyse relirait."""
+        with self.lock:
+            kinds = dict(self.db.execute("SELECT CASE WHEN trashed THEN 'trash' ELSE kind END k, COUNT(*) FROM images "
+                                         "WHERE taken>=? AND taken<? GROUP BY k", (start, end)).fetchall())
+            waiting, known = self.db.execute("SELECT COUNT(*),COALESCE(SUM(known>0),0) FROM waiting WHERE taken>=? AND taken<?",
+                                             (start, end)).fetchone()
+            own = self.db.execute("SELECT COUNT(*) FROM images WHERE trashed=0 AND override IS NOT NULL AND taken>=? AND taken<?",
+                                  (start, end)).fetchone()[0]
+        live = sum(n for k, n in kinds.items() if k != "trash")
+        return {"false": 0, "review": 0, "keep": 0, "error": 0, "trash": 0, **kinds, "wait": waiting, "own": own,
+                "done": live - known, "total": live - known + waiting}
+
+    # ---------- disposition du tableau de bord ----------
+    def layout(self):
+        with self.lock:
+            row = self.db.execute("SELECT value FROM settings WHERE key='layout'").fetchone()
+        return json.loads(row[0]) if row else []
+
+    def set_layout(self, blocks):
+        with self.lock, self.db:
+            self._write_settings({"layout": blocks})
 
     def dashboard(self, days=30, camera=None):
         return self._cached(("dashboard", days, camera, date.today()), lambda: self._dashboard(days, camera))
@@ -1349,6 +1751,7 @@ class Library:
                             self._remember(r, False)
                         self.db.execute("UPDATE images SET trashed_at=?,trash_path=? WHERE id=?",
                                         (time.time(), prefix + target.relative_to(base).as_posix(), i))
+                        self.db.execute("DELETE FROM waiting WHERE path=?", (r["path"],))
                     done += 1
                     size += r["size"]
                 except OSError as exc:

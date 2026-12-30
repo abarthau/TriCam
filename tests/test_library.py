@@ -31,7 +31,7 @@ def lib(tmp_path, monkeypatch):
     (tmp_path / "img").mkdir()
     lib = L.Library(tmp_path / "img", tmp_path / "data", tmp_path)
     yield lib
-    lib.db.close()
+    lib.close()
 
 
 def add(lib, rel, grey, age=3600):
@@ -182,7 +182,7 @@ def test_api(tmp_path, monkeypatch):
     assert c.post("/api/trash", json={"tab": "false", "shown": shown}).json()["done"] == 1
     assert c.get("/api/images", params={"tab": "trash"}).json()["count"] == 1
     assert c.get("/api/images", params={"tab": "false"}).json()["count"] == 1
-    M.library.db.close()
+    M.library.close()
 
 
 def test_dashboard(lib):
@@ -320,7 +320,7 @@ def test_upgrade_from_previous_database(tmp_path):
     for _ in range(2):
         lib = L.Library(tmp_path, tmp_path / "data", tmp_path)
         assert lib.stats()["tabs"] == {"keep": {"count": 1, "bytes": 10}}
-        lib.db.close()
+        lib.close()
 
 
 def test_empty_images_go_to_trash(lib):
@@ -366,10 +366,12 @@ def test_empty_image_waits_for_its_unread_neighbours(lib):
     p = add(lib, "A26010508000010.jpg", 0)
     lib.scan()
     lib.save_settings({"trash_empty": True})
-    lib._ahead[int(L.parse_name(p.name, 0)[1]) + 3] = 1
+    with lib.db:
+        lib.db.execute("INSERT INTO waiting VALUES('voisine.jpg',?,1,1,0)", (L.parse_name(p.name, 0)[1] + 3,))
     lib._trash_empty()
     assert p.exists()
-    lib._ahead.clear()
+    with lib.db:
+        lib.db.execute("DELETE FROM waiting")
     lib._trash_empty(quick=True)  # ne sait rien des vieux fichiers : ne décide pas
     assert p.exists()
     lib._trash_empty()

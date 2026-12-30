@@ -26,13 +26,14 @@ Une caméra qui détecte les mouvements se déclenche aussi pour la pluie, les f
 
 - **Trier** : chaque photo ou vidéo est classée en faux positif, à vérifier ou à conserver.
 - **Filtrer** par caméra, dossier et sujet : humain, animal, véhicule ou rien.
-- **Apprendre de vos corrections** : les seuils s'ajustent quand vous écartez une image gardée à tort.
+- **Apprendre de vos corrections** : TriCam ajuste ses seuils pour chaque caméra et reconnaît les erreurs qui se répètent au même endroit.
+- **Regrouper** les images semblables, pour trier toute une série d'un coup.
 - **Ignorer des zones** : entourez un arbre ou un drapeau, ses détections ne comptent plus. TriCam propose lui-même des zones.
 - **Nettoyer sans risque** : les fichiers écartés vont dans une corbeille, d'où ils peuvent être restaurés. Par défaut, rien n'est déplacé ni supprimé sans votre action.
 - **Lire les vidéos**, y compris les `.264` et `.265` propres à certaines caméras.
 - **Aller vite** : les photos quasi identiques d'une rafale sont traitées ensemble, et l'analyse peut se limiter à certaines heures.
 - **Prévenir** Jeedom, ntfy ou un autre service quand une personne, un animal ou un véhicule est détecté.
-- **Suivre** : espace libéré, heures de passage, statistiques par caméra et journal.
+- **Suivre** : frise des fichiers analysés ou en attente, tableau de bord à composer, espace libéré, heures de passage, statistiques par caméra et journal.
 
 ![Tableau de bord](docs/images/accueil.png)
 

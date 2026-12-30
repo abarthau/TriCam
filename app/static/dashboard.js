@@ -120,56 +120,138 @@ const tile = (name, label, value, note, tip, extra) => tipped(el('div', {classNa
   el('div', {className: 'tileValue', textContent: value}), el('div', {className: 'tileNote', textContent: note}), ...(extra ? [extra] : [])), tip)
 const hero = (value, text) => el('section', {className: 'panel hero'}, el('div', {}, el('div', {className: 'heroValue', textContent: value}), el('p', {textContent: text})), scene())
 
+// ---------- disposition ----------
+// Blocs dans l'ordre d'origine : identifiant, nom, pleine largeur. Les premiers sont les chiffres du haut.
+const TILES = [['progress', T("Avancement de l'analyse")], ['todo', T('Faux positifs à traiter')], ['review', T('À vérifier')], ['trash', T('Corbeille')], ['disk', T('Espace libre sur le partage')]]
+const BLOCKS = [['hero', T('Part de faux positifs'), true], ['split', T('Répartition des images')], ['subjects', T('Sujets détectés')], ['freed', T('Espace libéré'), true], ['periods', T('Images par jour ou par mois'), true],
+  ['heat', T('Quand y a-t-il du passage ?')], ['hours', T("Faux positifs selon l'heure")], ['latest', T('Dernières images conservées'), true], ['cameras', T('Par caméra'), true]]
+const BLOCK_NAMES = Object.fromEntries([...TILES, ...BLOCKS])
+let dash = null, editing = null
+// Ordre enregistré ; un bloc inconnu est oublié, un bloc nouveau prend place après celui qui le précède à l'origine.
+function arrange(saved) {
+  const all = [...TILES, ...BLOCKS], out = saved.filter(b => BLOCK_NAMES[b.id]).map(b => ({...b}))
+  all.forEach(([id, , wide], i) => {
+    if (!out.some(b => b.id === id)) out.splice(i ? out.findIndex(b => b.id === all[i - 1][0]) + 1 : 0, 0, {id, on: true, wide: !!wide})
+  })
+  return out
+}
+const isTile = id => TILES.some(t => t[0] === id)
+
+function progressTile() {
+  const f = stats.files, fill = el('i'); fill.style.width = (f.total ? f.done / f.total * 100 : 100) + '%'
+  const t = tile('chip', T("Avancement de l'analyse"), f.total ? progress(f.done, f.total) : '–', f.listed ? T('{a} sur {b}', {a: nf.format(f.done), b: P(f.total, '{n} fichier', '{n} fichiers')}) : T('Total connu après la prochaine lecture des dossiers'),
+    T('Part des fichiers du partage déjà analysés, hors corbeille'), el('div', {}, el('div', {className: 'meter'}, fill), button(T('Voir la frise'), () => go('timeline'), '', 'right')))
+  t.id = 'progressTile'
+  return t
+}
+function updateProgress() {
+  const old = $('progressTile')
+  if (!old || old.contains(document.activeElement) || editing) return
+  const signature = JSON.stringify([stats.files.done, stats.files.total])
+  if (old.dataset.n !== signature) { const t = progressTile(); t.dataset.n = signature; old.replaceWith(t) }
+}
 async function loadDashboard() {
+  if (editing) return
   const mine = ++dashRequest, camera = $('dCamera').value
   $('dBody').style.opacity = .5
   let d
   try { d = await api('dashboard?' + new URLSearchParams({days: $('dDays').value, ...(camera && {camera})})) }
   finally { if (mine === dashRequest) $('dBody').style.opacity = '' }
-  if (mine !== dashRequest) return
+  if (mine !== dashRequest || editing) return
+  dash = d; drawDashboard()
+}
+function drawDashboard() {
   hideTip()
-  const at = k => stats.tabs[k] || {count: 0, bytes: 0}
-  let disk = []
+  const layout = editing || arrange(dash.layout), content = {...tileContent(dash), ...blockContent(dash)}
+  const wrap = b => {
+    const node = el('div', {className: `block${!isTile(b.id) && (b.wide || alone.has(b.id)) ? ' wide' : ''}`}, ...(content[b.id] ? [content[b.id]] : editing ? [card(BLOCK_NAMES[b.id], el('p', {className: 'help', textContent: T('Rien à afficher sur cette période.')}))] : []))
+    return editing ? editable(node, b) : node
+  }
+  const visible = b => editing || b.on && content[b.id]
+  // Un bloc étroit resté seul sur sa ligne prend toute la largeur.
+  const shown = layout.filter(b => !isTile(b.id) && visible(b)), alone = new Set()
+  for (let i = 0; i < shown.length; i++) if (!shown[i].wide) { if (shown[i + 1] && !shown[i + 1].wide) i++; else alone.add(shown[i].id) }
+  $('now').replaceChildren(...layout.filter(b => isTile(b.id) && visible(b)).map(wrap))
+  $('dBody').replaceChildren(...shown.map(wrap))
+  if (!editing && !layout.some(b => b.on)) $('dBody').append(el('p', {className: 'empty', textContent: T('Tous les blocs sont masqués. « Personnaliser » permet de les afficher de nouveau.')}))
+  $('dHelp').hidden = !editing; $('dDays').disabled = $('dCamera').disabled = !!editing
+  $('dEdit').replaceChildren(...(editing ? [
+    button(T("Disposition d'origine"), () => { editing = arrange([]); drawDashboard() }, '', 'undo', T("Tout afficher, dans l'ordre de départ")),
+    button(T('Annuler'), () => { editing = null; drawDashboard() }, '', 'cross'),
+    button(T('Enregistrer'), async () => { dash.layout = await api('dashboard', 'PUT', editing); editing = null; drawDashboard(); toast(T('Disposition enregistrée.')) }, 'primary', 'check')]
+    : [button(T('Personnaliser'), () => { editing = arrange(dash.layout); drawDashboard() }, '', 'gear', T('Choisir les blocs affichés, leur ordre et leur largeur'))]))
+}
+let moved = null
+function editable(node, b) {
+  const name = BLOCK_NAMES[b.id], peers = () => editing.filter(o => isTile(o.id) === isTile(b.id))
+  // Échange avec le voisin de la même zone, ou insertion à la place du bloc visé.
+  const put = (id, target) => {
+    const list = peers(), to = list.findIndex(o => o.id === target), from = list.findIndex(o => o.id === id)
+    if (from < 0 || to < 0 || from === to) return
+    list.splice(to, 0, ...list.splice(from, 1))
+    editing = isTile(b.id) ? [...list, ...editing.filter(o => !isTile(o.id))] : [...editing.filter(o => isTile(o.id)), ...list]
+  }
+  const again = key => { drawDashboard(); const k = document.querySelector(`[data-block="${b.id}"] [data-do="${key}"]`); (k?.disabled ? k.parentElement.querySelector('button:not(:disabled)') : k)?.focus() }
+  const tool = (key, symbol, text, act, off) => {
+    const t = button('', () => { act(); again(key) }, '', symbol, text); t.dataset.do = key; t.disabled = !!off
+    t.setAttribute('aria-label', `${text} : ${name}`); return t
+  }
+  const list = peers(), at = list.findIndex(o => o.id === b.id)
+  const bar = el('div', {className: 'tools'}, el('b', {textContent: name}),
+    tool('back', 'left', T('Avancer'), () => put(b.id, list[at - 1].id), !at), tool('next', 'right', T('Reculer'), () => put(b.id, list[at + 1].id), at === list.length - 1),
+    ...(isTile(b.id) ? [] : [tool('wide', 'wide', b.wide ? T('Réduire à la moitié de la largeur') : T('Étendre à toute la largeur'), () => { b.wide = !b.wide })]),
+    tool('on', b.on ? 'eye' : 'hide', b.on ? T('Masquer') : T('Afficher'), () => { b.on = !b.on }))
+  node.firstChild.inert = true
+  node.classList.add('editing'); node.classList.toggle('off', !b.on); node.dataset.block = b.id; node.draggable = true
+  node.prepend(bar)
+  node.ondragstart = e => { moved = b.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', b.id) }
+  node.ondragover = e => { if (moved && moved !== b.id && isTile(moved) === isTile(b.id)) { e.preventDefault(); node.classList.add('over') } }
+  node.ondragleave = () => node.classList.remove('over')
+  node.ondrop = e => { e.preventDefault(); put(moved, b.id); moved = null; drawDashboard() }
+  node.ondragend = () => { moved = null }
+  return node
+}
+
+function tileContent(d) {
+  const at = k => stats.tabs[k] || {count: 0, bytes: 0}, out = {progress: progressTile()}
   if (d.disk) {
     const fill = el('i'), used = d.disk.total - d.disk.free
     fill.style.width = used / d.disk.total * 100 + '%'
-    disk = [tile('disk', T('Espace libre sur le partage'), bytes(d.disk.free), T('sur {total}, occupé à {part}', {total: bytes(d.disk.total), part: percent(used, d.disk.total)}), T('Place restante sur le disque qui contient les images'), el('div', {className: 'meter'}, fill))]
+    out.disk = tile('disk', T('Espace libre sur le partage'), bytes(d.disk.free), T('sur {total}, occupé à {part}', {total: bytes(d.disk.total), part: percent(used, d.disk.total)}), T('Place restante sur le disque qui contient les images'), el('div', {className: 'meter'}, fill))
   }
-  $('now').replaceChildren(
-    tile('leaf', T('Faux positifs à traiter'), nf.format(at('false').count), bytes(at('false').bytes), T('Images sans sujet, pas encore mises à la corbeille'), button(T('Les parcourir'), () => go('false'), '', 'right')),
-    tile('eye', T('À vérifier'), nf.format(at('review').count), bytes(at('review').bytes), T('Images dont TriCam doute : à vous de décider'), button(T('Vérifier'), () => go('review'), '', 'right')),
-    tile('bin', T('Corbeille'), bytes(at('trash').bytes), T('{n} à supprimer', {n: plural(at('trash').count)}), T('Espace libéré si vous videz la corbeille'), button(T('Ouvrir'), () => go('trash'), '', 'right')), ...disk)
-
+  out.todo = tile('leaf', T('Faux positifs à traiter'), nf.format(at('false').count), bytes(at('false').bytes), T('Images sans sujet, pas encore mises à la corbeille'), button(T('Les parcourir'), () => go('false'), '', 'right'))
+  out.review = tile('eye', T('À vérifier'), nf.format(at('review').count), bytes(at('review').bytes), T('Images dont TriCam doute : à vous de décider'), button(T('Vérifier'), () => go('review'), '', 'right'))
+  out.trash = tile('bin', T('Corbeille'), bytes(at('trash').bytes), T('{n} à supprimer', {n: plural(at('trash').count)}), T('Espace libéré si vous videz la corbeille'), button(T('Ouvrir'), () => go('trash'), '', 'right'))
+  return out
+}
+function blockContent(d) {
+  const figures = (head, rows) => el('details', {}, el('summary', {textContent: T('Voir les chiffres')}), table(head, rows))
   const freed = sum(d.freed, 'freed'), erased = sum(d.freed, 'count'), unit = d.monthly ? T('Mois') : T('Jour')
   const freedCard = card(T('Espace libéré'), el('div', {className: 'tileValue', textContent: bytes(freed)}),
     el('div', {className: 'tileNote', textContent: erased ? P(erased, '{n} image supprimée définitivement', '{n} images supprimées définitivement') : T("Aucune suppression définitive sur cette période. L'espace est libéré quand la corbeille est vidée.")}),
     ...(freed ? [columns(d.freed, [['freed', T('libérés')]], k => periodLabel(k), k => periodLabel(k, true), Math.ceil(d.freed.length / 7), true),
-      el('details', {}, el('summary', {textContent: T('Voir les chiffres')}), table([unit, T('Images'), T('Espace libéré')],
-        d.freed.filter(r => r.count).reverse().map(r => [periodLabel(r.key, true), nf.format(r.count), bytes(r.freed)])))] : []))
+      figures([unit, T('Images'), T('Espace libéré')], d.freed.filter(r => r.count).reverse().map(r => [periodLabel(r.key, true), nf.format(r.count), bytes(r.freed)]))] : []))
   const totals = Object.fromEntries(SERIES.map(([k]) => [k, sum(d.periods, k)])), all = count(totals)
-  if (!all) {
-    $('dBody').replaceChildren(stats.scan.running ? hero(T('Analyse en cours'), T('Les statistiques arrivent bientôt.')) : hero(T('Aucune image'), T('Rien sur cette période. Essayez une période plus longue.')), freedCard)
-    return
-  }
-  $('dBody').replaceChildren(
-    hero(percent(totals.false, all), T('de faux positifs : {n} sur {all}, soit {size} inutiles.', {n: nf.format(totals.false), all: plural(all), size: bytes(sum(d.periods, 'false_bytes'))})),
-    el('div', {className: 'two'}, card(T('Répartition des images'), donut(totals, all)), card(T('Sujets détectés'), subjectBars(d.subjects))),
-    freedCard,
-    card(d.monthly ? T('Images par mois') : T('Images par jour'), legend(),
+  if (!all) return {freed: freedCard, hero: stats.scan.running ? hero(T('Analyse en cours'), T('Les statistiques arrivent bientôt.')) : hero(T('Aucune image'), T('Rien sur cette période. Essayez une période plus longue.'))}
+  return {
+    freed: freedCard,
+    hero: hero(percent(totals.false, all), T('de faux positifs : {n} sur {all}, soit {size} inutiles.', {n: nf.format(totals.false), all: plural(all), size: bytes(sum(d.periods, 'false_bytes'))})),
+    split: card(T('Répartition des images'), donut(totals, all)),
+    subjects: card(T('Sujets détectés'), subjectBars(d.subjects)),
+    periods: card(d.monthly ? T('Images par mois') : T('Images par jour'), legend(),
       columns(d.periods, SERIES, k => periodLabel(k), k => periodLabel(k, true), Math.ceil(d.periods.length / 7)),
-      el('details', {}, el('summary', {textContent: T('Voir les chiffres')}), table([unit, ...SERIES.map(s => s[1])],
-        d.periods.filter(count).reverse().map(r => [periodLabel(r.key, true), ...SERIES.map(([k]) => nf.format(r[k]))])))),
-    el('div', {className: 'two'},
-      card(T('Quand y a-t-il du passage ?'), heatmap(d.heat)),
-      card(T("Faux positifs selon l'heure"), columns(d.hours, [SERIES[0]], hour, k => T('De {a} à {b}', {a: hour(k), b: hour(k + 1)}), 4),
-        el('details', {}, el('summary', {textContent: T('Voir les chiffres')}), table([T('Heure'), T('Faux positifs')], d.hours.map(r => [hour(r.key), nf.format(r.false)]))))),
-    ...(d.latest.length ? [card(T('Dernières images conservées'), latestStrip(d.latest))] : []),
-    card(T('Par caméra'), legend(), table([T('Caméra'), T('Images'), T('Répartition'), T('Faux positifs')], d.cameras.map(c => {
+      figures([unit, ...SERIES.map(s => s[1])], d.periods.filter(count).reverse().map(r => [periodLabel(r.key, true), ...SERIES.map(([k]) => nf.format(r[k]))]))),
+    heat: card(T('Quand y a-t-il du passage ?'), heatmap(d.heat)),
+    hours: card(T("Faux positifs selon l'heure"), columns(d.hours, [SERIES[0]], hour, k => T('De {a} à {b}', {a: hour(k), b: hour(k + 1)}), 4),
+      figures([T('Heure'), T('Faux positifs')], d.hours.map(r => [hour(r.key), nf.format(r.false)]))),
+    ...(d.latest.length && {latest: card(T('Dernières images conservées'), latestStrip(d.latest))}),
+    cameras: card(T('Par caméra'), legend(), table([T('Caméra'), T('Images'), T('Répartition'), T('Faux positifs')], d.cameras.map(c => {
       const bar = el('div', {className: 'share'})
       for (const [k] of SERIES) if (c[k]) { const s = el('i', {className: `s-${k}`}); s.style.flexGrow = c[k]; bar.append(s) }
       tip(bar, c.key, SERIES.map(([k, n]) => [k, n.toLowerCase(), c[k]]))
       return [c.key, nf.format(count(c)), bar, percent(c.false, count(c))]
-    }))))
+    }))),
+  }
 }
 
 // ---------- version ----------

@@ -6,12 +6,13 @@ const TABS = [
   ['review', T('À vérifier'), T("Détection incertaine, ou image prise juste avant ou après une image à conserver."), 'eye', T('Images dont TriCam doute : à vous de décider')],
   ['keep', T('À conserver'), T("Un sujet a été détecté. Cliquez sur les photos pour les sélectionner (Maj + clic pour une série), ou sur « Agrandir » pour les voir en grand."), 'check', T('Images où un sujet est détecté')],
   ['trash', T('Corbeille'), T("Les fichiers sont dans le dossier .tricam-corbeille du partage. L'espace est libéré quand vous la videz."), 'bin', T('Images écartées, encore récupérables')],
+  ['timeline', T('Frise'), '', 'timeline', T('Enregistrements par date, analysés ou en attente')],
   ['journal', T('Journal'), '', 'book', T('Analyses, suppressions, alertes et réglages, du plus récent au plus ancien')],
   ['error', T('Illisibles'), T("Fichiers corrompus ou incomplets. TriCam n'y touche pas."), 'warning', T("Fichiers que TriCam n'a pas pu lire")],
 ]
 const NAMES = {person: T('personne'), vehicle: T('véhicule'), animal: T('animal')}
 const PAGE = 100
-let tab = 'dashboard', items = [], total = 0, stats = null, listed = {}, selected = new Set(), lastPick = null, current = -1, request = 0, wasRunning = false
+let tab = 'dashboard', items = [], total = 0, stats = null, listed = {}, selected = new Set(), lastPick = null, current = -1, request = 0, wasRunning = false, groupTimer
 
 const plural = n => P(n, '{n} image', '{n} images')
 function bytes(b) {
@@ -27,6 +28,8 @@ async function api(url, method = 'GET', body) {
   }
   return r.json()
 }
+// Avancement arrondi vers le bas : 100 % seulement quand tout est fait.
+const progress = (done, all) => { const k = all >= 1000 ? 10 : 1; return pct((all ? Math.floor(done / all * 100 * k) / k : 100).toLocaleString(LOCALE)) }
 const duration = s => s >= 5400 ? T('environ {n} h', {n: Math.round(s / 3600)}) : T('environ {n} min', {n: Math.round(s / 60)})
 let toastTimer
 function toast(text) {
@@ -51,25 +54,32 @@ function ask(title, text, ok, danger, symbol = 'bin') {
 }
 
 const filters = () => ({...($('camera').value && {camera: $('camera').value}), ...($('folder').value !== '*' && {folder: $('folder').value}), ...($('media').value && {media: $('media').value}), ...($('subject').value && {subject: $('subject').value})})
+// Images d'une vignette : tout son groupe s'il est replié.
+const idsOf = i => i.ids || [i.id]
+const loaded = () => items.filter(i => !i.inside).length
 
 async function load(append = false) {
-  const page = {dashboard: loadDashboard, journal: loadJournal}[tab]
-  $('dash').hidden = tab !== 'dashboard'; $('journal').hidden = tab !== 'journal'; $('gallery').hidden = !!page
+  const page = {dashboard: loadDashboard, journal: loadJournal, timeline: loadTimeline}[tab]
+  $('dash').hidden = tab !== 'dashboard'; $('journal').hidden = tab !== 'journal'; $('timeline').hidden = tab !== 'timeline'; $('gallery').hidden = !!page
   if (page) { items = []; selected.clear(); total = 0; return page() }
   const mine = ++request
-  const r = await api('images?' + new URLSearchParams({tab, offset: append ? items.length : 0, limit: PAGE, ...filters()}))
+  const r = await api('images?' + new URLSearchParams({tab, offset: append ? loaded() : 0, limit: PAGE, ...filters(), ...($('grouped').checked && {grouped: true})}))
   if (mine !== request || $('gallery').hidden) return
   if (!append) { items = []; selected.clear(); lastPick = null; listed = {list: r.list, count: r.count} }
   const known = new Set(items.map(i => i.id))
   items.push(...r.items.filter(i => !known.has(i.id)))
-  total = r.count
-  $('summary').textContent = `${plural(r.count)}, ${bytes(r.bytes)}`
+  total = r.groups ?? r.count
+  $('summary').textContent = `${plural(r.count)}, ${bytes(r.bytes)}` + (r.groups === null ? '' : `, ${P(r.groups, '{n} groupe', '{n} groupes')}`) + (r.ungrouped ? ` (${T('regroupement en cours, reste {n}', {n: plural(r.ungrouped)})})` : '')
   render()
+  clearTimeout(groupTimer)
+  if (r.ungrouped) groupTimer = setTimeout(guard(async () => { if (mine === request && idle()) await load() }), 5000) // les groupes se forment peu à peu
 }
 
 function why(i) {
   if (i.error) return S(i.error)
   if (i.override) return i.override === 'keep' ? T('Gardée par vous') : T('Écartée par vous')
+  if (i.hints?.includes('-1') && i.verdict !== 'keep' && !i.near) return T('Ressemble à des images que vous avez écartées')
+  if (i.hints?.match(/(^|[^-])1/) && i.verdict === 'review' && !i.near) return T('Ressemble à des images que vous avez gardées')
   const best = Object.keys(NAMES).map(k => [k, i[k] || 0]).sort((a, b) => b[1] - a[1])[0]
   if (i.near) return T("Proche d'une image à conserver")
   if (best[1] < .05 && i.boxes.some(b => b[6] && b[1] >= .15)) return T('Détection dans une zone ignorée')
@@ -80,12 +90,12 @@ const when = i => new Date(i.taken * 1000).toLocaleString(LOCALE, {dateStyle: 's
 function render() {
   const g = $('grid'), clickSelects = tab === 'keep'; g.replaceChildren()
   items.forEach((it, n) => {
-    const box = el('input', {type: 'checkbox', checked: selected.has(it.id)})
+    const on_ = idsOf(it).every(i => selected.has(i)), box = el('input', {type: 'checkbox', checked: on_})
     box.setAttribute('aria-label', T('Sélectionner {path}', {path: it.path}))
     const pick = (on, shift) => {
       const range = shift && lastPick !== null ? [Math.min(lastPick, n), Math.max(lastPick, n)] : [n, n]
       for (let k = range[0]; k <= range[1]; k++) {
-        on ? selected.add(items[k].id) : selected.delete(items[k].id)
+        for (const i of idsOf(items[k])) on ? selected.add(i) : selected.delete(i)
         const c = g.children[k]
         c.classList.toggle('sel', on); c.querySelector('input').checked = on
         if (clickSelects) c.querySelector('.open').setAttribute('aria-pressed', on)
@@ -93,18 +103,37 @@ function render() {
       lastPick = n; renderActions()
     }
     box.onclick = e => pick(box.checked, e.shiftKey)
-    const open = el('button', {className: 'open', onclick: e => clickSelects ? pick(!selected.has(it.id), e.shiftKey) : show(n)}, el('img', {src: `api/thumb/${it.id}?v=${it.taken}-${it.id}`, loading: 'lazy', alt: it.error ? T('Aperçu impossible') : T('Image du {date}', {date: when(it)})}))
-    if (clickSelects) open.setAttribute('aria-pressed', selected.has(it.id))
-    g.append(tipped(el('div', {className: 'card' + (selected.has(it.id) ? ' sel' : '')}), it.path)); g.lastChild.append(open, tipped(el('label', {className: 'pick'}, box), T('Sélectionner (Maj + clic : toute la série)')),
+    const open = el('button', {className: 'open', onclick: e => clickSelects ? pick(!idsOf(it).every(i => selected.has(i)), e.shiftKey) : show(n)}, el('img', {src: `api/thumb/${it.id}?v=${it.taken}-${it.id}`, loading: 'lazy', alt: it.error ? T('Aperçu impossible') : T('Image du {date}', {date: when(it)})}))
+    if (clickSelects) open.setAttribute('aria-pressed', on_)
+    g.append(tipped(el('div', {className: 'card' + (on_ ? ' sel' : '') + (it.ids ? ' stacked' : it.inside ? ' inside' : '')}), it.path)); g.lastChild.append(open, tipped(el('label', {className: 'pick'}, box), T('Sélectionner (Maj + clic : toute la série)')),
       ...(clickSelects ? [button(T('Agrandir'), () => show(n), 'zoom', 'zoom', T('Voir en grand'))] : []),
       ...(it.media === 'video' ? [el('span', {className: 'badge', textContent: `▶ ${Math.max(1, Math.round(it.duration || 0))} s`})] : []),
-      el('div', {className: 'meta'}, el('div', {textContent: when(it)}), el('div', {className: 'why', textContent: why(it)})))
+      el('div', {className: 'meta'}, el('div', {textContent: when(it)}), el('div', {className: 'why', textContent: why(it)}), ...(it.ids ? [button(P(it.ids.length, '{n} image', '{n} images'), () => unfold(it), 'fold', 'stack', T('Voir toutes les images de ce groupe'))] : it.first ? [button(T('Replier'), () => fold(it), 'fold', 'up', T('Revenir à une seule vignette pour ce groupe'))] : [])))
   })
   if (!items.length) g.append(el('p', {className: 'empty', textContent: stats?.scan.running ? T("Analyse en cours : les images arrivent ici au fur et à mesure.") : T('Aucune image ici.')}))
-  $('more').replaceChildren(...(items.length < total ? [button(T('Afficher la suite ({n} restantes)', {n: nf.format(total - items.length)}), () => load(true), '', 'down')] : []))
+  $('more').replaceChildren(...(loaded() < total ? [button(T('Afficher la suite ({n} restantes)', {n: nf.format(total - loaded())}), () => load(true), '', 'down')] : []))
   renderActions()
 }
 
+// Déplie un groupe sur place ; la première image garde de quoi le replier.
+async function unfold(it) {
+  const mine = request, all = []
+  for (let more = true; more;) {
+    const r = await api('images?' + new URLSearchParams({tab, batch: it.batch, offset: all.length, limit: 500, ...filters()}))
+    all.push(...r.items); more = r.items.length && all.length < r.count
+  }
+  const at = items.indexOf(it)
+  if (mine !== request || at < 0 || !all.length) return
+  items.splice(at, 1, ...all.map((x, i) => i ? {...x, inside: true} : {...x, first: all.map(y => y.id)}))
+  lastPick = null; render(); $('grid').children[at]?.querySelector('.fold')?.focus()
+}
+function fold(it) {
+  const at = items.indexOf(it); let end = at + 1
+  while (items[end]?.inside) end++
+  const {first, ...rest} = it, ids = items.slice(at, end).map(i => i.id)
+  items.splice(at, end - at, {...rest, ...(ids.length > 1 && {ids})})
+  lastPick = null; render(); $('grid').children[at]?.querySelector('.fold')?.focus()
+}
 const adjusted = r => r.adjusted?.length ? ' ' + T('Seuils ajustés : {list}.', {list: S(r.adjusted.join(' ; '))}) : ''
 async function run(url, body, verb) {
   const watch = setInterval(() => refresh().catch(() => {}), 1500) // avancement des grosses sélections
@@ -153,8 +182,9 @@ async function go(k) { tab = k; $('hint').textContent = TABS.find(t => t[0] === 
 
 async function refresh() {
   stats = await api('stats')
+  updateProgress()
   $('tabs').replaceChildren(...TABS.filter(([k]) => k !== 'error' || stats.tabs.error || tab === 'error').map(([k, name, , symbol, tip]) => {
-    const b = tipped(el('button', {onclick: guard(() => go(k))}, icon(symbol), name, ...(k === 'dashboard' || k === 'journal' ? [] : [el('small', {textContent: nf.format(stats.tabs[k]?.count || 0)})])), tip)
+    const b = tipped(el('button', {onclick: guard(() => go(k))}, icon(symbol), name, ...(['dashboard', 'timeline', 'journal'].includes(k) ? [] : [el('small', {textContent: nf.format(stats.tabs[k]?.count || 0)})])), tip)
     b.setAttribute('aria-current', k === tab); return b
   }))
   options($('camera'), '', stats.cameras)
@@ -168,7 +198,7 @@ async function refresh() {
   const t = stats.task
   if (t) $('scan').replaceChildren(el('progress', {max: Math.max(1, t.total), value: t.done}), ' ' + T('{verb} : {n}', {verb: S(t.label), n: `${nf.format(t.done)} / ${nf.format(t.total)}`}))
   else if (s.phase === 'cameras') $('scan').textContent = T('Identification des caméras : {n}', {n: `${nf.format(s.done)} / ${nf.format(s.total)}`})
-  else if (s.running && s.phase === 'analysing') $('scan').replaceChildren(el('progress', {max: Math.max(1, s.total), value: s.done}), ' ' + T('{n} analysées', {n: `${nf.format(s.done)} / ${nf.format(s.total)}`}) + (s.eta > 60 ? T(', reste {time}', {time: duration(s.eta)}) : ''))
+  else if (s.running && s.phase === 'analysing') $('scan').replaceChildren(el('progress', {max: Math.max(1, s.total), value: s.done}), ' ' + T('{n} analysées', {n: `${nf.format(s.done)} / ${nf.format(s.total)}`}) + ` (${progress(s.done, s.total)})` + (s.eta > 60 ? T(', reste {time}', {time: duration(s.eta)}) : ''))
   else $('scan').textContent = s.running ? T('Lecture des dossiers : {n}…', {n: plural(s.total)}) : S(s.message) || (s.resumes && (s.paused || !s.finished_at) ? T('En pause, reprise à {time}', {time: s.resumes}) : '') || (s.finished_at ? T('Dernière analyse à {time}', {time: new Date(s.finished_at * 1000).toLocaleTimeString(LOCALE, {timeStyle: 'short'})}) : '')
 }
 
@@ -176,7 +206,7 @@ async function refresh() {
 function show(n) {
   current = n
   const it = items[n], img = $('vImg')
-  $('vTitle').textContent = `${when(it)} · ${it.camera} · ${why(it)} · ${it.path}`
+  $('vTitle').textContent = `${when(it)} · ${it.camera} · ${why(it)} · ${it.path}` + (it.ids ? ` · ${T('groupe de {n}', {n: plural(it.ids.length)})}` : '')
   stopVideo(); $('boxes').replaceChildren(); $('frame').style.visibility = 'hidden'
   img.onload = () => { $('frame').style.visibility = ''; fit(); $('boxes').replaceChildren(...it.boxes.filter(b => b[1] >= .15).map(([k, s, x1, y1, x2, y2, off]) => {
     const i = el('i', {className: off ? 'off' : ''}, el('b', {textContent: `${NAMES[k]} ${pct(Math.round(s * 100))}${off ? ` (${T('ignorée')})` : ''}`}))
@@ -208,7 +238,7 @@ function fit() {
   $('frame').style.width = img.naturalWidth * k + 'px'; $('frame').style.height = img.naturalHeight * k + 'px'
 }
 async function step(d) {
-  if (current + d >= items.length && items.length < total) await load(true)
+  if (current + d >= items.length && loaded() < total) await load(true)
   if (items[current + d]) show(current + d)
 }
 let deciding = false
@@ -221,7 +251,15 @@ async function decide(action) {
     if (r.failed) throw new Error(r.errors[0])
     if (r.adjusted?.length) toast(adjusted(r).trim())
     if (action === 'keep' && tab === 'keep') return step(1)
-    items.splice(current, 1); selected.delete(it.id); total--; listed.count--
+    selected.delete(it.id); listed.count--
+    const next = items[current + 1]
+    if (it.ids) {  // seule l'image affichée est traitée : le reste du groupe reste en place
+      const ids = it.ids.filter(i => i !== it.id), left = (await api('images?' + new URLSearchParams({tab, batch: it.batch, limit: 1, ...filters()}))).items[0]
+      if (left) items.splice(current, 1, {...left, ...(ids.length > 1 && {ids})}); else { items.splice(current, 1); total-- }
+    } else {
+      items.splice(current, 1)
+      if (it.first && next?.inside) { delete next.inside; next.first = it.first } else if (!it.inside) total--
+    }
     if (!items.length && total) await load()
     render(); await refresh()
     if (items.length) show(Math.min(current, items.length - 1)); else $('viewer').close()
@@ -256,13 +294,16 @@ $('langBtn').onclick = guard(async () => {
   saveLook(await api('settings', 'PUT', {...await api('settings'), language: LANG === 'en' ? 'fr' : 'en'})); followLanguage()
 })
 $('scanBtn').onclick = guard(async () => { await api(stats.scan.running ? 'scan/stop' : 'scan', 'POST'); await refresh() })
+$('grouped').checked = localStorage.getItem('tricam-grouped') === '1'
+$('grouped').onchange = guard(() => { localStorage.setItem('tricam-grouped', $('grouped').checked ? '1' : '0'); return load() })
 $('camera').onchange = $('folder').onchange = $('media').onchange = $('subject').onchange = guard(() => load())
+const idle = () => !selected.size && !document.querySelector('dialog[open]') && loaded() <= PAGE && !items.some(i => i.first) && scrollY < 200
 async function tick() {
   try {
     await refresh()
     const running = stats.scan.running
     // Ne recharge pas la grille pendant une sélection ou une lecture en cours.
-    if ((running || wasRunning) && !selected.size && !document.querySelector('dialog[open]') && items.length <= PAGE && scrollY < 200) await load()
+    if ((running || wasRunning) && idle()) await load()
     wasRunning = running
   } catch (e) { $('scan').textContent = T('Connexion perdue : {reason}', {reason: e.message}) }
   setTimeout(tick, stats?.scan.running ? 3000 : 15000)

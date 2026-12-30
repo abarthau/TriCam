@@ -21,12 +21,24 @@
 </header>
 <nav id="tabs" aria-label="Catégories"></nav>
 <section id="dash" hidden>
+  <p id="dHelp" class="help" hidden>Glissez les blocs ou utilisez les flèches pour les déplacer. L'œil affiche ou masque un bloc. La disposition s'applique à tous les appareils.</p>
   <div id="now" class="tiles"></div>
   <div class="filters">
     <label data-icon="calendar" data-tip="Période couverte par les graphiques">Période <select id="dDays"><option value="7">7 derniers jours</option><option value="30" selected>30 derniers jours</option><option value="90">90 derniers jours</option><option value="365">12 derniers mois</option><option value="0">Tout l'historique</option></select></label>
     <label data-icon="camera" data-tip="Limiter les graphiques à une caméra">Caméra <select id="dCamera"></select></label>
+    <span class="grow"></span><span id="dEdit"></span>
   </div>
   <div id="dBody"></div>
+</section>
+<section id="timeline" hidden>
+  <div class="filters">
+    <label data-icon="calendar" data-tip="Durée représentée par une colonne">Regrouper par <select id="fBy"><option value="month">Mois</option><option value="day" selected>Jour</option><option value="hour">Heure</option></select></label>
+    <label data-tip="Début de la période à examiner">Du <input type="datetime-local" id="fFrom"></label>
+    <label data-tip="Fin de la période à examiner, comprise">Au <input type="datetime-local" id="fTo"></label>
+    <button id="fClear" data-icon="cross" data-tip="Ne plus sélectionner de période" hidden>Effacer</button>
+  </div>
+  <div class="panel"><h2>Enregistrements du partage</h2><p id="fInfo" class="help"></p><div id="fChart"></div></div>
+  <div id="fDetail" class="panel" role="status"></div>
 </section>
 <section id="journal" hidden>
   <div class="filters"><label data-icon="filter" data-tip="N'afficher qu'un type d'évènement">Type <select id="jKind">
@@ -43,6 +55,7 @@
   <label data-icon="folder" data-tip="N'afficher que les images d'un dossier du partage, souvent une journée">Dossier <select id="folder"></select></label>
   <label data-icon="photo" data-tip="N'afficher que les photos ou que les vidéos">Type <select id="media"><option value="">Tous</option><option value="image">Photos</option><option value="video">Vidéos</option></select></label>
   <label data-icon="filter" data-tip="N'afficher que les images où ce sujet est repéré, même faiblement. « Rien » : aucun sujet">Sujet <select id="subject"><option value="">Tous</option><option value="person">Humain</option><option value="animal">Animal</option><option value="vehicle">Véhicule</option><option value="none">Rien</option></select></label>
+  <label class="check" data-icon="stack" data-tip="Une seule vignette pour les images de même aspect d'une caméra, prises à quelques jours d'intervalle"><input type="checkbox" id="grouped"> Regrouper les semblables</label>
   <span id="summary" data-tip="Nombre et taille des images qui répondent aux filtres"></span>
   <span class="grow"></span>
   <span id="actions"></span>
@@ -73,8 +86,8 @@
       <label data-tip="Entre ce seuil et le suivant, l'image est classée « à vérifier »">À vérifier à partir de <output id="lowOut"></output><input type="range" name="low" min="0.05" max="0.95" step="0.01"></label>
       <label data-tip="À partir de ce seuil, l'image est classée « à conserver »">À conserver à partir de <output id="highOut"></output><input type="range" name="high" min="0.05" max="0.95" step="0.01"></label>
       <p class="help">Sous le premier seuil, l'image est classée faux positif. Baissez-le pour être plus prudent.</p>
-      <label data-tip="TriCam déplace les seuils quand vos corrections montrent trop d'erreurs, sujet par sujet" class="check"><input type="checkbox" name="learn"> Ajuster ces seuils selon mes corrections</label>
-      <p class="help">Mettre à la corbeille une image « à conserver » ou « à vérifier » compte comme un faux positif. « À conserver » confirme un sujet.</p>
+      <label data-tip="TriCam ajuste les seuils de chaque caméra et reconnaît les erreurs qui se répètent au même endroit" class="check"><input type="checkbox" name="learn"> Apprendre de mes corrections, caméra par caméra</label>
+      <p class="help">Mettre à la corbeille une image « à conserver » ou « à vérifier » compte comme un faux positif. « À conserver » confirme un sujet. Une détection qui ressemble à deux autres écartées au même endroit baisse d'un cran : « à vérifier » au lieu de « à conserver », ou faux positif au lieu de « à vérifier ».</p>
       <div id="learned"></div>
       <label data-tip="Une image prise juste avant ou après un sujet reste à vérifier. 0 : désactivé">Vérifier aussi les images prises à moins de <span><input type="number" name="neighbour_seconds" min="0" max="600" required> s d'une image à conserver</span></label>
     </div>
@@ -98,7 +111,7 @@
     </div>
     <div class="pane" data-name="Nettoyage" data-symbol="bin">
       <label data-tip="Aucun sujet n'atteint 5 %, ou toutes les détections sont dans une zone à ignorer. Les images restent restaurables depuis la corbeille" class="check"><input type="checkbox" name="trash_empty"> Mettre à la corbeille les images où rien n'est détecté, y compris celles déjà analysées</label>
-      <p class="help">Seulement les images analysées à partir de maintenant et classées « Rien détecté ». Celles prises juste avant ou après un sujet restent à vérifier.</p>
+      <p class="help">Les images prises juste avant ou après un sujet restent à vérifier.</p>
       <label data-tip="Tous les faux positifs, détections faibles comprises. Ils restent restaurables depuis la corbeille" class="check"><input type="checkbox" name="auto_trash"> Mettre les faux positifs à la corbeille après chaque analyse</label>
       <label data-tip="Libère l'espace automatiquement. Les fichiers supprimés ne sont pas récupérables">Supprimer définitivement de la corbeille après <span><input type="number" name="retention_days" min="0" max="3650" required> jours (0 : jamais)</span></label>
       <p class="help">La suppression définitive est irréversible. Les images « à vérifier » et « à conserver » ne sont jamais mises à la corbeille automatiquement.</p>
@@ -155,5 +168,6 @@
 <script src="app.js"></script>
 <script src="settings.js"></script>
 <script src="zones.js"></script>
+<script src="timeline.js"></script>
 </body>
 </html>

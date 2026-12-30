@@ -12,14 +12,17 @@ TriCam is available in English and French. It follows your browser's language. T
 
 | Tab | Content |
 |---|---|
-| Dashboard | Space freed, detected subjects, busy hours and statistics per camera |
+| Dashboard | Analysis progress, space freed, detected subjects, busy hours and statistics per camera |
 | False positives | No subject detected |
 | To review | Uncertain detection, or image taken within seconds of one to keep |
 | To keep | Subject detected |
 | Trash | Discarded files, which can be restored |
+| Timeline | Number of files per day, analysed or waiting |
 | Log | Analyses, moves to the trash, deletions, alerts and changed settings |
 
 ![Full dashboard](images/en/tableau-de-bord.png)
+
+**Customise** lets you hide, move or widen each block of the dashboard. The layout is the same on all devices.
 
 ## Sort
 
@@ -40,6 +43,18 @@ Clicking an image selects it. Shift + click selects a range. **Enlarge** opens t
 | Delete | Move to the trash |
 | Space | Play the video |
 
+## Group similar images
+
+In each list, **Group similar images** shows a single thumbnail per scene, with the number of images:
+
+![Grouped images, with one group unfolded](images/en/groupes.png)
+
+- Click that number to unfold the group, and **Fold** to close it.
+- Selecting the thumbnail selects the whole group.
+- In the viewer, an action only applies to the image on screen. The next image in the group takes its place.
+
+A group holds images from one camera, taken within a few days, that look alike and where TriCam sees the same subject, or nothing. A small detail may differ between two images in a group: unfold it if in doubt. After the update, images already analysed are grouped the first time you use this, which can take several minutes.
+
 ## Filter by subject
 
 In each list, **Subject** shows only the images where TriCam sees a person, an animal, a vehicle or nothing.
@@ -48,6 +63,20 @@ In each list, **Subject** shows only the images where TriCam sees a person, an a
 
 - **Nothing**: no subject reaches 5%. In *False positives* and *To review*, **Move all to trash** only discards the images shown by the filter.
 - In *False positives*, **Human** and **Animal** show the weak detections: this is where a missed subject is most likely to be.
+
+## See what has been analysed
+
+The **Timeline** tab shows how many files the cameras recorded each day, and which are analysed, waiting or in the trash:
+
+![Timeline of recordings](images/en/frise.png)
+
+1. Click a day, or drag across several. **View by hour** details the period.
+2. **Analyse what is waiting** handles this period first.
+3. **Analyse the period again** also rereads images already analysed, for example after changing the model.
+
+A requested period goes ahead of the other files, even outside the time slots. Images you classified and those in the trash do not change. A waiting file is not yet assigned to a camera. Permanently deleted files are no longer counted.
+
+The analysed percentage also appears at the top of the page during an analysis, and on the dashboard.
 
 ## The trash
 
@@ -73,7 +102,7 @@ Images to review or to keep are never moved to the trash automatically.
 
 Too many missed subjects? Lower the first threshold.
 
-### Thresholds adjusted from your corrections
+### Learning from your corrections
 
 ![Settings, detection tab](images/en/reglages-detection.png)
 
@@ -83,11 +112,15 @@ TriCam remembers your corrections:
 - marking it as *to keep* confirms the subject;
 - restoring it from the trash cancels the correction.
 
-From ten corrections for the same subject, TriCam looks for the thresholds that would have made the fewest mistakes, separately for people, vehicles and animals. Images you leave in *To keep* count as correct. The first threshold never goes above a subject you confirmed, nor above the second threshold chosen in the settings.
+It uses them in two ways, **camera by camera**.
 
-Each change is announced and recorded in the **Log**. Alerts follow the new thresholds.
+**Mistakes that repeat.** Once you have rejected two similar detections in the same place, about ten minutes apart or more, the next ones drop one level: *to review* instead of *to keep*, or *false positive* instead of *to review*. Both the look and the place must match. A similar image you confirmed cancels this effect. Conversely, a weak detection that looks like two confirmed ones becomes *to review*.
 
-**Do not discard real detections in bulk to free space**: they would count as false positives. First untick **Adjust these thresholds from my corrections**, or afterwards click **Forget my corrections**.
+**The thresholds.** From ten corrections for the same subject on one camera, TriCam looks for the thresholds that would have made the fewest mistakes, separately for people, vehicles and animals. Cameras with fewer corrections share the same thresholds. Images you leave in *To keep* count as correct. The first threshold never goes above a subject you confirmed, nor above the second threshold chosen in the settings.
+
+Each change is announced and recorded in the **Log**. Alerts take this into account: a detection lowered to *to review* does not trigger one.
+
+**Do not discard real detections in bulk to free space**: they would count as false positives. First untick **Learn from my corrections, camera by camera**, or afterwards click **Forget my corrections**.
 
 ## Tune the analysis
 

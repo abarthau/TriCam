@@ -10,6 +10,11 @@
 - Alerts in English when the interface is set to English.
 - Ignored zones, per camera: a detection there is a false positive. TriCam suggests some from your corrections and from objects that never move.
 - Automatic trash for images where nothing is detected: it now also covers images already analysed, and ticking the box takes effect even during an analysis.
+- Timeline of recordings by date: files analysed, waiting or in the trash, with analysis of a period on request.
+- Percentage of files analysed, at the top of the page and on the dashboard.
+- Customisable dashboard: blocks shown or hidden, order and width.
+- Similar images grouped on request, in each list.
+- Learning per camera: separate thresholds for each, and mistakes recognised when they repeat in the same place.
 - The Enter key confirms a move to the trash. Permanent deletion still requires choosing the button.
 
 ## 1.6.0

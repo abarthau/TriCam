@@ -30,8 +30,10 @@ function showLearned(c) {
   const pc = v => pct(Math.round(v * 100)), n = c.rejected + c.confirmed
   const changed = Object.keys(GROUPS).filter(g => c.limits[g].join() !== c.base.join())
   $('learned').replaceChildren(
-    el('p', {className: 'help', textContent: n ? T('Corrections retenues : {a}, {b}.', {a: P(c.rejected, '{n} faux positif', '{n} faux positifs'), b: P(c.confirmed, '{n} sujet confirmé', '{n} sujets confirmés')}) + (changed.length ? '' : ' ' + T('Un seuil change à partir de {n} corrections pour un même sujet, si cela réduit les erreurs.', {n: c.minimum})) : T("Aucune correction pour l'instant. Il en faut {n} pour un même sujet.", {n: c.minimum})}),
+    el('p', {className: 'help', textContent: n ? T('Corrections retenues : {a}, {b}.', {a: P(c.rejected, '{n} faux positif', '{n} faux positifs'), b: P(c.confirmed, '{n} sujet confirmé', '{n} sujets confirmés')}) + (changed.length || c.cameras.length ? '' : ' ' + T('Un seuil change à partir de {n} corrections pour un même sujet, si cela réduit les erreurs.', {n: c.minimum})) : T("Aucune correction pour l'instant. Il en faut {n} pour un même sujet.", {n: c.minimum})}),
     ...changed.map(g => el('div', {className: 'line'}, el('b', {textContent: GROUPS[g]}), el('span', {textContent: T('à vérifier dès {a}, à conserver dès {b}', {a: pc(c.limits[g][0]), b: pc(c.limits[g][1])})}))),
+    ...c.cameras.flatMap(m => [...Object.entries(m.limits).map(([g, l]) => [`${m.name}, ${GROUPS[g]}`, T('à vérifier dès {a}, à conserver dès {b}', {a: pc(l[0]), b: pc(l[1])})]),
+      ...(m.alike ? [[m.name, P(m.alike, '{n} image comparée à vos corrections', '{n} images comparées à vos corrections')]] : [])]).map(([a, b]) => el('div', {className: 'line'}, el('b', {textContent: a}), el('span', {textContent: b}))),
     ...(n ? [smallButton(T('Oublier mes corrections'), async () => {
       if (!await ask(T('Oublier vos corrections ?'), T('Les seuils des réglages seront rétablis et les images reclassées.'), T('Oublier'), true, 'undo')) return
       showLearned(await api('corrections', 'DELETE')); await refresh(); await load()

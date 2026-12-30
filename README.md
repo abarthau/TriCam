@@ -26,13 +26,14 @@ A motion-detecting camera also triggers on rain, leaves, insects and reflections
 
 - **Sort**: each photo or video is filed as a false positive, to review, or to keep.
 - **Filter** by camera, folder and subject: person, animal, vehicle or nothing.
-- **Learn from your corrections**: the thresholds adjust when you discard an image that was kept by mistake.
+- **Learn from your corrections**: TriCam adjusts its thresholds for each camera and recognises mistakes that repeat in the same place.
+- **Group** similar images, to sort a whole series at once.
 - **Ignore zones**: outline a tree or a flag and its detections no longer count. TriCam suggests zones itself.
 - **Clean up safely**: discarded files go to a trash folder and can be restored. By default, nothing is moved or deleted unless you ask.
 - **Read videos**, including the `.264` and `.265` formats specific to some cameras.
 - **Work fast**: near-identical photos from a burst are processed together, and the analysis can be limited to certain hours.
 - **Notify** Jeedom, ntfy or another service when a person, an animal or a vehicle is detected.
-- **Follow**: space freed, busy hours, statistics per camera and an event log.
+- **Follow**: timeline of files analysed or waiting, a dashboard you can arrange, space freed, busy hours, statistics per camera and an event log.
 
 ![Dashboard](docs/images/en/accueil.png)
 
