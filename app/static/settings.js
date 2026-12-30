@@ -54,7 +54,7 @@ $('helpBtn').onclick = guard(() => openSettings(HELP))
 addEventListener('keydown', e => { if (e.key === '?' && !document.querySelector('dialog[open]') && !e.target.matches('input, select, textarea')) guard(openSettings)(HELP) })
 async function openSettings(n) {
   const [cfg, cams] = await Promise.all([api('settings'), api('cameras')])
-  showLearned(await api('corrections'))
+  showLearned(await api('corrections')); showRemote(await api('remote-key'))
   for (const [k, v] of Object.entries(cfg)) if (form[k]) form[k].type === 'checkbox' ? form[k].checked = v : form[k].value = v
   draft = {scan_hours: cfg.scan_hours, folders: cfg.folders, alerts: cfg.alerts, live: cfg.live}
   $('engineInfo').textContent = stats.scan.engine ? T('Utilisé en ce moment : {engine}.', {engine: S(stats.scan.engine)}) : T("Le moteur choisi s'affichera ici après la prochaine analyse.")
@@ -192,4 +192,19 @@ function showLiveList(openId) {
 $('addLive').onclick = () => {
   const id = `c${Date.now().toString(36)}`
   draft.live.push({id, name: T('Caméra {n}', {n: draft.live.length + 1}), url: '', user: '', key: '', keep_key: false}); showLiveList(id)
+}
+
+// Commande à distance : les adresses contiennent la clé, que le serveur ne garde pas. Elles ne s'affichent donc qu'une fois.
+function showRemote(r) {
+  const change = async method => showRemote(await api('remote-key', method))
+  $('remoteButtons').replaceChildren(...(r.active ? [
+    smallButton(T('Nouvelles adresses'), guard(async () => { if (await ask(T('Remplacer les adresses ?'), T('Les anciennes cesseront de fonctionner dans Jeedom.'), T('Remplacer'), true, 'refresh')) await change('POST') }), '', 'refresh', T('Les adresses déjà créées ne peuvent plus être affichées')),
+    smallButton(T('Désactiver'), guard(async () => { if (await ask(T('Désactiver la commande à distance ?'), T("Jeedom ne pourra plus démarrer ni arrêter l'analyse."), T('Désactiver'), true, 'cross')) await change('DELETE') }), '', 'cross')
+  ] : [smallButton(T('Créer les adresses'), guard(() => change('POST')), '', 'plus')]))
+  const line = (text, action) => {
+    const i = el('input', {type: 'text', readOnly: true, value: new URL(`api/remote/${action}?key=${r.key}`, location.href).href}); i.onfocus = () => i.select()
+    return el('label', {className: 'row2'}, el('span', {textContent: text}), i)
+  }
+  $('remoteUrls').replaceChildren(...(r.key ? [line(T('Démarrer'), 'start'), line(T('Arrêter'), 'stop'), line(T('État (1 ou 0)'), 'state'), el('p', {className: 'note', textContent: T("Copiez ces adresses maintenant : elles ne s'afficheront plus. Après un arrêt, l'analyse automatique attend un nouveau démarrage.")})]
+    : r.active ? [el('p', {className: 'note', textContent: T('Active. Les adresses ont été affichées à leur création.')})] : []))
 }

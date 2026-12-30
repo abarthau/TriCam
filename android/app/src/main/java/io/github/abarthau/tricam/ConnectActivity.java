@@ -3,9 +3,8 @@ package io.github.abarthau.tricam;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.graphics.Typeface;
 import android.os.Bundle;
-import android.view.View;
-import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
@@ -29,6 +28,7 @@ public final class ConnectActivity extends Activity {
         address = findViewById(R.id.address);
         user = findViewById(R.id.user);
         password = findViewById(R.id.password);
+        password.setTypeface(Typeface.DEFAULT);  // un champ masqué passe sinon en chasse fixe
         status = findViewById(R.id.status);
         connect = findViewById(R.id.connect);
         known = Server.load(this);

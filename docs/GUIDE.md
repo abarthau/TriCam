@@ -246,6 +246,25 @@ In *Settings > Live*, add each camera with its address, then click **Test**. The
 
 Alert texts are in English if you choose English in *Settings > Appearance*, otherwise in French. Only files less than one hour old trigger an alert, so the camera clocks must be right. TriCam looks for new files every two minutes by default, and the analysis takes a few seconds. Do not use it as an alarm system.
 
+## Control analysis from Jeedom
+
+In *Settings > Analysis > Control from Jeedom*, click **Create the addresses** and copy them right away: they are shown only once. They contain a separate key, which only allows these three actions:
+
+| Address | Effect |
+|---|---|
+| `…/api/remote/start?key=…` | Starts analysis, even outside the scheduled hours |
+| `…/api/remote/stop?key=…` | Stops analysis. Automatic analysis and the search for new files then wait for a start, even if TriCam restarts. |
+| `…/api/remote/state?key=…` | Answers `1` if an analysis is running, otherwise `0` |
+
+In Jeedom, with the **Script** plugin, create a device and three HTTP commands: an action to start, an action to stop and a binary info for the state. Paste the matching address into each, then use them in your scenarios. Any tool that can call an address works too.
+
+- After a stop, alerts are no longer sent, since new files are not analysed. **Analyse now** also restarts automatic analysis.
+- If a key has leaked, **New addresses** replaces it and **Turn off** deletes it. TriCam only keeps a fingerprint of it.
+
+## Android app
+
+The [app](https://github.com/abarthau/TriCam/blob/main/android/README.md) shows your TriCam server on a phone, with Android 10 or later. Enter TriCam's address, your user name and your password. Saved images go to the gallery, and **Share** opens the phone's menu. To change server: *Settings > System*, or a long press on the icon.
+
 ## Follow what happens
 
 ![Log](images/en/journal.png)

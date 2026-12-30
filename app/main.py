@@ -77,7 +77,7 @@ async def scheduler():
         minutes = cfg["scan_minutes"]
         state, now = library.state, time.time()
         last = state["finished_at"]
-        if state["running"] or direct.watched():
+        if state["running"] or direct.watched() or await asyncio.to_thread(library.halted):
             pass
         elif minutes > 0 and notify.in_hours(cfg["scan_hours"]) and (
                 last is None or state["paused"] or now - last >= minutes * 60):
@@ -140,8 +140,23 @@ async def protect(request: Request, call_next):
     return response
 
 
+REMOTE = ("/api/remote/start", "/api/remote/stop", "/api/remote/state")
+
+
+class HideKey(logging.Filter):
+    """Le journal du serveur web note chaque adresse : la clé n'y figure pas."""
+    def filter(self, record):
+        if isinstance(record.args, tuple):
+            record.args = tuple(a.split("?")[0] if isinstance(a, str) and a.startswith("/api/remote/") else a for a in record.args)
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(HideKey())
+
+
 async def guard(request: Request, call_next):
-    if PASSWORD and request.url.path != "/health":
+    # La commande à distance a sa propre clé : le mot de passe de TriCam n'a pas à être confié à Jeedom.
+    if PASSWORD and request.url.path != "/health" and request.url.path not in REMOTE:
         expected = "Basic " + base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode()
         given = request.headers.get("authorization", "")
         if not secrets.compare_digest(given.encode(), expected.encode()):
@@ -483,8 +498,50 @@ def test_live(body: LiveCamera):
         raise HTTPException(400, str(exc))
 
 
+@app.get("/api/remote/{action}")
+async def remote(action: Literal["start", "stop", "state"], key: str = Query("", max_length=200)):
+    """Commande depuis Jeedom ou un autre outil de domotique, qui ne sait souvent qu'appeler une adresse."""
+    if not await asyncio.to_thread(library.is_remote_key, key):
+        logging.getLogger("tricam").warning("Commande à distance refusée : clé incorrecte")
+        await asyncio.sleep(1)
+        return Response("Clé incorrecte", status_code=403)
+    if action == "state":
+        return Response("1" if library.state["running"] else "0", media_type="text/plain")
+
+    def act():
+        library.set_halted(action == "stop")
+        library.log_event("scan", "Analyse arrêtée à distance" if action == "stop" else "Analyse démarrée à distance")
+        if action == "stop":
+            library.stop_event.set()
+        else:
+            start_scan(forced=True)
+    await asyncio.to_thread(act)
+    return Response("OK", media_type="text/plain")
+
+
+@app.get("/api/remote-key")
+def remote_key():
+    return {"active": library.remote_active()}
+
+
+@app.post("/api/remote-key")
+def new_remote_key():
+    key = library.new_remote_key()
+    library.log_event("settings", "Commande à distance activée")
+    return {"active": True, "key": key}
+
+
+@app.delete("/api/remote-key")
+def forget_remote_key():
+    library.forget_remote_key()
+    library.set_halted(False)  # sans commande à distance, plus rien ne pourrait relancer l'analyse automatique
+    library.log_event("settings", "Commande à distance désactivée")
+    return {"active": False}
+
+
 @app.post("/api/scan")
 def scan():
+    library.set_halted(False)
     return {"started": start_scan(forced=True)}
 
 

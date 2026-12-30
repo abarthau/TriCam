@@ -120,6 +120,10 @@
         <label class="opt"><span>Modèle<small>Le précis se trompe moins, le rapide convient aux petites machines</small></span><select name="model"><option value="yolox_m">Précis (recommandé)</option><option value="yolox_s">Rapide (2 fois plus rapide)</option></select></label>
         <p class="note">Changer le modèle ou l'analyse approfondie relance l'analyse de toutes les images.</p>
       </section>
+      <section class="group"><h3>Commande depuis Jeedom</h3>
+        <div class="opt"><span>Démarrer ou arrêter l'analyse à distance<small>Trois adresses à appeler depuis Jeedom ou un autre outil, sans lui confier votre mot de passe</small></span><span class="buttons" id="remoteButtons"></span></div>
+        <div id="remoteUrls"></div>
+      </section>
       <details class="group advanced"><summary>Réglages avancés</summary>
         <label class="opt"><span>Regrouper les rafales<small>Une photo presque identique à la précédente reprend son résultat. Si une petite zone a changé, seule cette zone est analysée.</small></span><input type="checkbox" class="switch" name="similar"></label>
         <label class="opt"><span>Durée d'une rafale<small>Écart maximal entre deux photos</small></span><span class="unit"><input type="number" name="similar_seconds" min="1" max="60" required> s</span></label>

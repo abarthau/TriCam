@@ -246,6 +246,25 @@ Dans *Réglages > Direct*, ajoutez chaque caméra avec son adresse, puis cliquez
 
 Le texte des alertes est en français, ou en anglais si vous choisissez English dans *Réglages > Apparence*. Seuls les fichiers de moins d'une heure déclenchent une alerte : l'heure des caméras doit donc être juste. TriCam cherche les nouveaux fichiers toutes les deux minutes par défaut, et l'analyse prend quelques secondes. N'en faites pas un système d'alarme.
 
+## Commander l'analyse depuis Jeedom
+
+Dans *Réglages > Analyse > Commande depuis Jeedom*, cliquez sur **Créer les adresses** et copiez-les aussitôt : elles ne s'affichent qu'une fois. Elles contiennent une clé à part, qui ne permet que ces trois actions :
+
+| Adresse | Effet |
+|---|---|
+| `…/api/remote/start?key=…` | Démarre l'analyse, même hors des plages horaires |
+| `…/api/remote/stop?key=…` | Arrête l'analyse. L'analyse automatique et la recherche des nouveautés attendent ensuite un démarrage, même si TriCam redémarre. |
+| `…/api/remote/state?key=…` | Répond `1` si une analyse est en cours, sinon `0` |
+
+Dans Jeedom, avec le plugin **Script**, créez un équipement et trois commandes de type HTTP : une action pour démarrer, une action pour arrêter, et une info binaire pour l'état. Collez l'adresse correspondante dans chacune, puis utilisez-les dans vos scénarios.
+
+- Après un arrêt, les alertes ne partent plus, puisque les nouveaux fichiers ne sont plus analysés. **Analyser maintenant** relance aussi l'analyse automatique.
+- Si une clé a fuité, **Nouvelles adresses** la remplace et **Désactiver** la supprime. TriCam n'en garde qu'une empreinte.
+
+## Application Android
+
+L'[application](https://github.com/abarthau/TriCam/blob/main/android/README.md) affiche votre serveur TriCam sur un téléphone, avec Android 10 ou plus récent. Saisissez l'adresse de TriCam, votre identifiant et votre mot de passe. Les images enregistrées vont dans la galerie, et **Partager** ouvre le menu du téléphone. Pour changer de serveur : *Réglages > Système*, ou un appui long sur l'icône.
+
 ## Suivre ce qui se passe
 
 ![Journal](images/journal.png)

@@ -8,7 +8,8 @@
 - Analysis is suspended while someone is watching live, then carries on where it was.
 - **Enhance**: a button in the viewer fixes light, contrast, a colour cast and dull colours in one click. Compare, adjust, then save a copy.
 - Separating images by day can be turned off in *Settings > Appearance*.
-- For an Android app, the page can save to the gallery, share and respond to the back button. The code of the app is in the `android` folder.
+- **Jeedom** can start and stop analysis, and read its state. The addresses are created in *Settings > Analysis*, with a separate key.
+- **Android app**: live view, sorting and editing on your phone, with the gallery and the share menu. See the `android` folder.
 - Lists display faster: formatting dates took more than half of the time.
 
 ## 1.10.0

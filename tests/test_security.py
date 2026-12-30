@@ -80,3 +80,31 @@ def test_changelogs_describe_the_current_version():
     from app import __version__
     notes = runpy.run_path(str(STATIC.parent.parent / ".github" / "notes.py"))["notes"]
     assert __version__ in notes(__version__) and "## " not in notes(__version__)
+
+
+def test_remote_control_has_its_own_key(client, monkeypatch, caplog):
+    import app.main as main
+    started = []
+    monkeypatch.setattr(main, "start_scan", lambda **k: started.append(k))
+    me = {"auth": ("admin", "essai"), "headers": {"X-TriCam": "1"}}
+    assert client.get("/api/remote/start?key=").status_code == 403  # désactivée tant qu'aucune clé n'existe
+    assert client.post("/api/remote-key", headers={"X-TriCam": "1"}).status_code == 401
+    key = client.post("/api/remote-key", **me).json()["key"]
+    assert client.get("/api/remote-key", **me).json() == {"active": True} and key not in str(client.get("/api/events", **me).json())
+    client.waits.clear()
+    assert client.get(f"/api/remote/start?key={key}x").status_code == 403 and client.waits == [1] and not started
+    assert client.get(f"/api/remote/autre?key={key}").status_code == 401  # le reste demande toujours le mot de passe
+    assert client.get(f"/api/stats?key={key}").status_code == 401
+    r = client.get(f"/api/remote/stop?key={key}")
+    assert (r.status_code, r.text) == (200, "OK") and main.library.halted() and main.library.stop_event.is_set()
+    assert client.get("/api/stats", **me).json()["scan"]["halted"] is True
+    assert client.get(f"/api/remote/state?key={key}").text == "0"
+    assert client.get(f"/api/remote/start?key={key}").text == "OK" and started == [{"forced": True}] and not main.library.halted()
+    client.get(f"/api/remote/stop?key={key}")
+    client.post("/api/scan", **me)  # « Analyser maintenant » relance aussi l'analyse automatique
+    assert not main.library.halted()
+    client.get(f"/api/remote/stop?key={key}")
+    assert client.delete("/api/remote-key", **me).json() == {"active": False} and not main.library.halted()
+    assert client.get(f"/api/remote/start?key={key}").status_code == 403
+    record = main.logging.LogRecord("uvicorn.access", 20, "", 1, '%s - "%s %s HTTP/%s" %d', ("ip", "GET", f"/api/remote/start?key={key}", "1.1", 200), None)
+    assert main.HideKey().filter(record) and key not in record.getMessage() and "/api/remote/start" in record.getMessage()

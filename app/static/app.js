@@ -423,7 +423,7 @@ async function refresh() {
   else if (s.running && s.live) $('scan').textContent = T('Analyse suspendue pendant le direct')
   else if (s.phase === 'cameras') $('scan').textContent = T('Identification des caméras : {n}', {n: `${nf.format(s.done)} / ${nf.format(s.total)}`})
   else if (s.running && s.phase === 'analysing') $('scan').replaceChildren(el('progress', {max: Math.max(1, s.total), value: s.done}), ' ' + T('{n} analysées', {n: `${nf.format(s.done)} / ${nf.format(s.total)}`}) + ` (${progress(s.done, s.total)})` + (s.eta > 60 ? T(', reste {time}', {time: duration(s.eta)}) : ''))
-  else $('scan').textContent = s.running ? T('Lecture des dossiers : {n}…', {n: plural(s.total)}) : S(s.message) || (s.resumes && (s.paused || !s.finished_at) ? T('En pause, reprise à {time}', {time: s.resumes}) : '') || (s.finished_at ? T('Dernière analyse à {time}', {time: new Date(s.finished_at * 1000).toLocaleTimeString(LOCALE, {timeStyle: 'short'})}) : '')
+  else $('scan').textContent = s.running ? T('Lecture des dossiers : {n}…', {n: plural(s.total)}) : s.halted ? T('Analyse arrêtée à distance') : S(s.message) || (s.resumes && (s.paused || !s.finished_at) ? T('En pause, reprise à {time}', {time: s.resumes}) : '') || (s.finished_at ? T('Dernière analyse à {time}', {time: new Date(s.finished_at * 1000).toLocaleTimeString(LOCALE, {timeStyle: 'short'})}) : '')
 }
 
 // ---------- visionneuse ----------

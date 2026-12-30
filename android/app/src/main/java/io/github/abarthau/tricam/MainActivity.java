@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.graphics.Color;
 import android.net.Uri;
 import android.net.http.SslError;
@@ -239,6 +240,7 @@ public final class MainActivity extends Activity {
             if (full != null) onHideCustomView();
             full = view;
             leaveFull = callback;
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);  // même si la rotation est bloquée
             view.setBackgroundColor(Color.BLACK);
             ((FrameLayout) getWindow().getDecorView()).addView(view, new FrameLayout.LayoutParams(-1, -1));
             bars(false);
@@ -250,6 +252,7 @@ public final class MainActivity extends Activity {
             ((FrameLayout) getWindow().getDecorView()).removeView(full);
             full = null;
             leaveFull = null;
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
             bars(true);
         }
     }

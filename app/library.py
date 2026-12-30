@@ -1,5 +1,6 @@
 """Catalogue des images : analyse, classement, corbeille."""
 import errno
+import hashlib
 import io
 import json
 import logging
@@ -1817,7 +1818,7 @@ class Library:
         resumes = None
         if cfg["scan_minutes"] and not notify.in_hours(cfg["scan_hours"]):
             resumes = notify.next_start(cfg["scan_hours"])
-        return {**self._cached("stats", self._stats), "scan": {**self.state, "resumes": resumes},
+        return {**self._cached("stats", self._stats), "scan": {**self.state, "resumes": resumes, "halted": self.halted()},
                 "video_support": video.av is not None,
                 "task": dict(self.task) if self.task else None, "jobs": list(self._jobs)}
 
@@ -1887,6 +1888,40 @@ class Library:
                 "done": live - known, "total": live - known + waiting}
 
     # ---------- disposition du tableau de bord ----------
+    # ---------- commande à distance ----------
+    def _internal(self, name):
+        with self._read() as db:
+            row = db.execute("SELECT value FROM settings WHERE key=?", (name,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def new_remote_key(self):
+        """Clé de commande à distance. Seule son empreinte est gardée : elle ne peut plus être affichée ensuite."""
+        key = secrets.token_urlsafe(24)
+        self._set_remote(hashlib.sha256(key.encode()).hexdigest())
+        return key
+
+    def forget_remote_key(self):
+        self._set_remote(None)
+
+    def _set_remote(self, digest):
+        with self.lock, self.db:
+            self._write_settings({"remote": digest})
+
+    def remote_active(self):
+        return bool(self._internal("remote"))
+
+    def is_remote_key(self, key):
+        digest = self._internal("remote")
+        return bool(digest) and secrets.compare_digest(digest, hashlib.sha256(key.encode()).hexdigest())
+
+    def halted(self):
+        """L'analyse automatique a-t-elle été arrêtée à distance ? Vrai aussi après un redémarrage."""
+        return bool(self._internal("halted"))
+
+    def set_halted(self, value):
+        with self.lock, self.db:
+            self._write_settings({"halted": value})
+
     def layout(self):
         with self._read() as db:
             row = db.execute("SELECT value FROM settings WHERE key='layout'").fetchone()

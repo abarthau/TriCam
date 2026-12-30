@@ -1,6 +1,24 @@
 'use strict'
 // Textes anglais de l'interface. Un texte absent reste en français ; tests/test_language.py le signale.
 const EN = {
+"Commande depuis Jeedom": "Control from Jeedom",
+"Démarrer ou arrêter l'analyse à distance": "Start or stop analysis remotely",
+"Trois adresses à appeler depuis Jeedom ou un autre outil, sans lui confier votre mot de passe": "Three addresses to call from Jeedom or another tool, without giving it your password",
+"Nouvelles adresses": "New addresses",
+"Remplacer les adresses ?": "Replace the addresses?",
+"Les anciennes cesseront de fonctionner dans Jeedom.": "The old ones will stop working in Jeedom.",
+"Remplacer": "Replace",
+"Les adresses déjà créées ne peuvent plus être affichées": "Addresses already created can no longer be shown",
+"Désactiver": "Turn off",
+"Désactiver la commande à distance ?": "Turn off remote control?",
+"Jeedom ne pourra plus démarrer ni arrêter l'analyse.": "Jeedom will no longer be able to start or stop analysis.",
+"Créer les adresses": "Create the addresses",
+"Démarrer": "Start",
+"Arrêter": "Stop",
+"État (1 ou 0)": "State (1 or 0)",
+"Copiez ces adresses maintenant : elles ne s'afficheront plus. Après un arrêt, l'analyse automatique attend un nouveau démarrage.": "Copy these addresses now: they will not be shown again. After a stop, automatic analysis waits for a new start.",
+"Active. Les adresses ont été affichées à leur création.": "On. The addresses were shown when they were created.",
+"Analyse arrêtée à distance": "Analysis stopped remotely",
 "Application Android": "Android app",
 "Changer de serveur": "Change server",
 "Saisir une autre adresse ou d'autres identifiants": "Enter another address or other credentials",
@@ -733,6 +751,10 @@ const EN = {
 }
 // Messages du serveur : {=x} est une donnée gardée telle quelle.
 const EN_SERVER = {
+"Analyse arrêtée à distance": "Analysis stopped remotely",
+"Analyse démarrée à distance": "Analysis started remotely",
+"Commande à distance activée": "Remote control turned on",
+"Commande à distance désactivée": "Remote control turned off",
 "caméras en direct": "live cameras",
 "mosaïque en direct": "live grid",
 "Adresse de caméra incorrecte.": "Invalid camera address.",

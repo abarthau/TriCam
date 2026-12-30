@@ -37,6 +37,8 @@ A motion-detecting camera also triggers on rain, leaves, insects and reflections
 - **Read videos**, including the `.264` and `.265` formats specific to some cameras.
 - **Work fast**: near-identical photos from a burst are processed together, and the analysis can be limited to certain hours.
 - **Notify** Jeedom, ntfy or another service when a person, an animal or a vehicle is detected.
+- **Control from Jeedom**: start or stop analysis in a scenario.
+- **On Android**: an [app](android/README.md) for live view and sorting.
 - **Follow**: timeline of files analysed or waiting, a dashboard you can arrange, space freed, busy hours, statistics per camera and an event log.
 
 ![Dashboard](docs/images/en/accueil.png)
