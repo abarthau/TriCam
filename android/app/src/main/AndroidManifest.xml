@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/backup"
+        android:icon="@mipmap/icon"
+        android:label="TriCam"
+        android:networkSecurityConfig="@xml/network"
+        android:supportsRtl="true"
+        android:theme="@style/App">
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode"
+            android:exported="true"
+            android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity>
+        <activity android:name=".ConnectActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <provider
+            android:name=".SharedImages"
+            android:authorities="io.github.abarthau.tricam.partage"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

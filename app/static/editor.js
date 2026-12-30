@@ -202,6 +202,10 @@ addEventListener('resize', () => { if ($('editor').open) fitEdit() })
 // ---------- enregistrement et partage ----------
 // Avec une adresse HTTPS, certains navigateurs laissent choisir le dossier. Sinon, le fichier est téléchargé.
 async function saveFile(blob, name) {
+  if (phoneApp) {
+    if (!phoneApp.save(name, blob.type, await toBase64(blob))) throw new Error(T("Impossible d'enregistrer l'image."))
+    toast(T('Image enregistrée dans la galerie.')); return true
+  }
   if (window.showSaveFilePicker) {
     try {
       const file = await (await showSaveFilePicker({suggestedName: name})).createWritable()
@@ -215,14 +219,14 @@ async function saveFile(blob, name) {
 let shareUrl = ''
 async function openShare(it, blob, name) {
   const file = new File([blob], name, {type: blob.type}), text = T('{camera}, le {date}', {camera: it.camera, date: when(it)})
-  const phones = (await api('settings')).alerts.filter(a => a.kind === 'ntfy'), native = !!navigator.canShare?.({files: [file]})
+  const phones = (await api('settings')).alerts.filter(a => a.kind === 'ntfy'), native = !!phoneApp || !!navigator.canShare?.({files: [file]})
   URL.revokeObjectURL(shareUrl); shareUrl = URL.createObjectURL(blob); $('pImg').src = shareUrl
   $('pImg').alt = T('Image à partager');   $('pName').textContent = `${name} · ${bytes(blob.size)}`; $('pStatus').textContent = ''
   const act = (label, run, symbol, tip) => { const b = tipped(button(label, guard(run), '', symbol), tip); b.type = 'button'; return b }
   $('pActions').replaceChildren(
     act(T("Enregistrer l'image"), () => saveFile(blob, name), 'down', T("Une copie sur cet appareil. L'original ne bouge pas")),
     ...(it.media === 'video' ? [act(T('Enregistrer la vidéo (MP4)'), () => el('a', {href: `api/video/${it.id}`, download: `${baseName(it)}.mp4`}).click(), 'camera', T('Toute la vidéo, sans retouche'))] : []),
-    ...(native ? [act(T('Partager…'), () => navigator.share({files: [file], title: 'TriCam', text}).catch(e => { if (e.name !== 'AbortError') throw e }), 'send', T('Messagerie, e-mail ou autre application de cet appareil'))] : []),
+    ...(native ? [act(T('Partager…'), async () => phoneApp ? phoneApp.share(name, blob.type, await toBase64(blob), text) : navigator.share({files: [file], title: 'TriCam', text}).catch(e => { if (e.name !== 'AbortError') throw e }), 'send', T('Messagerie, e-mail ou autre application de cet appareil'))] : []),
     ...(isSecureContext && window.ClipboardItem ? [act(T('Copier'), async () => { await navigator.clipboard.write([new ClipboardItem({'image/png': toPng(blob)})]); toast(T('Image copiée.')) }, 'stack', T('Pour la coller dans un message ou un document'))] : []),
     act(T('E-mail'), async () => {
       if (!await saveFile(blob, name)) return

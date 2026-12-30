@@ -8,6 +8,7 @@
 - L'analyse se suspend pendant que quelqu'un regarde le direct, puis reprend où elle en était.
 - **Améliorer** : un bouton de la visionneuse corrige en un clic la lumière, le contraste, une dominante de couleur et les couleurs ternes. Vous comparez, ajustez, puis enregistrez une copie.
 - La séparation des images par jour se désactive dans *Réglages > Apparence*.
+- Pour une application Android, la page sait enregistrer dans la galerie, partager et répondre à la touche retour. Le code de l'application est dans le dossier `android`.
 - Listes plus rapides à afficher : la mise en forme des dates prenait plus de la moitié du temps.
 
 ## 1.10.0

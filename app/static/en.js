@@ -1,6 +1,11 @@
 'use strict'
 // Textes anglais de l'interface. Un texte absent reste en français ; tests/test_language.py le signale.
 const EN = {
+"Application Android": "Android app",
+"Changer de serveur": "Change server",
+"Saisir une autre adresse ou d'autres identifiants": "Enter another address or other credentials",
+"Image enregistrée dans la galerie.": "Image saved to the gallery.",
+"Impossible d'enregistrer l'image.": "Could not save the image.",
 "Améliorer": "Enhance",
 "Corriger la lumière et les couleurs en un clic, puis comparer et enregistrer. L'original n'est pas modifié": "Fix light and colours in one click, then compare and save. The original is not changed",
 "Corrige la lumière, le contraste et les couleurs. Vous pouvez ajuster ensuite ; un second clic annule": "Fixes light, contrast and colours. You can adjust afterwards; a second click undoes it",

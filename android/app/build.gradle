@@ -1,0 +1,33 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'io.github.abarthau.tricam'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'io.github.abarthau.tricam'
+        minSdk 29
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+    }
+    // Clé de signature fournie par l'environnement, jamais par le dépôt : voir android/README.md.
+    def store = System.getenv('TRICAM_KEYSTORE')
+    signingConfigs {
+        if (store) release {
+            storeFile file(store)
+            storePassword System.getenv('TRICAM_KEYSTORE_PASSWORD')
+            keyAlias 'tricam'
+            keyPassword System.getenv('TRICAM_KEYSTORE_PASSWORD')
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (store) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { abortOnError true; disable 'GradleDependency', 'OldTargetApi', 'AndroidGradlePluginVersion', 'SetJavaScriptEnabled' }
+}
+
+dependencies { testImplementation 'junit:junit:4.13.2' }

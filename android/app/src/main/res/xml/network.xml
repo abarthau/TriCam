@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TriCam est servi en HTTP sur le réseau de la maison. Les certificats ajoutés au téléphone sont acceptés pour un serveur en HTTPS. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors><certificates src="system" /><certificates src="user" /></trust-anchors>
+    </base-config>
+</network-security-config>

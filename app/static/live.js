@@ -12,7 +12,7 @@ async function loadLive() {
   if (!cams.some(c => c.id === liveOne)) liveOne = null
   showLive()
 }
-function stopLive() { liveRun?.abort(); liveRun = null }
+function stopLive() { liveRun?.abort(); liveRun = null; phoneApp?.awake(false) }
 
 function liveTile(c, k) {
   const canvas = el('canvas', {width: 16, height: 9}), state = el('span', {className: 'liveState', textContent: T('Connexion…')}), alone = liveOne === c.id
@@ -42,6 +42,7 @@ async function saveLive() {
 // Lit la suite de messages : rang de la caméra, genre, taille, contenu. Reprend seule après une coupure.
 async function followLive(shown, large) {
   const run = liveRun = new AbortController()
+  phoneApp?.awake(true)
   for (let pause = 1000; !run.signal.aborted; pause = Math.min(pause * 2, 15000)) {
     try {
       const r = await fetch('api/live/stream?' + new URLSearchParams({ids: shown.map(c => c.id).join(','), large}), {headers: {'X-TriCam': '1'}, signal: run.signal})

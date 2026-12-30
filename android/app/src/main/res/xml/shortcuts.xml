@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="server" android:enabled="true" android:icon="@mipmap/icon" android:shortcutShortLabel="@string/change_server">
+        <intent android:action="io.github.abarthau.tricam.SERVER" android:targetPackage="io.github.abarthau.tricam" android:targetClass="io.github.abarthau.tricam.MainActivity" />
+    </shortcut>
+</shortcuts>

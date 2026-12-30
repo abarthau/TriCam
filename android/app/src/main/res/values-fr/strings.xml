@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="connect_title">Se connecter à TriCam</string>
+    <string name="connect_help">Saisissez l\'adresse qui ouvre TriCam dans un navigateur.</string>
+    <string name="address">Adresse</string>
+    <string name="user">Identifiant</string>
+    <string name="password">Mot de passe</string>
+    <string name="password_known">Enregistré : laissez vide pour le garder</string>
+    <string name="connect">Se connecter</string>
+    <string name="connecting">Connexion…</string>
+    <string name="retry">Réessayer</string>
+    <string name="change_server">Changer de serveur</string>
+    <string name="bad_address">Cette adresse n\'est pas correcte.</string>
+    <string name="refused">Identifiant ou mot de passe refusé.</string>
+    <string name="not_tricam">Cette adresse répond, mais ce n\'est pas TriCam.</string>
+    <string name="bad_certificate">Le certificat HTTPS du serveur n\'est pas reconnu.</string>
+    <string name="unreachable">Le serveur ne répond pas. Le téléphone est-il sur le même réseau ?</string>
+    <string name="clear_title">Connexion non chiffrée</string>
+    <string name="clear_text">Cette adresse semble accessible depuis Internet et n\'utilise pas HTTPS : votre mot de passe pourrait être lu en route. Se connecter quand même ?</string>
+    <string name="cancel">Annuler</string>
+    <string name="share">Partager l\'image</string>
+    <string name="downloading">Téléchargement lancé : %s</string>
+    <string name="no_app">Aucune application ne peut ouvrir ce lien.</string>
+</resources>
