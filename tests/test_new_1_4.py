@@ -1,8 +1,10 @@
 """Rafales, vidéos, plages horaires, caméras, répertoires et alertes."""
+import functools
 import json
 import os
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs
@@ -105,6 +107,20 @@ def test_quick_scan_only_reads_new_files(lib):
 
 
 # ---------- vidéos ----------
+def apart(work):
+    """Exécute la fabrication d'une vidéo dans son propre fil.
+
+    L'encodeur libx265 laisse l'unité de calcul x87 de son fil dans un état inutilisable. Sous Linux, SQLite s'en sert
+    pour comparer des nombres et croit alors la base abîmée. TriCam n'encode jamais : seuls les tests sont concernés.
+    """
+    @functools.wraps(work)
+    def run(*args, **options):
+        with ThreadPoolExecutor(1) as pool:
+            return pool.submit(work, *args, **options).result()
+    return run
+
+
+@apart
 def make_video(path, greys, codec="libx264"):
     with av.open(str(path), "w", format="mp4") as out:
         s = out.add_stream(codec, rate=5)
@@ -117,6 +133,7 @@ def make_video(path, greys, codec="libx264"):
     os.utime(path, (time.time() - 3600,) * 2)
 
 
+@apart
 def make_hx(path, greys, hevc=False):
     """Fabrique un fichier au format des caméras, son compris."""
     import struct
