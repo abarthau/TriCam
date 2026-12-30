@@ -6,9 +6,6 @@
 
 - Les actions « Tout mettre à la corbeille », « Tout restaurer » et « Vider » portent sur la liste affichée. Les nouvelles images n'interrompent plus l'action.
 - Nouveau réglage : mettre à la corbeille, pendant l'analyse, les images où rien n'est détecté. Il est désactivé par défaut.
-
-## 1.5.1
-
 - Licence : TriCam passe de MIT à GPL-3.0.
 - Image Docker : `pip` est retiré, avec les failles connues de ses composants.
 - Les messages d'erreur sont en français et ne montrent plus les chemins internes du conteneur.

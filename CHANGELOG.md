@@ -6,9 +6,6 @@
 
 - "Move all to the trash", "Restore all" and "Empty" apply to the list on screen. New images no longer interrupt the action.
 - New setting: move images where nothing is detected to the trash during the analysis. It is off by default.
-
-## 1.5.1
-
 - Licence: TriCam moves from MIT to GPL-3.0.
 - Docker image: `pip` is removed, along with the known vulnerabilities of its components.
 - Error messages are in French and no longer show the container's internal paths.
