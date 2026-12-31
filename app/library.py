@@ -2190,11 +2190,13 @@ class Library:
 
     def thumbnail(self, image_id):
         """Vignette d'une image, refaite d'après le fichier si elle manque (après l'import d'une sauvegarde). Lève OSError sinon."""
-        path = self.thumbs / f"{image_id}.jpg"
+        row = self.get(image_id)
+        if not row:
+            raise FileNotFoundError(errno.ENOENT, "image inconnue")
+        path = self.thumbs / f"{row['id']}.jpg"  # numéro lu dans la base, jamais celui de la demande
         if path.is_file():
             return path
-        row = self.get(image_id)
-        if not row or row["error"]:
+        if row["error"]:
             raise FileNotFoundError(errno.ENOENT, "vignette introuvable")
         with self._thumbing:
             if not path.is_file():

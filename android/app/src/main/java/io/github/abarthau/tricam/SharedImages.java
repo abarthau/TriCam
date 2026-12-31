@@ -12,16 +12,18 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 
 /** Prête une image aux applications choisies dans le menu de partage, le temps du partage. */
 public final class SharedImages extends ContentProvider {
     static Uri put(Context c, String name, byte[] data) throws IOException {
         File folder = folder(c);
+        Path root = folder.toPath().normalize(), file = root.resolve(Address.fileName(name)).normalize();
+        if (!file.startsWith(root)) throw new IOException("nom refusé");
         File[] old = folder.listFiles();
         if (old != null) for (File f : old) if (System.currentTimeMillis() - f.lastModified() > 3_600_000L) Files.deleteIfExists(f.toPath());
-        File file = new File(folder, Address.fileName(name));
-        Files.write(file.toPath(), data);
-        return new Uri.Builder().scheme("content").authority("io.github.abarthau.tricam.partage").appendPath(file.getName()).build();
+        Files.write(file, data);
+        return new Uri.Builder().scheme("content").authority("io.github.abarthau.tricam.partage").appendPath(file.getFileName().toString()).build();
     }
 
     private static File folder(Context c) throws IOException {
