@@ -7,6 +7,7 @@
 - **Sauvegardes sur un serveur Samba** : TriCam peut copier chaque sauvegarde sur un NAS ou un PC Windows, sans toucher à la stack. L'adresse, le compte et un bouton *Tester* sont dans *Réglages > Système > Sauvegardes*. Chaque copie est relue, et peut être importée depuis cette page.
 - **Nombre de copies gardées** : il se règle séparément pour le serveur Samba, de 1 à 60. TriCam n'efface que ses propres fichiers.
 - Si le serveur ne répond pas, la sauvegarde locale est faite quand même et la copie est retentée six heures plus tard. L'échec est signalé dans le journal, à Jeedom et par les alertes de sauvegarde.
+- **Tableau de bord** : deux nouveaux blocs donnent la place occupée par *À conserver* et par *Archives*, avec le nombre d'images.
 
 ## 1.15.0
 

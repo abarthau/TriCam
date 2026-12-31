@@ -386,6 +386,8 @@ const EN = {
 "À vérifier": "To review",
 "Détection incertaine, ou image prise juste avant ou après une image à conserver.": "Uncertain detection, or image taken just before or after an image to keep.",
 "Images dont TriCam doute : à vous de décider": "Images TriCam is unsure about: you decide",
+"Place occupée par les images à conserver, hors archives et corbeille": "Space used by the images to keep, not counting the archive and the trash",
+"Place occupée par les images que vous avez archivées": "Space used by the images you have archived",
 "À conserver": "To keep",
 "Un sujet a été détecté. Cliquez sur les photos pour les sélectionner (glissez, ou Maj + clic, pour une série), ou sur « Agrandir » pour les voir en grand.": "A subject was detected. Click photos to select them (drag, or Shift + click, for a range), or \"Enlarge\" to view them full size.",
 "Images où un sujet est détecté": "Images where a subject is detected",

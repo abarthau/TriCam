@@ -12,7 +12,7 @@ TriCam existe en français et en anglais, et suit la langue de votre navigateur.
 
 | Onglet | Contenu |
 |---|---|
-| Tableau de bord | Avancement de l'analyse, espace libéré, sujets détectés, heures de passage et statistiques par caméra |
+| Tableau de bord | Avancement de l'analyse, place occupée, espace libéré, sujets détectés, heures de passage et statistiques par caméra |
 | Faux positifs | Aucun sujet détecté |
 | À vérifier | Détection incertaine, ou image prise à quelques secondes d'une image à conserver |
 | À conserver | Sujet détecté |

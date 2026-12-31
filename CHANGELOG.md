@@ -7,6 +7,7 @@
 - **Backups on a Samba server**: TriCam can copy each backup to a NAS or a Windows PC, with no change to the stack. The address, the account and a *Test* button are in *Settings > System > Backups*. Each copy is read back, and can be imported from this page.
 - **Number of copies kept**: set separately for the Samba server, from 1 to 60. TriCam only erases its own files.
 - If the server does not respond, the local backup is still made and the copy is tried again six hours later. The failure is reported in the log, to Jeedom and by backup alerts.
+- **Dashboard**: two new blocks show the space used by *To keep* and by *Archive*, with the number of images.
 
 ## 1.15.0
 

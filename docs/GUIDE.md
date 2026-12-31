@@ -12,7 +12,7 @@ TriCam is available in English and French. It follows your browser's language. T
 
 | Tab | Content |
 |---|---|
-| Dashboard | Analysis progress, space freed, detected subjects, busy hours and statistics per camera |
+| Dashboard | Analysis progress, space used, space freed, detected subjects, busy hours and statistics per camera |
 | False positives | No subject detected |
 | To review | Uncertain detection, or image taken within seconds of one to keep |
 | To keep | Subject detected |

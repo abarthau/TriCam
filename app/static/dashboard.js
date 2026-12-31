@@ -122,7 +122,7 @@ const hero = (value, text) => el('section', {className: 'panel hero'}, el('div',
 
 // ---------- disposition ----------
 // Blocs dans l'ordre d'origine : identifiant, nom, pleine largeur. Les premiers sont les chiffres du haut.
-const TILES = [['progress', T("Avancement de l'analyse")], ['todo', T('Faux positifs à traiter')], ['review', T('À vérifier')], ['trash', T('Corbeille')], ['disk', T('Espace libre sur le partage')]]
+const TILES = [['progress', T("Avancement de l'analyse")], ['todo', T('Faux positifs à traiter')], ['review', T('À vérifier')], ['keep', T('À conserver')], ['archive', T('Archives')], ['trash', T('Corbeille')], ['disk', T('Espace libre sur le partage')]]
 const BLOCKS = [['hero', T('Part de faux positifs'), true], ['split', T('Répartition des images')], ['subjects', T('Sujets détectés')], ['freed', T('Espace libéré'), true], ['periods', T('Images par jour ou par mois'), true],
   ['heat', T('Quand y a-t-il du passage ?')], ['hours', T("Faux positifs selon l'heure")], ['latest', T('Dernières images conservées'), true], ['cameras', T('Par caméra'), true]]
 const BLOCK_NAMES = Object.fromEntries([...TILES, ...BLOCKS])
@@ -221,6 +221,8 @@ function tileContent(d) {
   }
   out.todo = tile('leaf', T('Faux positifs à traiter'), nf.format(at('false').count), bytes(at('false').bytes), T('Images sans sujet, pas encore mises à la corbeille'), button(T('Les parcourir'), () => go('false'), '', 'right'))
   out.review = tile('eye', T('À vérifier'), nf.format(at('review').count), bytes(at('review').bytes), T('Images dont TriCam doute : à vous de décider'), button(T('Vérifier'), () => go('review'), '', 'right'))
+  out.keep = tile('check', T('À conserver'), bytes(at('keep').bytes), plural(at('keep').count), T('Place occupée par les images à conserver, hors archives et corbeille'), button(T('Les parcourir'), () => go('keep'), '', 'right'))
+  out.archive = tile('archive', T('Archives'), bytes(at('archive').bytes), plural(at('archive').count), T('Place occupée par les images que vous avez archivées'), button(T('Les parcourir'), () => go('archive'), '', 'right'))
   out.trash = tile('bin', T('Corbeille'), bytes(at('trash').bytes), T('{n} à supprimer', {n: plural(at('trash').count)}), T('Espace libéré si vous videz la corbeille'), button(T('Ouvrir'), () => go('trash'), '', 'right'))
   return out
 }

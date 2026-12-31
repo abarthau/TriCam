@@ -11,6 +11,9 @@ def test_archive_and_back(lib):
     assert lib.archive(kept + false) == {"done": 1}  # seulement « à conserver »
     assert lib.select_ids("archive") == kept and not lib.select_ids("keep") and lib.select_ids("false") == false
     assert path.exists() and lib.corrections()["rejected"] == 0
+    # Le tableau de bord donne la place occupée par les archives.
+    tabs = lib.stats()["tabs"]
+    assert "keep" not in tabs and tabs["archive"] == {"count": 1, "bytes": path.stat().st_size}
     # Une archive reste une détection juste dans les statistiques, et survit à une analyse complète.
     assert sum(p["keep"] for p in lib.dashboard(0)["periods"]) == 1 and lib.dashboard(0)["latest"] == []
     lib.save_settings({"high": 0.99, "low": 0.98})
