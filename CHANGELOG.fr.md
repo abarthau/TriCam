@@ -5,6 +5,9 @@
 ## 1.14.1
 
 - **Mémoire** : l'analyse d'une longue vidéo agitée pouvait occuper plusieurs gigaoctets et ralentir tout le NAS, avec un conteneur signalé « unhealthy ». Elle se contente maintenant d'une centaine de mégaoctets, quelle que soit la durée.
+- **Processeur** : pendant une analyse qui mêle photos et vidéos de dates éloignées, TriCam reclassait des mois d'images toutes les cinq secondes. Il ne reclasse plus que les moments concernés.
+- Une vidéo abîmée dont le format est mal reconnu n'occupe plus le processeur pendant de longues secondes.
+- La base n'est plus jamais fermée pendant une analyse, ce qui pouvait faire planter TriCam.
 
 ## 1.14.0
 

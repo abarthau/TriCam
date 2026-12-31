@@ -260,9 +260,12 @@ class Library:
         self._sender.shutdown(cancel_futures=True)
         self._worker.shutdown(cancel_futures=True)
         self._lister.shutdown()
+        while self._scanner is not None:  # fermer la base sous une analyse en cours ferait planter tout le programme
+            time.sleep(.01)
         while not self._readers.empty():
             self._readers.get().close()
-        self.db.close()
+        with self.lock:
+            self.db.close()
 
     # ---------- lecture de la base ----------
     def _reader(self):
@@ -1102,6 +1105,19 @@ class Library:
         with self._sorting_lock:
             self._classify(span)
 
+    def _classify_around(self, instants):
+        """Reclasse autour de ces instants. Photos et vidéos avancent à des dates différentes : une seule période
+        allant de la plus ancienne à la plus récente ferait relire des mois de catalogue toutes les cinq secondes.
+        """
+        spans = []
+        for t in sorted(instants):
+            if spans and t - spans[-1][1] <= 3600:
+                spans[-1][1] = t
+            else:
+                spans.append([t, t])
+        for start, end in spans:
+            self.classify((start, end))
+
     def _classify(self, span):
         cfg = self.settings()
         by_camera, areas = {}, self.zones()
@@ -1394,13 +1410,18 @@ class Library:
         """
         if not self.scan_lock.acquire(timeout=0 if quick else 1):
             return False
-        self.stop_event.clear()
         self._scanner = threading.get_ident()
-        self._lower_priority()
-        self._teach_older()
+        self.stop_event.clear()
+        if self._closing:
+            self.stop_event.set()
+            self._scanner = None
+            self.scan_lock.release()
+            return False
         self._forced, paused = forced or quick, self.state["paused"]
         self.state.update(running=True, quick=quick, phase="listing", done=0, total=0, message="", eta=None, paused=False)
         try:
+            self._lower_priority()
+            self._teach_older()
             self._scan(quick, urgent)
         except Exception as exc:
             self._urgent = []  # sans cela, la même erreur reviendrait sans fin
@@ -1500,7 +1521,7 @@ class Library:
         cfg = self.settings()
         with self.lock, self.db:
             if everything:
-                self._read_again(self.db.execute("SELECT * FROM images WHERE trashed=0 AND override IS NULL AND taken>=? AND taken<?",
+                self._read_again(self.db.execute("SELECT id,path,taken,size,mtime,error FROM images WHERE trashed=0 AND override IS NULL AND taken>=? AND taken<?",
                                                  (start, end)).fetchall())
             items = [tuple(r) for r in self.db.execute("SELECT path,size,mtime FROM waiting WHERE taken>=? AND taken<?", (start, end))]
             if not (cfg["videos"] and video.av):
@@ -1693,7 +1714,7 @@ class Library:
     def _run(self, todo, engine, cfg, quick):
         """Analyse une liste de fichiers. Renvoie (identifiants enregistrés, nombre de lectures impossibles)."""
         detector = self.detector(cfg)
-        stored, unread, refs, span = set(), 0, {}, None
+        stored, unread, refs, instants = set(), 0, {}, []
         started, last = self._clock(), time.time()
         watched = last
         spent = {False: [0, 0.0], True: [0, 0.0]}  # par type (vidéo ?) : nombre, durée
@@ -1729,7 +1750,8 @@ class Library:
                     waiting.extendleft(reversed(new))
                     for i in new:
                         left[self._is_video(i)] += 1
-                    self._set_waiting(new, self._known()[0])
+                    if new:
+                        self._set_waiting(new, self._known()[0])
                     self.state["total"] += len(new)
                     fresh, watched = None, time.time()
                 while len(queue) < 16 and waiting:
@@ -1748,7 +1770,7 @@ class Library:
                     stored.add(image_id)
                     if ref:
                         refs[ref[0]] = {**ref[1], "id": image_id}
-                    span = (min(span[0], taken), max(span[1], taken)) if span else (taken, taken)
+                    instants.append(taken)
                     if got["im"] is not None and cfg["alerts"]:
                         self._alert(camera, taken, got, is_video, cfg)
                 elif got["error"] is None and not self.stop_event.is_set():
@@ -1762,14 +1784,13 @@ class Library:
                 pace = {k: s / n if n else None for k, (n, s) in spent.items()}
                 eta = None if any(left[k] and pace[k] is None for k in left) else sum(left[k] * (pace[k] or 0) for k in left)
                 self.state.update(done=self.state["done"] + 1, eta=eta)
-                if span and now - last > 5:
-                    self.classify(span)
+                if instants and now - last > 5:
+                    self._classify_around(instants)
                     self._trash_empty(quick, limit=100)  # par petits lots, pour ne pas retarder l'analyse
-                    span, last = None, now
+                    instants, last = [], now
             for future in queue:
                 future.cancel()
-        if span:
-            self.classify(span)
+        self._classify_around(instants)
         return stored, unread
 
     def _fresh(self, engine):

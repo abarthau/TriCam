@@ -5,6 +5,9 @@
 ## 1.14.1
 
 - **Memory**: analysing a long video full of motion could take several gigabytes and slow down the whole NAS, with the container reported as "unhealthy". It now needs about a hundred megabytes, whatever the length.
+- **Processor**: during an analysis mixing photos and videos with distant dates, TriCam re-sorted months of images every five seconds. It now re-sorts only the moments concerned.
+- A damaged video whose format is misidentified no longer keeps the processor busy for many seconds.
+- The database is never closed during an analysis any more, which could crash TriCam.
 
 ## 1.14.0
 

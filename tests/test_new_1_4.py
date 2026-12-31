@@ -198,6 +198,46 @@ def test_long_video_does_not_fill_the_memory(lib, monkeypatch):
     assert max(most) <= 8
 
 
+def test_sorting_reads_only_the_moments_concerned(lib, monkeypatch):
+    spans, day = [], 86400
+    monkeypatch.setattr(lib, "classify", lambda span=None: spans.append(tuple(span)))
+    lib._classify_around([90 * day, 5, 90 * day + 60, 0])  # une vidéo ancienne entre des photos récentes
+    assert spans == [(0, 5), (90 * day, 90 * day + 60)]
+
+
+def test_misread_video_does_not_pile_up(tmp_path):
+    import struct
+
+    from app import video
+    path = tmp_path / "A.264"
+    block = b"HXVF" + struct.pack("<III", 20000, 0, 0) + b"\0\0\0\1\x46" + b"\1" * 19995
+    path.write_bytes(b"HXVS" + b"\0" * 12 + block * 1500)
+    began = time.time()
+    assert list(video._hx_units(path, ("h264", 16))) == []
+    assert time.time() - began < 2
+
+
+def test_closing_waits_for_the_analysis(lib, monkeypatch):
+    import threading
+    inside, seen = threading.Event(), []
+
+    def slow(quick, urgent=False):
+        inside.set()
+        lib.stop_event.wait(5)
+        time.sleep(.3)
+        with lib.lock:
+            seen.append(lib.db.execute("SELECT 1").fetchone()[0])  # la base est encore ouverte
+    monkeypatch.setattr(lib, "_scan", slow)
+    job = threading.Thread(target=lib.scan)
+    job.start()
+    assert inside.wait(5)
+    lib.close()
+    job.join(5)
+    assert seen == [1] and lib.scan() is False
+    lib.__init__(lib.root, lib.data, lib.models)  # la fin du test la referme
+    lib._closing = False
+
+
 def test_video_without_subject_and_broken_video(lib):
     make_video(lib.root / "A260105_080000_080002.mp4", [0] * 10)
     empty = lib.root / "A260105_090000_999999.264"

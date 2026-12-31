@@ -12,6 +12,7 @@ except ImportError:  # image Docker antérieure à la version 1.4 : les vidéos 
 EXTENSIONS = (".264", ".265", ".h264", ".h265", ".avi", ".mp4", ".mkv", ".mov")
 MS = Fraction(1, 1000)
 MAX_BLOCK = 16 << 20
+MAX_HEAD = 1 << 20  # les paramètres tiennent en quelques octets : au-delà, le format a été mal reconnu
 
 
 def _hx_start(path):
@@ -74,7 +75,7 @@ def _hx_units(path, start):
             kind = (data[4] >> 1) & 63 if hevc else data[4] & 31
             # Les paramètres (SPS, PPS…) arrivent dans des blocs séparés : on les joint à l'image suivante.
             if kind >= 32 if hevc else kind not in (1, 5):
-                head += data
+                head = head + data if len(head) + size <= MAX_HEAD else b""
                 continue
             if lost and not head:  # image qui dépend d'une autre, perdue
                 continue
