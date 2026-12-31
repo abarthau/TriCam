@@ -59,6 +59,7 @@ def test_looks_of_the_previous_version_are_rebuilt(lib):  # noqa: F811
     lib.scan()
     with lib.lock, lib.db:
         lib.db.execute("UPDATE images SET look=zeroblob(192)")
+        lib.db.execute("DELETE FROM settings WHERE key='look'")  # une version précédente n'écrivait pas ce repère
     again = L.Library(lib.root, lib.data, lib.models)
     assert again.list("false", grouped=True)["ungrouped"] == 2
     again._sorter.submit(lambda: None).result(20)

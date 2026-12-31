@@ -198,6 +198,26 @@ def test_long_video_does_not_fill_the_memory(lib, monkeypatch):
     assert max(most) <= 8
 
 
+def test_regular_work_never_reads_the_whole_base(lib):
+    """Les disques durs d'un NAS ne suivent pas : tout ce qui revient souvent se lit dans un index."""
+    add(lib, "A26010508000010.jpg", 0)
+    lib.scan()
+    seen = []
+    with lib._read() as db:  # remise ensuite en tête de file : les lectures suivantes la reprennent
+        db.set_trace_callback(seen.append)
+    lib._known(), lib._classify(None), lib._stats(), lib._timeline("day", None, None), lib._dashboard(0, None), lib.select_ids("false")
+    lib.save_settings({**lib.settings(), "trash_empty": True})
+    lib._move_empty(False, 100)
+    db.set_trace_callback(None)
+    queries = [q for q in seen if "images" in q and q.lstrip().upper().startswith(("SELECT", "WITH"))]
+    assert len(queries) >= 10
+    for q in queries:
+        for row in db.execute("EXPLAIN QUERY PLAN " + q):
+            step = row["detail"]
+            if step.startswith(("SCAN images", "SCAN c", "SCAN l")):
+                assert "COVERING" in step or "with_hints" in step or "by_fav" in step, (step, q)
+
+
 def test_sorting_reads_only_the_moments_concerned(lib, monkeypatch):
     spans, day = [], 86400
     monkeypatch.setattr(lib, "classify", lambda span=None: spans.append(tuple(span)))

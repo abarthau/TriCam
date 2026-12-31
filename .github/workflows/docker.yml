@@ -71,6 +71,14 @@ jobs:
           cache-to: type=gha,mode=max,scope=intel
       # Sans circuit graphique, l'essai doit échouer proprement et non planter.
       - run: docker run --rm tricam:intel python -c "import openvino, av; from app.accel import try_intel; r = try_intel('/models/yolox_s.onnx'); print(r); assert 'visible' in r['reason']"
+      # Debian 12 fournit un SQLite plus ancien que celui des tests : les requêtes principales doivent y passer aussi.
+      - run: |
+          docker run --rm tricam:intel python -c "
+          from app.library import Library
+          lib = Library('/images', '/data', '/models')
+          lib.save_settings({**lib.settings(), 'trash_empty': True})
+          lib.stats(), lib._known(), lib._classify(None), lib.dashboard(0), lib.timeline(), lib.period(0, 1)
+          lib.list('false', grouped=True), lib.select_ids('trash'), lib._move_empty(False, 100)"
       - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/tricam"

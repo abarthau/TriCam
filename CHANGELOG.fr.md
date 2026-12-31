@@ -2,6 +2,11 @@
 
 # Versions
 
+## 1.14.2
+
+- **Disques** : TriCam relisait toute sa base toutes les deux minutes, et toutes les cinq secondes pendant une analyse avec une page ouverte. Sur un NAS à disques durs, cela ralentissait aussi les autres applications. Ces lectures passent maintenant par de petits index : 7 à 37 fois moins de données lues selon l'opération.
+- Au premier démarrage, la base est mise à niveau une seule fois. Cela peut prendre une minute ou deux sur un NAS avec beaucoup d'images.
+
 ## 1.14.1
 
 - **Mémoire** : l'analyse d'une longue vidéo agitée pouvait occuper plusieurs gigaoctets et ralentir tout le NAS, avec un conteneur signalé « unhealthy ». Elle se contente maintenant d'une centaine de mégaoctets, quelle que soit la durée.

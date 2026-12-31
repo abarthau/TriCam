@@ -2,6 +2,11 @@
 
 # Changelog
 
+## 1.14.2
+
+- **Disks**: TriCam read its whole database again every two minutes, and every five seconds during an analysis with a page open. On a NAS with hard disks, this also slowed down other applications. These reads now go through small indexes: 7 to 37 times less data read depending on the operation.
+- On first start, the database is upgraded once. This may take a minute or two on a NAS with many images.
+
 ## 1.14.1
 
 - **Memory**: analysing a long video full of motion could take several gigabytes and slow down the whole NAS, with the container reported as "unhealthy". It now needs about a hundred megabytes, whatever the length.

@@ -143,15 +143,24 @@ DROP INDEX IF EXISTS by_verdict;
 DROP INDEX IF EXISTS by_camera;
 DROP INDEX IF EXISTS by_listing;
 CREATE INDEX IF NOT EXISTS by_page ON images(trashed, kind, taken, id, camera, folder, media, subjects, size);
-CREATE INDEX IF NOT EXISTS by_time ON images(taken, kind, camera, size);
-CREATE INDEX IF NOT EXISTS by_camera_time ON images(camera, taken);
-CREATE INDEX IF NOT EXISTS by_batch ON images(trashed, kind, batch, taken, id, camera, folder, media, subjects, size);
+DROP INDEX IF EXISTS by_time;
+DROP INDEX IF EXISTS by_camera_time;
+DROP INDEX IF EXISTS by_batch;
+CREATE INDEX IF NOT EXISTS by_state ON images(taken, camera, folder, media, size, batch, fav, trashed_at, override, verdict, person, vehicle, animal);
+CREATE INDEX IF NOT EXISTS by_sort ON images(camera, taken, person, vehicle, animal, error, verdict, near, same_as, hints);
+CREATE INDEX IF NOT EXISTS by_file ON images(path, size, mtime, model, override, error, trashed_at);
+CREATE INDEX IF NOT EXISTS with_hints ON images(taken) WHERE hints IS NOT NULL;
 CREATE INDEX IF NOT EXISTS by_leader ON images(camera, taken) WHERE leader=1;
 CREATE INDEX IF NOT EXISTS without_batch ON images(taken) WHERE batch IS NULL AND error IS NULL;
 CREATE INDEX IF NOT EXISTS by_fav ON images(taken) WHERE fav=1;
 CREATE INDEX IF NOT EXISTS by_folder ON images(folder);
 CREATE INDEX IF NOT EXISTS by_source ON images(source, title);
 """
+# Le catalogue lu entièrement dans l'index by_state. Avec une colonne calculée, SQLite relirait chaque ligne de la base,
+# dans le désordre : sur les disques durs d'un NAS, tout le reste attendrait. Ici, chaque formule remplace la colonne.
+_FORMULAS = {name: re.search(r"AS (\(.*\)) VIRTUAL", text)[1] for name, text in DERIVED.items()}
+LIGHT = ("(SELECT id,taken,camera,folder,media,size,batch,fav,person,vehicle,animal,override,"
+         + ",".join(f"{formula} {name}" for name, formula in _FORMULAS.items()) + " FROM images INDEXED BY by_state)")
 
 
 def failure(path, exc):
@@ -202,9 +211,11 @@ class Library:
         self.db.commit()
         self.db.executescript(INDEXES)
         # Aspect enregistré par une version plus ancienne, moins précis : les groupes sont refaits à la prochaine demande.
-        old = self.db.execute("SELECT 1 FROM images WHERE leader=1 AND length(look)<>? LIMIT 1", (similar.LOOK[0] * similar.LOOK[1],)).fetchone()
-        if old:
-            self.db.execute("UPDATE images SET look=NULL,batch=NULL,leader=NULL WHERE batch IS NOT NULL")
+        look = json.dumps(similar.LOOK[0] * similar.LOOK[1])
+        if not self.db.execute("SELECT 1 FROM settings WHERE key='look' AND value=?", (look,)).fetchone():  # relit toute la base : une seule fois
+            if self.db.execute("SELECT 1 FROM images WHERE leader=1 AND length(look)<>? LIMIT 1", (int(look),)).fetchone():
+                self.db.execute("UPDATE images SET look=NULL,batch=NULL,leader=NULL WHERE batch IS NOT NULL")
+            self.db.execute("INSERT OR REPLACE INTO settings VALUES('look',?)", (look,))
             self.db.commit()
         self.titles = {}  # base -> [(id, empreinte, source)]
         for t in self.db.execute("SELECT * FROM titles ORDER BY id"):
@@ -1133,9 +1144,9 @@ class Library:
             where, args = "taken BETWEEN ? AND ?", (span[0] - 2 * margin, span[1] + 2 * margin)
         with self._read() as db:
             rows = db.execute(
-                f"""SELECT id,camera,taken,person,vehicle,animal,error,verdict,near,same_as,hints,
-                CASE WHEN hints IS NULL THEN NULL ELSE boxes END boxes FROM images
+                f"""SELECT id,camera,taken,person,vehicle,animal,error,verdict,near,same_as,hints FROM images
                 WHERE {where} ORDER BY camera,taken""", args).fetchall()
+            boxes = dict(db.execute(f"SELECT id,boxes FROM images INDEXED BY with_hints WHERE hints IS NOT NULL AND {where}", args).fetchall())
         result = []
         for r in rows:
             if r["error"]:
@@ -1143,7 +1154,7 @@ class Library:
                 continue
             limits = limits_of(r["camera"])
             if r["hints"] and cfg["learn"]:
-                found = self._levels(r["camera"], dict(r), json.loads(r["boxes"]), json.loads(r["hints"]), limits, areas, cfg["min_size"])
+                found = self._levels(r["camera"], dict(r), json.loads(boxes.get(r["id"], "[]")), json.loads(r["hints"]), limits, areas, cfg["min_size"])
                 result.append(("false", "review", "keep")[max(found.values(), default=0)])
                 continue
             result.append("keep" if any((r[g] or 0) >= high for g, (_, high) in limits.items()) else
@@ -1488,8 +1499,8 @@ class Library:
     def _known(self):
         with self._read() as db:
             return ({r["path"]: r for r in db.execute(
-                "SELECT id,path,size,mtime,model,override,error FROM images WHERE trashed_at IS NULL")},
-                {r[0] for r in db.execute("SELECT path FROM images WHERE trashed_at IS NOT NULL")})
+                "SELECT id,path,size,mtime,model,override,error FROM images INDEXED BY by_file WHERE trashed_at IS NULL")},
+                {r[0] for r in db.execute("SELECT path FROM images INDEXED BY by_file WHERE trashed_at IS NOT NULL")})
 
     def detector(self, cfg):
         """Un seul modèle en mémoire, partagé par l'analyse des fichiers et la détection en direct."""
@@ -1590,7 +1601,7 @@ class Library:
             return
         if stored or stopped or self.state["message"]:  # pas de ligne pour une analyse sans nouveauté
             with self.lock:
-                verdicts = [r["v"] for r in self.db.execute("SELECT id,kind v FROM images")
+                verdicts = [r["v"] for r in self.db.execute("SELECT id,kind v FROM " + LIGHT)
                             if r["id"] in stored]
             parts = [f"{verdicts.count(v)} {name}" for v, name in (
                 ("false", "faux positif(s)"), ("review", "à vérifier"), ("keep", "à conserver"),
@@ -1689,9 +1700,9 @@ class Library:
         with self._read() as db:
             # Une photo voisine, ou l'image elle-même, encore à analyser peut montrer un sujet : on attend.
             beside, args = self._beside(cfg)
-            rows = db.execute("SELECT id,path FROM images i WHERE trashed=0 AND kind='false' AND subjects=0 AND model<>'' AND fav IS NOT 1 "
-                              "AND taken BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM waiting w WHERE w.path=i.path) "
-                              f"AND NOT EXISTS ({beside}) ORDER BY taken DESC", (oldest, newest, *args))
+            rows = db.execute(f"SELECT i.id,i.path FROM {LIGHT} l CROSS JOIN images i ON i.id=l.id "
+                              "WHERE l.trashed=0 AND l.kind='false' AND l.subjects=0 AND i.model<>'' AND l.fav IS NOT 1 AND l.taken BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM waiting w WHERE w.path=i.path) "
+                              f"AND NOT EXISTS ({beside}) ORDER BY l.taken DESC", (oldest, newest, *args))
             for r in rows:
                 if r["id"] in self._refused:
                     continue
@@ -1840,7 +1851,7 @@ class Library:
     def select_ids(self, tab, camera=None, folder=None, media=None, subject=None):
         where, args = self._visible(*self._where(tab, camera, folder, media, subject))
         with self._read() as db:
-            return [r[0] for r in db.execute(f"SELECT id FROM images WHERE {where}", args)]
+            return [r[0] for r in db.execute(f"SELECT id FROM {LIGHT} WHERE {where}", args)]
 
     def _remember_list(self, db, where, args):
         """Retient les images d'une liste : une action groupée ne touchera que celles-là.
@@ -1849,7 +1860,7 @@ class Library:
         """
         def collect():
             try:
-                return np.fromiter((r[0] for r in db.execute(f"SELECT id FROM images WHERE {where}", args)), np.int64)
+                return np.fromiter((r[0] for r in db.execute(f"SELECT id FROM {LIGHT} WHERE {where}", args)), np.int64)
             finally:
                 self._release(db)
         token = secrets.token_hex(8)
@@ -1926,13 +1937,13 @@ class Library:
         groups, members, token, db = None, {}, None, self._reader()
         try:
             db.execute("BEGIN")  # tout ce qui suit voit la même version de la base
-            count, size = db.execute(f"SELECT COUNT(*),COALESCE(SUM(size),0) FROM images WHERE {where}", args).fetchone()
+            count, size = db.execute(f"SELECT COUNT(*),COALESCE(SUM(size),0) FROM {LIGHT} WHERE {where}", args).fetchone()
             favorites = db.execute(f"SELECT COUNT(*) FROM images INDEXED BY by_fav WHERE {where} AND fav=1", args).fetchone()[0]
             chosen, chosen_args = f"SELECT id FROM images WHERE {where} ORDER BY taken DESC,id DESC LIMIT ? OFFSET ?", (*args, limit, offset)
             if grouped:
                 by = "COALESCE(batch,-id)"
-                groups = db.execute(f"SELECT COUNT(DISTINCT {by}) FROM images WHERE {where}", args).fetchone()[0]
-                for r in db.execute(f"""SELECT id,MAX(taken) last,GROUP_CONCAT(id) ids FROM images WHERE {where}
+                groups = db.execute(f"SELECT COUNT(DISTINCT {by}) FROM {LIGHT} WHERE {where}", args).fetchone()[0]
+                for r in db.execute(f"""SELECT id,MAX(taken) last,GROUP_CONCAT(id) ids FROM {LIGHT} WHERE {where}
                         GROUP BY {by} ORDER BY last DESC,id DESC LIMIT ? OFFSET ?""", chosen_args):
                     members[r["id"]] = [int(i) for i in r["ids"].split(",")]
                 chosen, chosen_args = "SELECT value FROM json_each(?)", (json.dumps(list(members)),)
@@ -1981,9 +1992,9 @@ class Library:
         with self._read() as db:
             rows = db.execute(
                 f"""SELECT CASE trashed WHEN 1 THEN 'trash' ELSE kind END t, SUM(n) n, SUM(b) b FROM
-                (SELECT trashed, kind, COUNT(*) n, SUM(size) b FROM images WHERE {where} GROUP BY trashed, kind) GROUP BY t""", args).fetchall()
+                (SELECT trashed, kind, COUNT(*) n, SUM(size) b FROM {LIGHT} WHERE {where} GROUP BY trashed, kind) GROUP BY t""", args).fetchall()
             cameras, folders = self._distinct(db, "camera"), self._distinct(db, "folder")[::-1]
-            favorites = db.execute("SELECT COUNT(*),COALESCE(SUM(size),0) FROM images WHERE fav=1 AND trashed=0 AND " + where, args).fetchone()
+            favorites = db.execute("SELECT COUNT(*),COALESCE(SUM(size),0) FROM images INDEXED BY by_fav WHERE fav=1 AND trashed=0 AND " + where, args).fetchone()
             waiting, again = db.execute("SELECT COUNT(*),COALESCE(SUM(known>0),0) FROM waiting").fetchone()
             listed = db.execute("SELECT value FROM settings WHERE key='listed'").fetchone()
         done = sum(r["n"] for r in rows if r["t"] != "trash") - again
@@ -2004,7 +2015,7 @@ class Library:
         with self._read() as db:
             rows = db.execute(
                 f"""SELECT {slot} s, CASE WHEN trashed THEN 'trash' WHEN kind='error' THEN 'error' ELSE 'done' END k, COUNT(*) n
-                FROM images WHERE {where} GROUP BY 1,2""", args).fetchall()
+                FROM {LIGHT} WHERE {where} GROUP BY 1,2""", args).fetchall()
             waiting = db.execute(f"SELECT {slot} s, known, COUNT(*) n FROM waiting WHERE {where} GROUP BY 1,2", args).fetchall()
         cut, out = {"month": 7, "day": 10, "hour": 13}[by], {}
 
@@ -2024,11 +2035,11 @@ class Library:
     def period(self, start, end):
         """Détail d'une période de la frise. again : images qu'une réanalyse relirait."""
         with self._read() as db:
-            kinds = dict(db.execute("SELECT CASE WHEN trashed THEN 'trash' WHEN kind='archive' THEN 'keep' ELSE kind END k, COUNT(*) FROM images "
-                                         "WHERE taken>=? AND taken<? GROUP BY k", (start, end)).fetchall())
+            kinds = dict(db.execute("SELECT CASE WHEN trashed THEN 'trash' WHEN kind='archive' THEN 'keep' ELSE kind END k, COUNT(*) FROM " + LIGHT +
+                                         " WHERE taken>=? AND taken<? GROUP BY k", (start, end)).fetchall())
             waiting, known = db.execute("SELECT COUNT(*),COALESCE(SUM(known>0),0) FROM waiting WHERE taken>=? AND taken<?",
                                              (start, end)).fetchone()
-            own = db.execute("SELECT COUNT(*) FROM images WHERE trashed=0 AND override IS NOT NULL AND taken>=? AND taken<?",
+            own = db.execute("SELECT COUNT(*) FROM " + LIGHT + " WHERE trashed=0 AND override IS NOT NULL AND taken>=? AND taken<?",
                                   (start, end)).fetchone()[0]
         live = sum(n for k, n in kinds.items() if k != "trash")
         return {"false": 0, "review": 0, "keep": 0, "error": 0, "trash": 0, **kinds, "wait": waiting, "own": own,
@@ -2106,12 +2117,12 @@ class Library:
             # Regrouper par quart d'heure évite de convertir la date de chaque image (tous les fuseaux
             # horaires sont décalés d'un multiple de 15 minutes).
             slots = db.execute(
-                f"""SELECT CAST(taken/900 AS INTEGER) slot, CASE kind WHEN 'archive' THEN 'keep' ELSE kind END kind, camera, COUNT(*) n, SUM(size) b FROM images
-                WHERE {where} AND kind IN ('false','review','keep','archive') GROUP BY slot,images.kind,camera""", args).fetchall()
+                f"""SELECT CAST(taken/900 AS INTEGER) slot, CASE kind WHEN 'archive' THEN 'keep' ELSE kind END kind, camera, COUNT(*) n, SUM(size) b FROM {LIGHT} c
+                WHERE {where} AND kind IN ('false','review','keep','archive') GROUP BY slot,c.kind,camera""", args).fetchall()
             # Une image peut montrer plusieurs sujets : elle compte alors dans chacun.
             groups = [g for g in GROUP_COLUMNS if cfg[g]]
             limits = self.limits(cfg)
-            counts = db.execute(f"SELECT {','.join(f'COALESCE(SUM({g}>=?),0)' for g in groups)} FROM images "
+            counts = db.execute(f"SELECT {','.join(f'COALESCE(SUM({g}>=?),0)' for g in groups)} FROM {LIGHT} "
                                      f"WHERE {kept}", (*(limits[g][1] for g in groups), *args)).fetchone()
             subjects = dict(zip(groups, counts))
             latest = [dict(r) for r in db.execute(
