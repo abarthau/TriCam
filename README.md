@@ -41,7 +41,7 @@ Rain and wind are not the only culprits: leaves, insects and reflections also se
 - **Work fast**: near-identical photos from a burst are processed together, and the analysis can be limited to certain hours.
 - **Notify** Jeedom, ntfy or another service when a person, an animal or a vehicle is detected.
 - **Control from Jeedom**: start or stop analysis in a scenario.
-- **Back up** the settings and sorting in an encrypted file, by hand, automatically or from Jeedom.
+- **Back up** the settings and sorting in an encrypted file, by hand, automatically or from Jeedom, with a copy on a Samba server if you wish.
 - **Share access**: one account per person, with a profile photo, and settings reserved for administrators.
 - **On Android**: an [app](android/README.md) for live view and sorting.
 - **Follow**: timeline of files analysed or waiting, a dashboard you can arrange, space freed, busy hours, statistics per camera and an event log.

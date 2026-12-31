@@ -5,3 +5,4 @@ numpy>=2.5.5,<3
 pillow>=13.0.0,<14
 av>=19.1.0,<20
 cryptography>=51.0.1,<52
+smbprotocol>=1.18.0,<2

@@ -314,9 +314,10 @@
 <dialog id="backup">
   <div class="viewerTop"><h2>Sauvegardes</h2><button type="button" id="bClose" data-icon="cross">Fermer</button></div>
   <p class="help">Une sauvegarde contient les classements, les réglages, les comptes, les clés des alertes et des caméras, et le journal. Vos photos et vidéos restent sur le partage et n'en font pas partie.</p>
-  <div class="line"><span><span id="bLast" role="status"></span> <span id="bNext" class="help"></span></span><button type="button" id="bNow" class="primary" data-icon="disk">Sauvegarder maintenant</button></div>
+  <div class="line"><span><span id="bLast" role="status"></span> <span id="bNext" class="help"></span> <span id="bCopy" class="help"></span></span><button type="button" id="bNow" class="primary" data-icon="disk">Sauvegarder maintenant</button></div>
   <h3>Fichiers</h3>
   <div id="bFiles"></div><p id="bNone" class="help">Aucun fichier de sauvegarde.</p>
+  <div id="bRemote" hidden><h3>Sur le serveur Samba</h3><div id="bRemoteFiles"></div><p id="bRemoteNote" class="help" role="status"></p></div>
   <button type="button" id="bUpload" data-icon="up">Importer un fichier</button><input type="file" id="bFile" accept=".tricam" hidden>
   <form id="bImport" class="fields" hidden>
     <h3 id="iTitle"></h3>
@@ -331,9 +332,18 @@
     <p class="help">Il chiffre les fichiers. Gardez-le ailleurs : sans lui, une sauvegarde est inutilisable sur une nouvelle installation.</p>
     <div class="two"><div><label for="bDays">Sauvegarde automatique</label><select id="bDays"><option value="0">Jamais</option><option value="1">Chaque jour</option><option value="7">Chaque semaine</option><option value="30">Tous les 30 jours</option></select></div>
       <div><label for="bHour">Heure</label><input id="bHour" type="time" required></div>
-      <div><label for="bKeep">Nombre de fichiers gardés</label><input id="bKeep" type="number" min="1" max="60" required></div>
+      <div><label for="bKeep">Sauvegardes gardées</label><input id="bKeep" type="number" min="1" max="60" required></div>
       <div><label for="bPlace">Emplacement</label><select id="bPlace"><option value="share">Partage des images</option><option value="data">Volume de TriCam</option></select></div></div>
     <p class="help">Sur le partage, les fichiers vont dans le dossier .tricam-sauvegardes. Ils restent disponibles si le volume de TriCam est perdu.</p>
+    <label class="opt"><span>Copier aussi sur un serveur Samba<small>Chaque sauvegarde y est envoyée, puis relue. Votre NAS ou un PC Windows conviennent.</small></span><input type="checkbox" class="switch" id="sOn"></label>
+    <div id="sFields" class="fields" hidden>
+      <label for="sAddress">Adresse du partage</label><input id="sAddress" type="text" maxlength="300" placeholder="//192.168.1.10/sauvegardes/tricam" spellcheck="false" autocapitalize="off" autocomplete="off">
+      <div class="two"><div><label for="sUser">Identifiant</label><input id="sUser" type="text" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+        <div><label for="sKey">Mot de passe du serveur</label><input id="sKey" type="password" maxlength="200" autocomplete="new-password"></div>
+        <div><label for="sKeep">Copies gardées sur le serveur</label><input id="sKeep" type="number" min="1" max="60" required></div></div>
+      <p class="help">Le partage doit exister ; TriCam crée les dossiers qui manquent. Il n'efface que ses propres copies.</p>
+      <div class="row"><span id="sNote" role="status"></span><button type="button" id="sTest" data-icon="play" data-tip="Écrit puis efface un petit fichier sur le partage">Tester</button></div>
+    </div>
     <p id="bError" class="bad" role="alert"></p>
     <button class="primary">Enregistrer</button>
   </form>

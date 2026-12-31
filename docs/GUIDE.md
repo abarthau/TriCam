@@ -309,6 +309,18 @@ Open *Settings > System > Backups*. A backup is a single `.tricam` file holding 
 
 TriCam keeps the latest backups, five by default, and erases the oldest. It never erases those of another installation. By default they go to the `.tricam-sauvegardes` folder of the share, to survive the loss of the TriCam volume. Each file is read back in full before it counts as completed. After a failure, TriCam tries again six hours later.
 
+### Copy backups to a Samba server
+
+In the backup settings, turn on **Also copy to a Samba server**:
+
+1. Enter the share address, for example `//192.168.1.10/backups/tricam`. The share must exist; TriCam creates any missing folders.
+2. Enter an account allowed to write there. Preferably create an account just for this: its password is stored in the TriCam volume.
+3. Click **Test**, choose the number of **copies kept on the server**, then save.
+
+The backup is always made in the usual place first, then sent to the server and read back. If the server does not respond, only the copy is tried again, six hours later. The server must accept SMB 2 or 3 with an account: guest access and SMB 1 will not work.
+
+### Import a backup
+
 **Import** replaces everything in TriCam with the content of the backup, accounts included. The analysis stops, then everyone signs in again. Thumbnails are rebuilt as you browse the images. On a new installation:
 
 1. Install the same version of TriCam or a newer one, with the same folders.

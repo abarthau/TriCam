@@ -18,6 +18,7 @@ Seule la dernière version publiée est corrigée.
 | Votre service d'alerte | Quand une alerte que vous avez créée se déclenche | Nom de la caméra, sujet, date et heure. Jamais l'image. |
 | Votre serveur ntfy | Quand vous envoyez vous-même une image avec **Partager** | L'image choisie, le nom de la caméra, la date et l'heure. Sur un serveur public, toute personne qui connaît le nom du sujet peut la voir. |
 | Vos caméras réseau | Pendant que quelqu'un regarde l'onglet **Direct** ou oriente une caméra, quand vous cliquez sur **Tester** ou **Interroger en ONVIF**, et en permanence pour une caméra surveillée | L'identifiant et le mot de passe saisis pour cette caméra, en clair si son adresse commence par `rtsp://` ou `http://` |
+| Votre serveur Samba | À chaque sauvegarde, si vous avez activé cette copie, et quand vous ouvrez les sauvegardes | Le fichier de sauvegarde, déjà chiffré, et l'identifiant du compte. Le mot de passe sert à prouver l'accès sans être envoyé tel quel ; il est enregistré en clair dans le volume de TriCam. |
 
 Il n'y a ni statistique d'utilisation, ni compte en ligne, ni ressource chargée depuis un autre site.
 

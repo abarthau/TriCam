@@ -18,6 +18,7 @@ Only the latest published version receives fixes.
 | Your alert service | When an alert you created is triggered | Camera name, subject, date and time. Never the image. |
 | Your ntfy server | When you send an image yourself with **Share** | The chosen image, the camera name, the date and time. On a public server, anyone who knows the topic name can see it. |
 | Your network cameras | While someone is watching the **Live** tab or steering a camera, when you click **Test** or **Query with ONVIF**, and all the time for a monitored camera | The user name and password entered for that camera, unencrypted if its address starts with `rtsp://` or `http://` |
+| Your Samba server | At each backup, if you turned this copy on, and when you open the backups | The backup file, already encrypted, and the account's user name. The password proves access without being sent as is; it is stored in clear text in the TriCam volume. |
 
 There are no usage statistics, no online account and no resource loaded from another site.
 

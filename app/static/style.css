@@ -244,6 +244,7 @@ kbd,.keysList dt{font:inherit;font-weight:600;border:1px solid var(--line);borde
 .avatar img{width:100%;height:100%;object-fit:cover}.avatar .icon,button .avatar .icon{margin:0;width:15px;height:15px}
 #meBtn{display:inline-flex;align-items:center;gap:8px}#meBtn>:last-child{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #profile,#accounts{width:min(520px,94vw);box-sizing:border-box}#accounts>.help{margin:12px 0}.who{display:flex;align-items:center;gap:18px;margin:16px 0}.who .avatar{width:88px;height:88px;font-size:32px}
+#bForm .switch{width:42px;margin:0}#bRemote h3{margin-top:18px}#sFields .row{align-items:center}
 .fields{display:grid;gap:6px}.fields input,.fields select{width:100%;box-sizing:border-box;margin-bottom:8px}.fields>button{justify-self:end}.fields p{margin:0 0 6px}.fields .bad:empty{display:none}.bad{color:var(--danger)}
 #mChange{margin-top:18px;border-top:1px solid var(--grid);padding-top:14px}#mChange summary{cursor:pointer;margin-bottom:12px}#profile .row{border-top:1px solid var(--grid);padding-top:14px;flex-wrap:wrap}
 .account{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--grid)}.account .avatar{width:40px;height:40px;font-size:15px}

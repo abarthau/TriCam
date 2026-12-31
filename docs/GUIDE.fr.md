@@ -309,6 +309,18 @@ Ouvrez *Réglages > Système > Sauvegardes*. Une sauvegarde est un seul fichier 
 
 TriCam garde les dernières sauvegardes, cinq par défaut, et efface les plus anciennes. Il n'efface jamais celles d'une autre installation. Par défaut, elles vont dans le dossier `.tricam-sauvegardes` du partage, pour survivre à la perte du volume de TriCam. Chaque fichier est relu en entier avant d'être déclaré réussi. Après un échec, TriCam réessaie six heures plus tard.
 
+### Copier les sauvegardes sur un serveur Samba
+
+Dans les réglages des sauvegardes, activez **Copier aussi sur un serveur Samba** :
+
+1. Saisissez l'adresse du partage, par exemple `//192.168.1.10/sauvegardes/tricam`. Le partage doit exister ; TriCam crée les dossiers qui manquent.
+2. Saisissez un compte autorisé à y écrire. Créez de préférence un compte réservé à cet usage : son mot de passe est enregistré dans le volume de TriCam.
+3. Cliquez sur **Tester**, choisissez le nombre de **copies gardées sur le serveur**, puis enregistrez.
+
+La sauvegarde est toujours faite d'abord à l'emplacement habituel, puis envoyée et relue sur le serveur. Si celui-ci ne répond pas, seule la copie est retentée, six heures plus tard. Le serveur doit accepter SMB 2 ou 3 avec un compte : l'accès invité et SMB 1 ne conviennent pas.
+
+### Importer une sauvegarde
+
 **Importer** remplace tout le contenu de TriCam par celui de la sauvegarde, comptes compris. L'analyse s'arrête, puis chacun se reconnecte. Les vignettes sont refaites au fur et à mesure que vous parcourez les images. Sur une nouvelle installation :
 
 1. Installez TriCam dans la même version ou plus récente, avec les mêmes dossiers.

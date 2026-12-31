@@ -41,7 +41,7 @@ La pluie et le vent ne sont pas seuls en cause : les feuilles, les insectes et l
 - **Aller vite** : les photos quasi identiques d'une rafale sont traitées ensemble, et l'analyse peut se limiter à certaines heures.
 - **Prévenir** Jeedom, ntfy ou un autre service quand une personne, un animal ou un véhicule est détecté.
 - **Commander depuis Jeedom** : démarrer ou arrêter l'analyse dans un scénario.
-- **Sauvegarder** les réglages et les classements dans un fichier chiffré, à la main, automatiquement ou depuis Jeedom.
+- **Sauvegarder** les réglages et les classements dans un fichier chiffré, à la main, automatiquement ou depuis Jeedom, avec une copie sur un serveur Samba si vous le souhaitez.
 - **Partager l'accès** : un compte par personne, avec photo de profil, et des réglages réservés aux administrateurs.
 - **Sur Android** : une [application](android/README.md) pour le direct et le tri.
 - **Suivre** : frise des fichiers analysés ou en attente, tableau de bord à composer, espace libéré, heures de passage, statistiques par caméra et journal.

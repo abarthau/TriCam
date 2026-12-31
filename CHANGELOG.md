@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 1.16.0
+
+- **Backups on a Samba server**: TriCam can copy each backup to a NAS or a Windows PC, with no change to the stack. The address, the account and a *Test* button are in *Settings > System > Backups*. Each copy is read back, and can be imported from this page.
+- **Number of copies kept**: set separately for the Samba server, from 1 to 60. TriCam only erases its own files.
+- If the server does not respond, the local backup is still made and the copy is tried again six hours later. The failure is reported in the log, to Jeedom and by backup alerts.
+
 ## 1.15.0
 
 - **Memory when idle**: five minutes after an analysis ends, TriCam unloads the detection model and gives its memory back to the machine. It reloads it by itself when needed. With live detection, the model stays loaded.

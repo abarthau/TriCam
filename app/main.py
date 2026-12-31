@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import Body, FastAPI, HTTPException, Query, Request, Response
+from fastapi import Body, FastAPI, HTTPException, Path as PathParam, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
@@ -726,7 +726,8 @@ def remote_backup(action):
         at = last.get("ok_at")
         return Response(f"{datetime.fromtimestamp(at):%Y-%m-%d %H:%M:%S}" if at else "", media_type="text/plain")
     if action == "backup-state":  # 1 : en cours, 2 : la dernière a échoué, 0 : rien à signaler
-        return Response("1" if backups.running.locked() else "2" if last and not last["ok"] else "0", media_type="text/plain")
+        failed = last and not (last["ok"] and (last.get("copy") or {"ok": True})["ok"])
+        return Response("1" if backups.running.locked() else "2" if failed else "0", media_type="text/plain")
     if not backups.ready():
         return Response("Choisissez d'abord le mot de passe des sauvegardes dans TriCam.", 409, media_type="text/plain")
     start_backup()
@@ -848,12 +849,22 @@ Place = Literal["share", "data"]
 UPLOAD = "import-recu.tricam"
 
 
+class SmbCopy(BaseModel):
+    on: bool = False
+    address: str = Field("", max_length=300)
+    user: str = Field("", max_length=200)
+    key: str = Field("", max_length=200)
+    keep_key: bool = False
+    keep: int = Field(5, ge=1, le=60)
+
+
 class BackupSettings(BaseModel):
     days: Literal[0, 1, 7, 30]
     hour: str = Field(pattern=HOUR)
     keep: int = Field(ge=1, le=60)
     place: Place
     password: str = Field("", max_length=200)
+    smb: SmbCopy | None = None  # absent : inchangé
 
 
 class Restore(BaseModel):
@@ -869,13 +880,17 @@ def start_backup():
 
 @app.get("/api/backup")
 def backup_state():
-    return {**backups.config(), "ready": backups.ready(), "running": backups.running.locked(), "last": backups.last(),
+    remote = backups.remote()
+    return {**backups.config(), "smb": {**remote, "key": "", "keep_key": bool(remote["key"])}, "ready": backups.ready(), "running": backups.running.locked(), "last": backups.last(),
             "next": backups.next_at(), "files": backups.files()}
 
 
 @app.put("/api/backup")
 def configure_backup(body: BackupSettings):
-    attempt(backups.configure, body.model_dump(exclude={"password"}), body.password)
+    remote = attempt(backups.with_key, body.smb.model_dump()) if body.smb else None
+    attempt(backups.configure, body.model_dump(exclude={"password", "smb"}), body.password)
+    if remote:
+        backups.set_remote(remote)
     library.log_event("settings", "Sauvegardes réglées")
     return backup_state()
 
@@ -885,6 +900,41 @@ def run_backup():
     if not backups.ready():
         raise HTTPException(400, "Choisissez d'abord le mot de passe des sauvegardes.")
     start_backup()
+    return {"ok": True}
+
+
+@app.post("/api/backup/smb-test")
+def test_smb(body: SmbCopy):
+    def test():
+        with backups.share(backups.with_key({**body.model_dump(), "on": True})) as share:
+            share.test()
+    attempt(test)
+    return {"ok": True}
+
+
+@app.get("/api/backup/smb")
+def smb_files():
+    return attempt(backups.remote_files)
+
+
+@app.post("/api/backup/smb/{name}")
+def fetch_smb(name: str = PathParam(pattern=backups_module.NAME.pattern + "$")):
+    """Rapporte une sauvegarde du serveur Samba, à importer ensuite comme un fichier envoyé."""
+    target = library.data / UPLOAD
+    try:
+        salt = attempt(backups.fetch, name, target)
+        if salt is None:
+            raise HTTPException(400, backups_module.UNREADABLE)
+    except HTTPException:
+        target.unlink(missing_ok=True)
+        raise
+    return {"own": salt.hex() == backups._get("backup_key", {}).get("salt")}
+
+
+@app.delete("/api/backup/smb/{name}")
+def delete_smb(name: str = PathParam(pattern=backups_module.NAME.pattern + "$")):
+    attempt(backups.delete_remote, name)
+    library.log_event("settings", "Sauvegarde supprimée", detail=name)
     return {"ok": True}
 
 

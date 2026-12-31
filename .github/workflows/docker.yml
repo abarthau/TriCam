@@ -13,6 +13,14 @@ jobs:
       - uses: actions/setup-python@v7
         with: {python-version: "3.13"}
       - run: pip install -r requirements.txt pytest httpx
+      - name: Serveur Samba d'essai, pour les copies de sauvegardes
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends samba
+          mkdir -p "$HOME/partage"
+          printf '[global]\nserver min protocol = SMB2\n[coffre]\npath = %s\nread only = no\n[lecture]\npath = %s\nread only = yes\n' "$HOME/partage" "$HOME/partage" | sudo tee /etc/samba/smb.conf
+          printf 'essai-samba\nessai-samba\n' | sudo smbpasswd -s -a "$USER"
+          sudo systemctl restart smbd
+          echo "TRICAM_TEST_SMB=$USER" >> "$GITHUB_ENV"
       - run: python -m pytest -q
   image:
     needs: tests

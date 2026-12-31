@@ -22,7 +22,7 @@ from pathlib import Path
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import __version__, notify
+from . import __version__, notify, smb
 from .library import failure
 
 log = logging.getLogger("tricam")
@@ -32,6 +32,7 @@ BLOCK = 1 << 20
 FOLDER = ".tricam-sauvegardes"
 NAME = re.compile(r"tricam-\d{8}-\d{6}\.tricam")
 DEFAULTS = {"days": 0, "hour": "03:00", "keep": 5, "place": "share"}
+REMOTE = {"on": False, "address": "", "user": "", "key": "", "keep": 5}  # copie sur un serveur Samba
 RETRY = 6 * 3600  # après un échec, l'essai automatique suivant
 MIN_PASSWORD = 10
 UNREADABLE = "Ce fichier n'est pas une sauvegarde de TriCam."
@@ -148,6 +149,83 @@ class Backups:
         self._set(backup=config)
         self.tried = 0.0
 
+    # ---------- serveur Samba ----------
+    def remote(self):
+        return {**REMOTE, **self._get("backup_smb", {})}
+
+    def with_key(self, remote):
+        """Copie réglée dans l'interface, prête à servir. Le mot de passe enregistré n'est repris que pour le même serveur et le même compte."""
+        remote, saved = dict(remote), self.remote()
+        keep_key = remote.pop("keep_key", False)
+        if remote["on"] or remote["address"].strip():
+            remote["address"] = smb.clean(remote["address"])
+        remote["user"] = remote["user"].strip()
+        if keep_key and not remote["key"]:
+            server = lambda r: (r["address"].split("/")[2:3], r["user"])
+            if server(saved) == server(remote):
+                remote["key"] = saved["key"]
+            elif saved["key"] and remote["on"]:
+                raise ValueError("Le serveur Samba ou l'identifiant a changé, saisissez de nouveau le mot de passe.")
+        if remote["on"] and not (remote["user"] and remote["key"]):
+            raise ValueError("Saisissez l'identifiant et le mot de passe du serveur Samba.")
+        return remote
+
+    def set_remote(self, remote):
+        self._set(backup_smb=remote)
+
+    def share(self, remote=None):
+        remote = remote or self.remote()
+        if not remote["address"]:
+            raise ValueError("Aucun serveur Samba réglé.")
+        return smb.Share(remote["address"], remote["user"], remote["key"]).open()
+
+    def remote_files(self):
+        with self.share() as s:
+            found = [{"name": n, "size": size, "at": datetime.strptime(n[7:22], "%Y%m%d-%H%M%S").timestamp()} for n, size in s.names() if NAME.fullmatch(n)]
+        return sorted(found, key=lambda f: -f["at"])[:100]
+
+    def fetch(self, name, target):
+        """Rapporte une sauvegarde du serveur Samba. Renvoie son sel."""
+        with self.share() as s:
+            s.fetch(name, target)
+        return salt_of(target)
+
+    def delete_remote(self, name):
+        with self.share() as s:
+            s.remove(name)
+        tag = "smb:" + self.remote()["address"]
+        self._set(backup_files=[m for m in self._get("backup_files", []) if m != [tag, name]])
+
+    def _copy(self, name):
+        """Copie une sauvegarde sur le serveur Samba, s'il y en a un. Renvoie la raison de l'échec."""
+        remote = self.remote()
+        source = next((p for place in ("share", "data") if (p := self.folder(place) / name).is_file()), None)
+        if not remote["on"] or not source:
+            self._note(name, None)
+            return ""
+        error = ""
+        try:
+            with self.share(remote) as s:
+                s.send(source, name)
+                self._thin("smb:" + remote["address"], name, remote["keep"], s.remove)
+        except ValueError as exc:
+            error = str(exc)
+        self._note(name, {"ok": not error, "at": time.time(), "error": error})
+        if error:
+            self.library.log_event("system", "Copie sur le serveur Samba en échec", detail=error, level="error")
+        else:
+            self.library.log_event("system", "Sauvegarde copiée sur le serveur Samba", detail=name)
+        return error
+
+    def _note(self, name, copy):
+        self._set(backup_last={**self.last(), "name": name, "copy": copy})
+
+    def _copy_due(self):
+        """Une copie en échec est retentée seule, sans refaire la sauvegarde."""
+        last = self.last() or {}
+        copy = last.get("copy")
+        return bool(copy and not copy["ok"] and self.remote()["on"] and copy["at"] + RETRY <= time.time())
+
     def folder(self, place=None):
         share = (place or self.config()["place"]) == "share"
         return self.library.root / FOLDER if share else self.library.data / "sauvegardes"
@@ -172,8 +250,11 @@ class Backups:
         return due
 
     def due(self):
+        return (self._backup_due() or self._copy_due()) and time.time() - self.tried > 60
+
+    def _backup_due(self):
         at = self.next_at()
-        return at is not None and at <= time.time() and time.time() - self.tried > 60
+        return at is not None and at <= time.time()
 
     def files(self):
         """Sauvegardes présentes aux deux emplacements, les plus récentes d'abord."""
@@ -206,7 +287,12 @@ class Backups:
         if not self.running.acquire(blocking=False):
             return False
         try:
-            self._run(auto)
+            if auto and not self._backup_due() and self._copy_due():
+                self.tried = time.time()
+                last = self.last()
+                self._tell(last["at"], last["size"], self._copy(last["name"]))
+            else:
+                self._run(auto)
         finally:
             self.running.release()
         return True
@@ -256,19 +342,20 @@ class Backups:
             self.library.log_event("system", "Sauvegarde en échec", detail=error, level="error")
         else:
             self.library.log_event("system", "Sauvegarde automatique terminée" if auto else "Sauvegarde terminée", size=size, detail=name)
-            self._thin(folder, name, cfg["keep"])
+            self._thin(folder.name, name, cfg["keep"], lambda n: (folder / n).unlink(missing_ok=True))
+            error = self._copy(name)
         self._tell(now, size, error)
 
-    def _thin(self, folder, name, keep):
+    def _thin(self, tag, name, keep, remove):
         """Ne garde que les dernières. Seuls les fichiers faits par cette installation sont effacés."""
-        made = [*self._get("backup_files", []), [folder.name, name]]
-        here = [m for m in made if m[0] == folder.name]
+        made = [*(m for m in self._get("backup_files", []) if m != [tag, name]), [tag, name]]
+        here = [m for m in made if m[0] == tag]
         for m in here[:-keep]:
             try:
-                (folder / m[1]).unlink(missing_ok=True)
+                remove(m[1])
                 made.remove(m)
-            except OSError as exc:
-                failure(m[1], exc)
+            except Exception as exc:  # la sauvegarde est faite : le ménage attendra la prochaine
+                log.warning("Ancienne sauvegarde non effacée : %s (%s)", m[1], type(exc).__name__)
         self._set(backup_files=made)
 
     def _tell(self, at, size, error):
