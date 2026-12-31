@@ -137,6 +137,7 @@ To automate, open *Settings > Clean-up*:
 
 - move **images where nothing is detected** to the trash: no subject reaches 5%, or every detection is too small or in an [ignored zone](#ignored-zones). Images already analysed are moved too, shortly after you save the setting. A very recent image, or one with a nearby photo still to analyse, waits a little. A line on each image still in *False positives* says what is holding it back;
 - **after each analysis**, move all false positives to the trash, weak detections included;
+- move **unreadable files** to the trash, one hour after they were saved;
 - **delete** the content of the trash after a number of days.
 
 Images to review or to keep are never moved to the trash automatically.
@@ -145,7 +146,7 @@ Images to review or to keep are never moved to the trash automatically.
 
 The **Unreadable** tab appears when TriCam could not read some files. They are usually empty, filled with zeros or cut short: the recording or the camera's upload was interrupted, and the picture does not exist. No tool can rebuild it.
 
-Put them in the trash by selection, or with **Move all to trash**. TriCam never does it by itself. To delete only the videos, first choose **Videos** in the filter.
+Put them in the trash by selection, or with **Move all to trash**. To let TriCam do it by itself, turn on **Unreadable files** in *Settings > Clean-up*. It leaves the camera one hour to finish its upload, and does not take back a file you restored. To delete only the videos, first choose **Videos** in the filter.
 
 When only part of a `.264` or `.265` video is lost, TriCam reads the rest without modifying the file. If many recent files are unreadable, check the camera's connection and the state of the disk.
 

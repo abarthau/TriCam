@@ -91,11 +91,19 @@ class Detector:
             strides.append(np.full((n * n, 1), s))
         self.cells, self.strides = np.concatenate(cells), np.concatenate(strides)
 
+    _slower, _faster = {}, {}  # modèle -> message, selon le gagnant : inutile de comparer à chaque chargement
+
     def _accelerate(self, path, engine):
         """Passe au circuit graphique s'il fonctionne et, en mode automatique, s'il est plus rapide."""
         trial = accel.try_intel(path)
         if not trial["ok"]:
             self.info = f"Processeur ({trial['reason']})"
+            return
+        if engine == "auto" and str(path) in self._slower:
+            self.info = self._slower[str(path)]
+            return
+        if engine == "auto" and str(path) in self._faster:
+            self.run, self.info = accel.Intel(path).run, self._faster[str(path)]
             return
         x = np.full((1, 3, SIZE, SIZE), 114, np.float32)
         self.run(x)
@@ -105,9 +113,11 @@ class Detector:
         cpu = round((time.time() - start) / 3 * 1000)
         if engine == "auto" and cpu <= trial["ms"]:
             self.info = f"Processeur ({cpu} ms, contre {trial['ms']} ms pour {trial['name']})"
+            self._slower[str(path)] = self.info
             return
         self.run = accel.Intel(path).run
         self.info = f"{trial['name']} ({trial['ms']} ms, contre {cpu} ms pour le processeur)"
+        self._faster[str(path)] = self.info
 
     def analyse(self, im: Image.Image, deep=True, ignored_zones=()):
         """Analyse l'image entière puis, si rien n'est sûr, ses moitiés agrandies.

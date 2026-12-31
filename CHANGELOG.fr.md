@@ -2,6 +2,13 @@
 
 # Versions
 
+## 1.15.0
+
+- **Mémoire au repos** : cinq minutes après la fin d'une analyse, TriCam retire le modèle de détection de la mémoire et la rend à la machine. Il le recharge tout seul au besoin. Avec la détection en direct, le modèle reste chargé.
+- **Mémoire pendant l'analyse** : quatre photos sont préparées d'avance au lieu de seize. Le nombre se règle dans *Réglages > Analyse > Réglages avancés*.
+- **Fichiers illisibles** : une option de *Réglages > Nettoyage* les met d'elle-même à la corbeille, une heure après leur enregistrement. Un fichier que vous restaurez n'y retourne pas.
+- Un manque de mémoire ne fait plus passer un fichier intact pour illisible : il est relu à l'analyse suivante.
+
 ## 1.14.2
 
 - **Disques** : TriCam relisait toute sa base toutes les deux minutes, et toutes les cinq secondes pendant une analyse avec une page ouverte. Sur un NAS à disques durs, cela ralentissait aussi les autres applications. Ces lectures passent maintenant par de petits index : 7 à 37 fois moins de données lues selon l'opération.

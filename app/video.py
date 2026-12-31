@@ -106,6 +106,8 @@ def _decoded(path):
                 packet.pts, packet.time_base = unit[1], MS
             try:
                 frames = codec.decode(packet)
+            except MemoryError:
+                raise
             except av.FFmpegError:
                 frames = []
             for f in frames:
@@ -121,6 +123,8 @@ def _decoded(path):
         for n, packet in enumerate(box.demux(stream)):
             try:
                 frames = packet.decode()
+            except MemoryError:
+                raise
             except av.FFmpegError:
                 continue
             for f in frames:

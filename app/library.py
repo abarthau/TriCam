@@ -1,5 +1,7 @@
 """Catalogue des images : analyse, classement, corbeille."""
+import ctypes
 import errno
+import gc
 import hashlib
 import io
 import json
@@ -9,12 +11,14 @@ import re
 import secrets
 import shutil
 import sqlite3
+import sys
 import threading
 import time
 from collections import OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
+from itertools import chain
 from pathlib import Path
 from queue import Empty, LifoQueue
 from urllib.parse import urlsplit
@@ -40,6 +44,8 @@ BATCH = 32  # fichiers déplacés avant d'enregistrer le résultat
 ONE_VIDEO_IN = 10  # une vidéo demande à peu près le temps de dix photos
 SIGHTINGS, SIGHTING_DAYS = 100, 7  # détections en direct gardées : nombre et durée
 PAUSE = 2  # secondes laissées à l'interface après chaque action, entre deux images analysées
+SETTLED = 3600  # secondes avant de croire illisible un fichier que la caméra a peut-être envoyé en plusieurs fois
+IDLE = 300  # secondes sans analyse avant de retirer le modèle de la mémoire
 MOVERS = 8  # déplacements simultanés : le temps se passe surtout à attendre le réseau
 MERGE_SECONDS = 300  # des actions identiques et rapprochées forment une seule ligne du journal
 SETTING_NAMES = {
@@ -49,7 +55,8 @@ SETTING_NAMES = {
     "live": "caméras en direct", "live_mode": "mosaïque en direct",
     "model": "modèle", "deep": "analyse approfondie", "threads": "cœurs utilisés", "low": "seuil « à vérifier »", "high": "seuil « à conserver »",
     "person": "personnes", "vehicle": "véhicules", "animal": "animaux", "neighbour_seconds": "images voisines (s)", "min_size": "taille minimale d'un sujet",
-    "scan_minutes": "intervalle d'analyse (min)", "auto_trash": "corbeille automatique", "trash_empty": "corbeille pendant l'analyse",
+    "scan_minutes": "intervalle d'analyse (min)", "auto_trash": "corbeille automatique", "trash_empty": "corbeille pendant l'analyse", "trash_unreadable": "corbeille des fichiers illisibles",
+    "read_ahead": "photos préparées d'avance",
     "retention_days": "suppression automatique (jours)", "update_check": "vérification des mises à jour",
     "theme": "skin", "language": "langue", "thumb_size": "taille des vignettes", "split_days": "images séparées par jour",
     "learn": "seuils ajustés selon les corrections",
@@ -70,6 +77,8 @@ DEFAULTS = {
     "scan_minutes": 60,
     "auto_trash": False,
     "trash_empty": False,
+    "trash_unreadable": False,
+    "read_ahead": 4,
     "retention_days": 0,
     "update_check": True,
     "theme": "auto",
@@ -136,6 +145,7 @@ ADDED = {"source": "TEXT", "title": "INTEGER", "same_as": "INTEGER", "media": "T
          "marks": "BLOB", "hints": "TEXT",
          # Aspect général, groupe d'images semblables, et si l'image représente ce groupe (voir similar.py).
          "look": "BLOB", "batch": "INTEGER", "leader": "INTEGER",
+         "spared": "INTEGER",  # 1 : fichier illisible sorti de la corbeille, à y laisser revenir seulement à la main
          "fav": "INTEGER"}  # 1 : favori ; le classement « archive » est une valeur de `override`
 INDEXES = """
 DROP INDEX IF EXISTS by_list;
@@ -246,7 +256,7 @@ class Library:
         self._listed_at = 0.0  # début de la dernière lecture des dossiers
         self._refused = {}  # mises à la corbeille automatiques en échec : image -> (moment, raison)
         self._emptying = threading.Lock()
-        self._detector = None
+        self._detector, self._used = None, 0.0  # dernier besoin du modèle, voir rest
         self._loading = threading.Lock()
         self._alerted = {}  # (alerte, caméra) -> instant du dernier envoi
         self._sender = ThreadPoolExecutor(1)
@@ -1296,6 +1306,9 @@ class Library:
         try:
             im, full = load_image(raw)
             return {**out, "im": im, "full": full, "small": similar.shrink(im), "sig": similar.title(im)}
+        except MemoryError:  # le fichier n'y est pour rien : on réessaiera
+            log.warning("Mémoire insuffisante pour lire %s", rel)
+            return {**out, "error": None}
         except Exception as exc:
             return {**out, "error": f"{type(exc).__name__}: {exc}"}
 
@@ -1368,6 +1381,9 @@ class Library:
                 return {**got, "error": "Vidéo vide ou illisible"}
         except FileNotFoundError:
             return got
+        except MemoryError:
+            log.warning("Mémoire insuffisante pour lire %s", item[0])
+            return {**got, "error": None}
         except video.av.FFmpegError:
             return {**got, "error": "Vidéo vide ou illisible"}
         except OSError as exc:
@@ -1506,11 +1522,31 @@ class Library:
         """Un seul modèle en mémoire, partagé par l'analyse des fichiers et la détection en direct."""
         wanted = (cfg["model"], cfg["threads"], cfg["engine"])
         with self._loading:
+            self._used = time.monotonic()
             if self._detector is None or self._detector[0] != wanted:
                 self._detector = (wanted, Detector(self.models, *wanted))
                 self._detector[1].pause = self._pause_scan
                 self.state["engine"] = self._detector[1].info
             return self._detector[1]
+
+    def rest(self, busy=False):
+        """Retire le modèle de la mémoire quand plus rien n'en a besoin ; `detector` le recharge à la demande.
+
+        busy : une caméra est surveillée en direct, et une alerte ne doit pas attendre le rechargement.
+        """
+        with self._loading:
+            if busy or self.state["running"]:
+                self._used = time.monotonic()
+            if self._detector is None or time.monotonic() - self._used < IDLE:
+                return False
+            self._detector = None
+        gc.collect()
+        if sys.platform == "linux":
+            try:
+                ctypes.CDLL(None).malloc_trim(0)  # sinon la mémoire libérée reste réservée à TriCam
+            except (OSError, AttributeError):  # autre bibliothèque C
+                pass
+        return True
 
     def _set_waiting(self, todo, known, complete=()):
         """Note les fichiers à analyser. La liste des racines lues en entier (`complete`) est remplacée."""
@@ -1628,7 +1664,7 @@ class Library:
             self._identify_older()
 
     def tidy(self):
-        """Mise à la corbeille des images vides entre deux analyses, par petits lots."""
+        """Mise à la corbeille des images vides et des fichiers illisibles entre deux analyses, par petits lots."""
         while not self.state["running"] and not self._closing and not self.watched() and self._trash_empty(limit=100):
             pass
 
@@ -1680,13 +1716,13 @@ class Library:
         return "soon", None
 
     def _move_empty(self, quick, limit):
-        """Met à la corbeille les faux positifs où rien n'est détecté, si le réglage le demande.
+        """Met à la corbeille les faux positifs où rien n'est détecté et les fichiers illisibles, si les réglages le demandent.
 
         Le réglage et la liste sont relus à chaque appel : cocher la case agit même pendant une analyse,
         et un redémarrage n'oublie rien.
         """
         cfg = self.settings()
-        if not cfg["trash_empty"]:
+        if not cfg["trash_empty"] and not cfg["trash_unreadable"]:
             self._refused.clear()
             return 0
         now = time.time()
@@ -1700,10 +1736,14 @@ class Library:
         with self._read() as db:
             # Une photo voisine, ou l'image elle-même, encore à analyser peut montrer un sujet : on attend.
             beside, args = self._beside(cfg)
-            rows = db.execute(f"SELECT i.id,i.path FROM {LIGHT} l CROSS JOIN images i ON i.id=l.id "
+            empty = db.execute(f"SELECT i.id,i.path FROM {LIGHT} l CROSS JOIN images i ON i.id=l.id "
                               "WHERE l.trashed=0 AND l.kind='false' AND l.subjects=0 AND i.model<>'' AND l.fav IS NOT 1 AND l.taken BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM waiting w WHERE w.path=i.path) "
-                              f"AND NOT EXISTS ({beside}) ORDER BY l.taken DESC", (oldest, newest, *args))
-            for r in rows:
+                              f"AND NOT EXISTS ({beside}) ORDER BY l.taken DESC", (oldest, newest, *args)) if cfg["trash_empty"] else ()
+            # Un fichier à relire, encore récent ou restauré par l'utilisateur reste en place.
+            broken = db.execute(f"SELECT i.id,i.path FROM {LIGHT} l CROSS JOIN images i ON i.id=l.id "
+                                "WHERE l.trashed=0 AND l.kind='error' AND l.fav IS NOT 1 AND i.error IS NOT NULL AND i.model<>'' AND i.spared IS NOT 1 "
+                                "AND i.mtime<? AND NOT EXISTS (SELECT 1 FROM waiting w WHERE w.path=i.path)", (now - SETTLED,)) if cfg["trash_unreadable"] and not quick else ()
+            for r in chain(empty, broken):
                 if r["id"] in self._refused:
                     continue
                 root = self._locate(r["path"])[0]
@@ -1731,7 +1771,7 @@ class Library:
         spent = {False: [0, 0.0], True: [0, 0.0]}  # par type (vidéo ?) : nombre, durée
         left = {True: sum(map(self._is_video, todo))}
         left[False] = len(todo) - left[True]
-        # Lecture continue : 16 photos d'avance, pour que le réseau ne fasse pas attendre l'analyse.
+        # Lecture continue : quelques photos d'avance, pour que le réseau ne fasse pas attendre l'analyse.
         queue, waiting = deque(), deque(todo)
         with ThreadPoolExecutor(4) as pool:
             fresh = None
@@ -1765,7 +1805,8 @@ class Library:
                         self._set_waiting(new, self._known()[0])
                     self.state["total"] += len(new)
                     fresh, watched = None, time.time()
-                while len(queue) < 16 and waiting:
+                ahead = self.settings()["read_ahead"]
+                while len(queue) < ahead and waiting:
                     queue.append(pool.submit(self._prepare, waiting.popleft()))
                 if not queue:
                     break
@@ -2388,7 +2429,8 @@ class Library:
         def record(r, _):
             self._remember(r, None)  # la restauration annule la correction
             self._returned.add(r["id"])
-            self.db.execute("UPDATE images SET trashed_at=NULL,trash_path=NULL,override=CASE WHEN error IS NULL THEN 'keep' ELSE override END WHERE id=?", (r["id"],))
+            self.db.execute("UPDATE images SET trashed_at=NULL,trash_path=NULL,spared=error IS NOT NULL,"
+                            "override=CASE WHEN error IS NULL THEN 'keep' ELSE override END WHERE id=?", (r["id"],))
         for part in self._each("Restauration", ids):
             moved, failed = self._move(self._claim(part, True), plan, record)
             left |= {self._file(r["trash_path"]).parent for r in moved}

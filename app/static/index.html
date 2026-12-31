@@ -135,6 +135,7 @@
       <details class="group advanced"><summary>Réglages avancés</summary>
         <label class="opt"><span>Regrouper les rafales<small>Une photo presque identique à la précédente reprend son résultat. Si une petite zone a changé, seule cette zone est analysée.</small></span><input type="checkbox" class="switch" name="similar"></label>
         <label class="opt"><span>Durée d'une rafale<small>Écart maximal entre deux photos</small></span><span class="unit"><input type="number" name="similar_seconds" min="1" max="60" required> s</span></label>
+        <label class="opt"><span>Photos préparées d'avance<small>Moins de photos occupe moins de mémoire ; davantage aide si le partage réseau est lent</small></span><span class="unit"><input type="number" name="read_ahead" min="1" max="32" required> photos</span></label>
         <label class="opt"><span>Cœurs du processeur<small>Plus de cœurs accélère l'analyse, mais ralentit les autres services de la machine. 0 : valeur de la stack</small></span><span class="unit"><input type="number" name="threads" min="0" max="64" required> cœurs</span></label>
         <label class="opt"><span>Moteur de calcul<small>Le circuit graphique Intel demande l'image Docker « intel »</small></span><select name="engine"><option value="auto">Automatique (le plus rapide)</option><option value="cpu">Processeur</option><option value="intel">Circuit graphique Intel</option></select></label>
         <p class="note" id="engineInfo"></p>
@@ -143,8 +144,9 @@
     <div class="pane" data-name="Nettoyage" data-symbol="bin">
       <section class="group"><h3>Mise à la corbeille automatique</h3>
         <label class="opt"><span>Images où rien n'est détecté<small>Aucun sujet n'atteint 5 %, ou toutes les détections sont trop petites ou dans une zone à ignorer. Les images déjà analysées sont aussi concernées.</small></span><input type="checkbox" class="switch" name="trash_empty"></label>
+        <label class="opt"><span>Fichiers illisibles<small>Photos et vidéos que TriCam ne peut pas ouvrir, une heure après leur enregistrement. Ceux déjà présents sont aussi concernés.</small></span><input type="checkbox" class="switch" name="trash_unreadable"></label>
         <label class="opt"><span>Tous les faux positifs<small>Détections faibles comprises, après chaque analyse</small></span><input type="checkbox" class="switch" name="auto_trash"></label>
-        <p class="note">Ces images restent restaurables. Les images à vérifier, à conserver et vos favoris ne partent jamais d'office.</p>
+        <p class="note">Ces fichiers restent restaurables tant que la corbeille n'est pas vidée. Les images à vérifier, à conserver et vos favoris ne partent jamais d'office.</p>
       </section>
       <section class="group"><h3>Vider la corbeille</h3>
         <label class="opt"><span>Suppression définitive<small>Après ce délai, les fichiers ne sont plus récupérables. 0 : jamais</small></span><span class="unit"><input type="number" name="retention_days" min="0" max="3650" required> jours</span></label>

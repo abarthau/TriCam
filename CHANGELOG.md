@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 1.15.0
+
+- **Memory when idle**: five minutes after an analysis ends, TriCam unloads the detection model and gives its memory back to the machine. It reloads it by itself when needed. With live detection, the model stays loaded.
+- **Memory during analysis**: four photos are prepared ahead instead of sixteen. The number can be set in *Settings > Analysis > Advanced settings*.
+- **Unreadable files**: an option in *Settings > Clean-up* moves them to the trash by itself, one hour after they were saved. A file you restore does not go back there.
+- Running out of memory no longer makes an intact file look unreadable: it is read again at the next analysis.
+
 ## 1.14.2
 
 - **Disks**: TriCam read its whole database again every two minutes, and every five seconds during an analysis with a page open. On a NAS with hard disks, this also slowed down other applications. These reads now go through small indexes: 7 to 37 times less data read depending on the operation.

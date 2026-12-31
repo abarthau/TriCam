@@ -94,6 +94,7 @@ async def planned():
             asyncio.create_task(asyncio.to_thread(check_updates))
             updates.state["checked_at"] = time.time()  # évite un second lancement en parallèle
         minutes = cfg["scan_minutes"]
+        await asyncio.to_thread(library.rest, bool(lookout.watchers))
         state, now = library.state, time.time()
         last = state["finished_at"]
         if state["running"] or direct.watched() or await asyncio.to_thread(library.halted):
@@ -371,6 +372,8 @@ class Settings(BaseModel):
     scan_minutes: int = Field(ge=0, le=10080)
     auto_trash: bool
     trash_empty: bool = False
+    trash_unreadable: bool = False
+    read_ahead: int = Field(4, ge=1, le=32)
     retention_days: int = Field(ge=0, le=3650)
     update_check: bool = True
     theme: Literal["auto", "clair", "sombre", "sable", "lavande", "ocean", "braise", "contraste"] = "auto"

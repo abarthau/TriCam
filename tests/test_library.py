@@ -432,3 +432,81 @@ def test_minimum_size_reclassifies(lib, monkeypatch):
         lib.db.execute("DELETE FROM settings WHERE key IN ('min_size','sized')")
     lib.scan()
     assert kinds() == {far.name: "false", close.name: "keep"}
+
+
+def broken(lib, rel, age=2 * L.SETTLED):
+    p = lib.root / rel
+    p.write_bytes(b"\0" * 500)
+    os.utime(p, (time.time() - age,) * 2)
+    return p
+
+
+def test_unreadable_files_go_to_the_trash_if_asked(lib):
+    old, new, liked = broken(lib, "a.jpg"), broken(lib, "b.jpg", age=600), broken(lib, "c.jpg")
+    clip, empty = broken(lib, "A260105_080001_080010.mp4"), add(lib, "vide.jpg", 0, 2 * L.SETTLED)
+    lib.scan()
+    with lib.lock, lib.db:
+        lib.db.execute("UPDATE images SET fav=1 WHERE path='c.jpg'")
+    lib.tidy()
+    assert old.exists() and clip.exists()  # rien sans le réglage
+    lib.save_settings({"trash_unreadable": True})
+    lib.tidy()
+    assert not old.exists() and not clip.exists()
+    assert new.exists() and liked.exists() and empty.exists()  # récent, favori, image vide mais lisible
+    # Un fichier restauré ne repart pas, même relu entre-temps.
+    lib.restore([r["id"] for r in lib.db.execute("SELECT id FROM images WHERE path='a.jpg'")])
+    lib.tidy()
+    os.utime(old, (time.time() - 3 * L.SETTLED,) * 2)
+    lib.scan()
+    lib.tidy()
+    assert old.exists() and lib.db.execute("SELECT error FROM images WHERE path='a.jpg'").fetchone()[0]
+
+
+def test_lack_of_memory_condemns_no_file(lib, monkeypatch):
+    p = add(lib, "a.jpg", 230, 2 * L.SETTLED)
+    lib.save_settings({"trash_unreadable": True})
+    real = L.load_image
+
+    def full(_):
+        raise MemoryError
+    monkeypatch.setattr(L, "load_image", full)
+    lib.scan()
+    lib.tidy()
+    assert p.exists() and verdicts(lib) == {}
+    monkeypatch.setattr(L, "load_image", real)
+    lib.scan()
+    assert verdicts(lib) == {"a.jpg": "keep"}
+
+
+def test_model_leaves_the_memory_when_idle(lib, monkeypatch):
+    add(lib, "a.jpg", 230)
+    lib.scan()
+    assert lib._detector and not lib.rest()  # vient de servir
+    clock = time.monotonic
+    monkeypatch.setattr(L.time, "monotonic", lambda: clock() + L.IDLE + 1)
+    assert not lib.rest(busy=True) and lib._detector  # une caméra est surveillée
+    monkeypatch.setattr(L.time, "monotonic", lambda: clock() + 2 * L.IDLE + 2)
+    lib.state["running"] = True
+    assert not lib.rest() and lib._detector
+    lib.state["running"] = False
+    monkeypatch.setattr(L.time, "monotonic", lambda: clock() + 3 * L.IDLE + 3)
+    assert lib.rest() and lib._detector is None
+    add(lib, "b.jpg", 230)
+    lib.scan()  # rechargé à la demande
+    assert lib._detector and verdicts(lib)["b.jpg"] == "keep"
+
+
+def test_photos_prepared_ahead_follow_the_setting(lib, monkeypatch):
+    for n in range(12):
+        add(lib, f"{n}.jpg", 230)
+    lib.save_settings({"read_ahead": 2, "similar": False})
+    read, most, prepare, analyse = [], [], lib._prepare, FakeDetector.analyse
+    monkeypatch.setattr(lib, "_prepare", lambda item: read.append(1) or prepare(item))
+
+    def slow(self, *a, **k):
+        time.sleep(0.03)
+        most.append(len(read) - len(most))
+        return analyse(self, *a, **k)
+    monkeypatch.setattr(FakeDetector, "analyse", slow)
+    lib.scan()
+    assert len(most) == 12 and max(most) <= 3
