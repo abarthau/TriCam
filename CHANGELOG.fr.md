@@ -2,6 +2,10 @@
 
 # Versions
 
+## 1.14.1
+
+- **Mémoire** : l'analyse d'une longue vidéo agitée pouvait occuper plusieurs gigaoctets et ralentir tout le NAS, avec un conteneur signalé « unhealthy ». Elle se contente maintenant d'une centaine de mégaoctets, quelle que soit la durée.
+
 ## 1.14.0
 
 - **Caméras en direct** : un interrupteur par caméra dans *Réglages > Direct*. Désactivée, elle garde ses réglages, mais TriCam ne la contacte plus : ni image, ni orientation, ni détection.

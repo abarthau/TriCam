@@ -2,6 +2,10 @@
 
 # Changelog
 
+## 1.14.1
+
+- **Memory**: analysing a long video full of motion could take several gigabytes and slow down the whole NAS, with the container reported as "unhealthy". It now needs about a hundred megabytes, whatever the length.
+
 ## 1.14.0
 
 - **Live cameras**: a switch for each camera in *Settings > Live*. When off, it keeps its settings, but TriCam no longer contacts it: no picture, no steering, no detection.

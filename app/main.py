@@ -408,7 +408,7 @@ def resolve(sel: Selection, tabs):
 
 
 @app.get("/health")
-def health():
+async def health():  # répond même si toutes les autres demandes attendent le partage réseau
     return {"ok": True}
 
 

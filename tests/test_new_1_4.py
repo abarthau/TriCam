@@ -169,6 +169,35 @@ def test_camera_format(lib, ext, hevc):
         assert sum(1 for _ in box.decode(video=0)) == 15 and 2.5 < float(s.duration * s.time_base) < 3.5
 
 
+def test_long_video_does_not_fill_the_memory(lib, monkeypatch):
+    import weakref
+
+    from PIL import Image
+
+    from app import video
+    alive, most = [], []
+
+    def frames(path, **_):
+        for n in range(60):  # tout bouge sans cesse
+            im = Image.new("RGB", (640, 360), "black")
+            im.paste("white", (n * 37 % 400, 60, n * 37 % 400 + 200, 300))
+            alive[:] = [r for r in alive if r()] + [weakref.ref(im)]
+            most.append(len(alive))
+            yield n, im, (640, 360)
+    monkeypatch.setattr(video, "frames", frames)
+    seen = []
+
+    class Blind:
+        def analyse(self, im, deep, areas):
+            seen.append(deep)
+            return dict.fromkeys(("person", "vehicle", "animal"), 0.1), []
+    path = make_video(lib.root / "A260105_080000_080100.mp4", [0] * 5) or lib.root / "A260105_080000_080100.mp4"
+    st = path.stat()
+    got = lib._analyse_video((path.name, st.st_size, st.st_mtime), Blind(), lib.settings())
+    assert not got["error"] and len(seen) > 50 and seen.count(True) == 3
+    assert max(most) <= 8
+
+
 def test_video_without_subject_and_broken_video(lib):
     make_video(lib.root / "A260105_080000_080002.mp4", [0] * 10)
     empty = lib.root / "A260105_090000_999999.264"

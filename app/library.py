@@ -1327,11 +1327,13 @@ class Library:
                     areas = self._areas(base, self._title(base, similar.title(im))) if self.zones() else zones.Rules([], cfg["min_size"])
                 consider(at, im, *detector.analyse(im, CHECK if cfg["deep"] else False, areas))
                 moving.append(((area[2] - area[0]) * (area[3] - area[1]) if area else 0, at, im))
+                # Trois images au plus restent en mémoire : une longue vidéo agitée en remplirait plusieurs gigaoctets.
+                moving = sorted(moving, key=lambda m: -m[0])[:3]
                 if best[0] >= max(0.7, *(high for _, high in self.limits(cfg).values())):  # sujet certain : inutile de lire la suite
                     break
             # Rien de sûr : zoom sur les trois moments où l'image change le plus.
             if best and cfg["deep"] and best[0] < 0.5:
-                for _, at, im in sorted(moving, key=lambda m: -m[0])[:3]:
+                for _, at, im in moving:
                     consider(at, im, *detector.analyse(im, True, areas))
                     if self.stop_event.is_set():
                         return {**got, "error": None}
