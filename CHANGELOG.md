@@ -7,6 +7,7 @@
 - **Memory when idle**: five minutes after an analysis ends, TriCam unloads the detection model and gives its memory back to the machine. It reloads it by itself when needed. With live detection, the model stays loaded.
 - **Memory during analysis**: four photos are prepared ahead instead of sixteen. The number can be set in *Settings > Analysis > Advanced settings*.
 - **Unreadable files**: an option in *Settings > Clean-up* moves them to the trash by itself, one hour after they were saved. A file you restore does not go back there.
+- In **To keep**, the coloured button is now *Archive* instead of *Move to trash*.
 - Running out of memory no longer makes an intact file look unreadable: it is read again at the next analysis.
 
 ## 1.14.2

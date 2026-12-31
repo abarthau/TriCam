@@ -371,11 +371,11 @@ function renderActions() {
       if (tab === 'error') { /* rien à classer dans un fichier illisible */ }
       else if (tab === 'favorite') a.push(button(T('Retirer des favoris ({n})', {n: ids.length}), () => run('favorite', {ids, value: false}, T('Retrait des favoris')), '', 'star', T('Enlever l\'étoile de ces images')))
       else a.push(button(T('Favoris ({n})', {n: ids.length}), () => run('favorite', {ids}, T('Ajout aux favoris')), '', 'star', T('Marquer ces images d\'une étoile')))
-      if (tab === 'keep') a.push(button(T('Archiver ({n})', {n: ids.length}), () => run('archive', {ids}, T('Archivage')), '', 'archive', T('Ranger ces images dans les archives, sans déplacer les fichiers')))
+      if (tab === 'keep') a.push(button(T('Archiver ({n})', {n: ids.length}), () => run('archive', {ids}, T('Archivage')), 'primary', 'archive', T('Ranger ces images dans les archives, sans déplacer les fichiers')))
       if (tab === 'archive') a.push(button(T('Remettre dans « À conserver » ({n})', {n: ids.length}), () => run('archive', {ids, value: false}, T('Sortie des archives')), '', 'undo', T('Sortir ces images des archives')))
       else if (tab !== 'keep' && tab !== 'error') a.push(button(T('À conserver ({n})', {n: ids.length}), () => mark(ids, 'keep'), '', 'check', T('Classer ces images « à conserver ». Aide aussi à ajuster les seuils')))
       if (tab !== 'false' && tab !== 'archive' && tab !== 'error') a.push(button(T('Faux positif ({n})', {n: ids.length}), () => mark(ids, 'false'), '', 'leaf', T('Classer ces images en faux positifs, sans les déplacer')))
-      a.push(button(T('Mettre à la corbeille ({n})', {n: ids.length}), () => run('trash', {ids}, T('Mise à la corbeille')), 'primary', 'bin', T('Les images restent récupérables depuis la corbeille')))
+      a.push(button(T('Mettre à la corbeille ({n})', {n: ids.length}), () => run('trash', {ids}, T('Mise à la corbeille')), tab === 'keep' ? '' : 'primary', 'bin', T('Les images restent récupérables depuis la corbeille')))
     }
   } else if (total) {
     // L'action porte sur la liste affichée : ce qui est arrivé depuis reste en place.
@@ -443,7 +443,7 @@ function show(n) {
   const act = it.media === 'video' && !it.error ? [button(T('Lire la vidéo (Espace)'), () => playVideo(it), '', 'play', T('Lecture et pause'))] : []
   if (tab === 'trash') act.push(button(T('Restaurer (G)'), () => decide('restore'), 'primary', 'undo', T('Remettre cette image à sa place')))
   else if (tab !== 'error') act.push(starButton(it, true), ...(tab === 'archive' ? [button(T('Remettre dans « À conserver » (G)'), () => decide('unarchive'), '', 'undo', T('Sortir cette image des archives'))]
-    : [button(T('À conserver (G)'), () => decide('keep'), '', 'check', T('Garder cette image et passer à la suivante'))]), ...(tab === 'keep' ? [button(T('Archiver (A)'), () => decide('archive'), '', 'archive', T('Ranger cette image et passer à la suivante'))] : []), button(T('Corbeille (Suppr)'), () => decide('trash'), 'primary', 'bin', T('Écarter cette image et passer à la suivante')),
+    : [button(T('À conserver (G)'), () => decide('keep'), '', 'check', T('Garder cette image et passer à la suivante'))]), ...(tab === 'keep' ? [button(T('Archiver (A)'), () => decide('archive'), 'primary', 'archive', T('Ranger cette image et passer à la suivante'))] : []), button(T('Corbeille (Suppr)'), () => decide('trash'), tab === 'keep' ? '' : 'primary', 'bin', T('Écarter cette image et passer à la suivante')),
     ...!isAdmin() ? [] : [button(T('Ignorer cet endroit…'), () => openZones(it.camera, it, it.boxes.find(b => !b[6] && b[1] >= .15)), '', 'mask', T('Ne plus compter les détections à cet endroit pour cette caméra'))])
   else act.push(button(T('Corbeille (Suppr)'), () => decide('trash'), 'primary', 'bin', T('Écarter ce fichier et passer au suivant')))
   $('vActions').replaceChildren(...act)
