@@ -24,7 +24,7 @@ from urllib.parse import urlsplit
 import numpy as np
 from PIL import Image
 
-from . import live, learning, notify, onvif, similar, system, video, zones
+from . import beauty, learning, live, notify, onvif, similar, system, video, zones
 from .detector import CHECK, DOUBT, MODELS, SURE, Detector, load_image
 
 log = logging.getLogger("tricam")
@@ -142,6 +142,7 @@ REASONS = {errno.EACCES: "accès refusé", errno.EPERM: "accès refusé", errno.
            errno.ENOTDIR: "corbeille inaccessible"}
 # Personnes visibles en même temps sur l'image, ou sur l'image la plus peuplée d'une vidéo ; NULL : pas encore compté.
 SEVERAL = "id IN (SELECT id FROM images INDEXED BY with_people WHERE people>1)"
+UNJUDGED = "beauty IS NULL AND error IS NULL AND (person>=0.6 OR animal>=0.6)"
 SUBJECT_BITS = {"person": 1, "vehicle": 2, "animal": 4}
 # source : caméra reconnue d'après le nom du fichier, la taille de l'image et le nom incrusté.
 # camera : nom affiché ; plusieurs sources peuvent porter le même.
@@ -153,6 +154,8 @@ ADDED = {"source": "TEXT", "title": "INTEGER", "same_as": "INTEGER", "media": "T
          "look": "BLOB", "batch": "INTEGER", "leader": "INTEGER",
          "spared": "INTEGER",  # 1 : fichier illisible sorti de la corbeille, à y laisser revenir seulement à la main
          "people": "INTEGER",
+         "beauty": "REAL",  # note de beauty.py ; NULL : pas encore notée
+         "declined": "INTEGER",  # 1 : à ne plus proposer en favori
          "fav": "INTEGER"}  # 1 : favori ; le classement « archive » est une valeur de `override`
 INDEXES = """
 DROP INDEX IF EXISTS by_list;
@@ -172,6 +175,8 @@ CREATE INDEX IF NOT EXISTS without_batch ON images(taken) WHERE batch IS NULL AN
 CREATE INDEX IF NOT EXISTS by_fav ON images(taken) WHERE fav=1;
 CREATE INDEX IF NOT EXISTS with_people ON images(people) WHERE people>1;
 CREATE INDEX IF NOT EXISTS uncounted ON images(camera) WHERE people IS NULL AND person>=0.3;
+CREATE INDEX IF NOT EXISTS with_beauty ON images(beauty) WHERE beauty>=0.45;
+CREATE INDEX IF NOT EXISTS unjudged ON images(taken) WHERE beauty IS NULL AND error IS NULL AND (person>=0.6 OR animal>=0.6);
 CREATE INDEX IF NOT EXISTS by_folder ON images(folder);
 CREATE INDEX IF NOT EXISTS by_source ON images(source, title);
 """
@@ -286,6 +291,7 @@ class Library:
         self._mp4_lock = threading.Lock()
         self._scanner, self._waited = None, 0.0  # fil de l'analyse, et temps passé à attendre la fin du direct
         self._thumbing = threading.Semaphore(3)  # vignettes refaites en même temps, sans occuper tout le partage
+        self._unreadable = set()  # vignettes que la notation des suggestions n'a pas pu lire
         self._recover()
         if self.db.execute("SELECT 1 FROM images INDEXED BY uncounted WHERE people IS NULL AND person>=0.3 LIMIT 1").fetchone():
             self._teacher.submit(self._count_people)
@@ -553,6 +559,7 @@ class Library:
                     if not r["trashed_at"] and not r["override"] and top[1] < top[0] and (r["media"] == "video" or top[0] >= 0.5 > top[1]):
                         again.append(r)
             self.db.executemany("UPDATE images SET people=? WHERE id=?", crowds)
+            self.db.execute("UPDATE images SET beauty=NULL WHERE camera=? AND beauty IS NOT NULL", (camera,))  # notée de nouveau à la demande
             self.db.executemany("UPDATE images SET person=?,vehicle=?,animal=? WHERE id=?", [c[:4] for c in changes])
             self.db.executemany("UPDATE feedback SET person=?,vehicle=?,animal=? WHERE path=?", [(*c[:3], c[4]) for c in changes])
             self._read_again(again)
@@ -1473,9 +1480,10 @@ class Library:
         im = got["im"]
         base = f"{prefix} · {got['full'][0]}×{got['full'][1]}" if im else prefix
         scores, boxes, marks = got.get("scores", {}), got.get("boxes", []), None
-        look = batch = leader = None
+        look = batch = leader = note = None
         if im:
             im.thumbnail((400, 300))
+            note = beauty.judge(im, boxes, self._areas(base, got.get("title")))
             marks = learning.marks(im, boxes) if boxes else None
             look = similar.look(im)
         with self.lock, self.db:
@@ -1488,7 +1496,7 @@ class Library:
                    "size": size, "mtime": mtime, "model": model, **{g: scores.get(g) for g in GROUP_COLUMNS},
                    "boxes": json.dumps(boxes), "marks": marks, "hints": self._hints(camera, boxes, marks), "error": got["error"] or None, "title": got.get("title"),
                    "same_as": got.get("same_as"), "media": "video" if self._is_video(got["item"]) else "image",
-                   "duration": got.get("duration"), "moment": got.get("moment"), "people": got.get("people"), "verdict": "pending",
+                   "duration": got.get("duration"), "moment": got.get("moment"), "people": got.get("people"), "beauty": note, "verdict": "pending",
                    "look": look, "batch": batch, "leader": 1 if leader else None}
             image_id = self.db.execute(
                 f"""INSERT INTO images({','.join(row)}) VALUES({','.join('?' * len(row))}) ON CONFLICT(path) DO UPDATE SET
@@ -1970,6 +1978,9 @@ class Library:
         clauses, args = ["trashed=1" if tab == "trash" else "trashed=0"], []
         if tab == "favorite":
             clauses.append("fav=1")
+        elif tab == "suggest":  # candidates ; _best choisit parmi elles
+            clauses.append("kind IN ('keep','archive') AND fav IS NOT 1 AND id IN "
+                           "(SELECT id FROM images INDEXED BY with_beauty WHERE beauty>=0.45 AND declined IS NULL)")
         elif tab != "trash":
             clauses.append("kind=?")
             args.append(tab)
@@ -2078,9 +2089,13 @@ class Library:
         where, args = self._visible(*self._where(tab, camera, folder, media, subject))
         if batch is not None:
             where, args = where + " AND batch=?", [*args, batch]
+        grouped = grouped and tab != "suggest"
         groups, members, token, db = None, {}, None, self._reader()
         try:
             db.execute("BEGIN")  # tout ce qui suit voit la même version de la base
+            best = self._best(db, where, args) if tab == "suggest" else None
+            if best is not None:
+                where, args = "id IN (SELECT value FROM json_each(?))", [json.dumps(best)]
             count, size = db.execute(f"SELECT COUNT(*),COALESCE(SUM(size),0) FROM {LIGHT} WHERE {where}", args).fetchone()
             favorites = db.execute(f"SELECT COUNT(*) FROM images INDEXED BY by_fav WHERE {where} AND fav=1", args).fetchone()[0]
             chosen, chosen_args = f"SELECT id FROM images WHERE {where} ORDER BY taken DESC,id DESC LIMIT ? OFFSET ?", (*args, limit, offset)
@@ -2096,6 +2111,8 @@ class Library:
                 media,duration,moment,same_as,hints,batch,kind,COALESCE(fav,0) fav,subjects,people,model
                 FROM images WHERE id IN ({chosen})
                 ORDER BY taken DESC,id DESC""", chosen_args).fetchall()
+            if best is not None:
+                rows.sort(key=lambda r: best.index(r["id"]))  # les plus belles d'abord
             cfg = self.settings()
             held = {r["id"]: self._held(db, cfg, r) for r in rows if r["kind"] == "false" and not r["trashed_at"]}
             if offset == 0 and batch is None and tab in ("false", "review", "keep", "archive", "trash", "error"):
@@ -2113,7 +2130,74 @@ class Library:
         items = [{**dict(r), "boxes": boxes(r), **({"ids": members[r["id"]]} if len(members.get(r["id"], ())) > 1 else {}),
                   **({"held": held[r["id"]]} if r["id"] in held else {})} for r in rows]
         return {"count": count, "bytes": size, "favorites": favorites, "list": token, "items": items, "groups": groups,
-                "ungrouped": self.group_older() if grouped else 0}
+                "ungrouped": self.group_older() if grouped else 0, "unjudged": self._judge_older() if tab == "suggest" else 0}
+
+    # ---------- suggestions de favoris ----------
+    SUGGESTED, APART = 60, 600  # nombre proposé à la fois ; secondes entre deux suggestions d'une caméra
+
+    def _best(self, db, where, args):
+        """Les plus belles images d'abord, une seule par scène, et aucune d'une scène qui a déjà un favori."""
+        known = [(r["batch"], r["camera"], r["taken"]) for r in db.execute("SELECT batch,camera,taken FROM images WHERE fav=1")]
+        batches, times, best = {b for b, _, _ in known if b is not None}, {}, []
+        for _, camera, taken in known:
+            times.setdefault(camera, []).append(taken)
+        for r in db.execute(f"SELECT id,batch,camera,taken FROM images WHERE {where} ORDER BY beauty DESC,id DESC", args):
+            near = times.setdefault(r["camera"], [])
+            if r["batch"] in batches or any(abs(t - r["taken"]) < self.APART for t in near):
+                continue
+            best.append(r["id"])
+            near.append(r["taken"])
+            if r["batch"] is not None:
+                batches.add(r["batch"])
+            if len(best) == self.SUGGESTED:
+                break
+        return best
+
+    _judging = False
+
+    def _judge_older(self):
+        """Lance, si besoin, la notation des images analysées par une version plus ancienne. Renvoie le nombre restant."""
+        with self._read() as db:
+            left = db.execute(f"SELECT COUNT(*) FROM images INDEXED BY unjudged WHERE {UNJUDGED}").fetchone()[0] - len(self._unreadable)
+        if left > 0 and not self._judging and not self._closing:
+            self._judging = True
+            self._teacher.submit(self._judge)
+        return max(0, left)
+
+    def _judge(self):
+        """Note un lot d'images d'après leur vignette, puis rend la main aux autres tâches avant le lot suivant."""
+        more = False
+        try:
+            with self._read() as db:
+                rows = db.execute(f"""SELECT id,camera,boxes FROM images INDEXED BY unjudged WHERE {UNJUDGED}
+                    AND id NOT IN (SELECT value FROM json_each(?)) ORDER BY taken DESC LIMIT 50""", (json.dumps(list(self._unreadable)),)).fetchall()
+            small, areas, notes = self.settings()["min_size"], self.zones(), []
+            for r in rows:
+                if self._closing:
+                    return
+                try:
+                    with Image.open(self.thumbnail(r["id"])) as im:
+                        notes.append((beauty.judge(im, json.loads(r["boxes"]), zones.Rules(areas.get(r["camera"], []), small)), r["id"]))
+                except OSError:  # vignette absente et partage muet : nouvel essai au prochain démarrage
+                    self._unreadable.add(r["id"])
+            with self.lock, self.db:
+                self.db.executemany("UPDATE images SET beauty=? WHERE id=?", notes)
+            more = bool(rows) and not self._closing
+        except Exception:
+            log.exception("Suggestions interrompues")
+        finally:
+            self._judging = more
+            if more:
+                try:
+                    self._teacher.submit(self._judge)
+                except RuntimeError:  # TriCam s'arrête
+                    self._judging = False
+
+    def decline(self, ids, value=True):
+        """Ces images ne seront plus proposées en favori."""
+        with self.lock, self.db:
+            self.db.executemany("UPDATE images SET declined=? WHERE id=?", [(1 if value else None, i) for i in ids])
+        return {"done": len(ids)}
 
     def stats(self):
         cfg = self.settings()

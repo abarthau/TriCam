@@ -61,6 +61,8 @@ Clicking an image selects it. For a range, hold the mouse button down and drag t
 | E | Edit |
 | P | Share |
 
+In a list, the keys act on the **selected** images: Delete, A, G and F as above, X to classify as false positive. Ctrl + A selects all the images shown, Esc clears the selection. A key does nothing if the tab does not offer the matching button.
+
 The `?` key opens the help, with these shortcuts and other tips.
 
 Images leave the list as soon as you click, and the files are moved just after. A message tells you when it is done. If a move fails, the image comes back to the list. If TriCam stops before the end, the remaining images stay where they are.
@@ -93,6 +95,15 @@ Over HTTP, pressing and holding the image on a phone, or right-clicking on a com
 **Archive** files images away from *To keep*, so that only new ones remain there. The files do not move on the share, and statistics still count these images. **Move back to "To keep"**, in the *Archive* tab, does the reverse.
 
 **The star** on an image adds it to your favourites, whatever its list. A favourite is never moved to the trash automatically, nor by **Move all to trash**. If you select one yourself, TriCam asks for confirmation.
+
+### Favourite suggestions
+
+In *Favourites*, **Suggestions** shows up to 60 good images of a person or an animal, best first. Give a star to those you like; the cross, or the N key in the viewer, removes an image from the suggestions without moving it.
+
+- TriCam prefers a subject that is sharp, large enough, whole and well lit. It does not judge expression or gaze: a person seen from behind can be suggested.
+- An image where a vehicle is visible is never suggested, and a scene appears only once.
+- A video is judged on its most telling frame.
+- The first time, images already analysed are rated from their thumbnail: a few minutes for several thousand images.
 
 ## Group similar images
 

@@ -32,7 +32,7 @@ lookout = watch.Guard(library)
 direct = live.Live(library.settings, lookout.view)
 library.watched = direct.watched  # l'analyse laisse le réseau aux caméras regardées
 
-Tab = Literal["false", "review", "keep", "archive", "favorite", "error", "trash"]
+Tab = Literal["false", "review", "keep", "archive", "favorite", "suggest", "error", "trash"]
 Subject = Literal["person", "people", "vehicle", "animal", "none"]
 
 
@@ -246,7 +246,7 @@ logging.getLogger("uvicorn.access").addFilter(HideKey())
 # La page de connexion et ce qu'il lui faut pour s'afficher. Tout le reste demande un compte.
 PUBLIC = ("/health", *ICONS, *REMOTE, "/api/login", "/login.js", "/theme.js", "/en.js", "/ui.js", "/style.css", "/themes.css")
 # Ce qu'un compte « utilisateur » peut faire en plus de regarder : trier, lancer l'analyse, orienter une caméra, gérer son profil.
-ALLOWED = re.compile(r"/api/(override|trash|archive|favorite|restore|scan|scan/stop|period/scan|share/[^/]+/\d+"
+ALLOWED = re.compile(r"/api/(override|trash|archive|favorite|decline|restore|scan|scan/stop|period/scan|share/[^/]+/\d+"
                      r"|live/[^/]+/(move|stop|presets)|me|me/password|me/photo|logout)")
 ADMIN_ONLY = re.compile(r"/api/(accounts|folders|remote-key|backup|system|restart|health)\b")
 
@@ -880,6 +880,11 @@ def trash(sel: Selection):
 @app.post("/api/archive")
 def archive(body: Archive):
     return library.archive(resolve(body, ("keep",) if body.value else ("archive",)), body.value)
+
+
+@app.post("/api/decline")
+def decline(body: Favorite):
+    return library.decline(body.ids, body.value)
 
 
 @app.post("/api/favorite")

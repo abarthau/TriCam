@@ -2,8 +2,10 @@
 
 # Changelog
 
-## 1.16.1
+## 1.17.0
 
+- **Favourite suggestions**: from the *Favourites* tab, TriCam suggests the best images of a person or an animal among *To keep* and *Archive*. It looks at framing, sharpness and light, leaves out images with a vehicle and shows only one image per scene. Everything is computed locally, and nobody is recognised.
+- **Keyboard shortcuts in lists**: select images, then press Delete, A, G, F or X to move them to the trash, archive them, keep them, add them to favourites or classify them as false positives. Ctrl + A selects all, Esc cancels.
 - **Videos**: they start by themselves when you open them full size, or when you move to the next one. The detected image stays on screen in the meantime.
 
 ## 1.16.0

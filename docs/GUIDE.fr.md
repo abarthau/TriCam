@@ -61,6 +61,8 @@ Un clic sur une image la sélectionne. Pour une série, gardez le bouton de la s
 | E | Retoucher |
 | P | Partager |
 
+Dans une liste, les touches agissent sur les images **sélectionnées** : Suppr, A, G et F comme ci-dessus, X pour classer en faux positif. Ctrl + A sélectionne toutes les images affichées, Échap annule la sélection. Une touche ne fait rien si l'onglet ne propose pas le bouton correspondant.
+
 La touche `?` ouvre l'aide, avec ces raccourcis et d'autres astuces.
 
 Les images quittent la liste dès le clic, et les fichiers sont déplacés juste après. Un message annonce la fin. Si un déplacement échoue, l'image revient dans la liste. Si TriCam s'arrête avant la fin, les images restantes ne bougent pas.
@@ -93,6 +95,15 @@ En HTTP, un appui long sur l'image depuis un téléphone, ou un clic droit sur u
 **Archiver** range des images hors de *À conserver*, pour n'y laisser que les nouvelles. Les fichiers ne bougent pas sur le partage, et les statistiques comptent toujours ces images. **Remettre dans « À conserver »**, dans l'onglet *Archives*, fait l'inverse.
 
 **L'étoile** d'une image l'ajoute aux favoris, où qu'elle soit classée. Un favori ne part jamais à la corbeille automatiquement, ni avec **Tout mettre à la corbeille**. Si vous le sélectionnez vous-même, TriCam demande confirmation.
+
+### Suggestions de favoris
+
+Dans *Favoris*, **Suggestions** montre jusqu'à 60 belles images d'une personne ou d'un animal, les meilleures d'abord. Mettez une étoile à celles qui vous plaisent ; la croix, ou la touche N dans la visionneuse, écarte une image des suggestions sans la déplacer.
+
+- TriCam préfère un sujet net, assez grand, entier et bien éclairé. Il ne juge ni l'expression ni le regard : une personne de dos peut être proposée.
+- Une image où un véhicule est visible n'est jamais proposée, et une scène n'apparaît qu'une fois.
+- Une vidéo est jugée sur son image la plus parlante.
+- La première fois, les images déjà analysées sont notées d'après leur vignette : quelques minutes pour plusieurs milliers d'images.
 
 ## Regrouper les images semblables
 

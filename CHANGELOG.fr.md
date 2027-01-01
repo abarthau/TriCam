@@ -2,8 +2,10 @@
 
 # Versions
 
-## 1.16.1
+## 1.17.0
 
+- **Suggestions de favoris** : depuis l'onglet *Favoris*, TriCam propose les plus belles images d'une personne ou d'un animal parmi *À conserver* et *Archives*. Il regarde le cadrage, la netteté et la lumière, écarte les images avec un véhicule et ne montre qu'une image par scène. Tout se calcule sur place, sans reconnaître personne.
+- **Raccourcis clavier dans les listes** : sélectionnez des images, puis Suppr, A, G, F ou X pour les mettre à la corbeille, les archiver, les garder, les ajouter aux favoris ou les classer en faux positifs. Ctrl + A sélectionne tout, Échap annule.
 - **Vidéos** : elles démarrent toutes seules quand vous les ouvrez en grand, ou quand vous passez à la suivante. L'image repérée reste affichée en attendant.
 
 ## 1.16.0

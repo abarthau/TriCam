@@ -11,6 +11,7 @@ const TABS = [
   ['live', T('Direct'), '', 'camera', T('Vos caméras réseau en direct')],
   ['timeline', T('Frise'), '', 'timeline', T('Enregistrements par date, analysés ou en attente')],
   ['journal', T('Journal'), '', 'book', T('Analyses, suppressions, alertes et réglages, du plus récent au plus ancien')],
+  ['suggest', T('Suggestions'), T("Belles images d'une personne ou d'un animal, prises dans « À conserver » et « Archives », les meilleures d'abord. Une étoile les ajoute à vos favoris."), 'star', ''],
   ['error', T('Illisibles'), T("Fichiers vides, coupés ou abîmés. TriCam ne les déplace jamais de lui-même : à vous de les mettre à la corbeille."), 'warning', T("Fichiers que TriCam n'a pas pu lire")],
 ]
 const NAMES = {person: T('personne'), vehicle: T('véhicule'), animal: T('animal')}
@@ -45,7 +46,13 @@ function toast(text) {
 const guard = fn => async (...a) => { try { return await fn(...a) } catch (e) { toast(e.message) } }
 function el(tag, props = {}, ...kids) { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n }
 const face = (b, symbol, text) => { b.replaceChildren(...(symbol ? [icon(symbol)] : []), text); return b }
-const button = (text, onclick, cls = '', symbol, tip) => tipped(face(el('button', {onclick: guard(onclick), className: cls}), symbol, text), tip)
+// key : touche qui vaut un clic, quand des images sont sélectionnées dans une liste.
+const KEYS = {Delete: T('Suppr'), Escape: T('Échap')}
+const button = (text, onclick, cls = '', symbol, tip, key) => {
+  const b = tipped(face(el('button', {onclick: guard(onclick), className: cls}), symbol, text), key ? `${tip} (${T('touche {key}', {key: KEYS[key] || key.toUpperCase()})})` : tip)
+  if (key) { b.dataset.key = key; b.setAttribute('aria-keyshortcuts', key) }
+  return b
+}
 
 function ask(title, text, ok, danger, symbol = 'bin') {
   $('cTitle').textContent = title; $('cText').textContent = text; face($('cOk'), symbol, ok)
@@ -63,7 +70,7 @@ const idsOf = i => i.ids || [i.id]
 const loaded = () => items.filter(i => !i.inside).length
 
 function summary() {
-  $('summary').textContent = plural(listed.count) + (listed.bytes === null ? '' : `, ${bytes(listed.bytes)}`) + (listed.groups === null ? '' : `, ${P(total, '{n} groupe', '{n} groupes')}`) + (listed.ungrouped ? ` (${T('regroupement en cours, reste {n}', {n: plural(listed.ungrouped)})})` : '')
+  $('summary').textContent = plural(listed.count) + (listed.bytes === null ? '' : `, ${bytes(listed.bytes)}`) + (listed.groups === null ? '' : `, ${P(total, '{n} groupe', '{n} groupes')}`) + (listed.ungrouped ? ` (${T('regroupement en cours, reste {n}', {n: plural(listed.ungrouped)})})` : '') + (listed.unjudged ? ` (${T('recherche en cours, reste {n}', {n: plural(listed.unjudged)})})` : '')
 }
 
 // auto : rafraîchissement automatique, qui ne demande pas à l'analyse de laisser la place.
@@ -75,14 +82,14 @@ async function load(append = false, auto = false, size = PAGE) {
   const r = await api('images?' + new URLSearchParams({tab, offset: append ? loaded() : 0, limit: size, ...filters(), ...($('grouped').checked && {grouped: true}), ...(auto && {auto: 1})}))
   if (mine !== request || $('gallery').hidden) return
   if (!append) { items = []; selected.clear(); lastPick = null; listed = {list: r.list, favorites: r.favorites} }
-  Object.assign(listed, {count: r.count, bytes: r.bytes, groups: r.groups, ungrouped: r.ungrouped})
+  Object.assign(listed, {count: r.count, bytes: r.bytes, groups: r.groups, ungrouped: r.ungrouped, unjudged: r.unjudged})
   const known = new Set(items.map(i => i.id)), from = append ? items.length : 0
   items.push(...r.items.filter(i => !known.has(i.id)))
   total = r.groups ?? r.count
   summary()
   from ? draw(from) : render()  // la suite s'ajoute sans redessiner ce qui est déjà là
   clearTimeout(groupTimer)
-  if (r.ungrouped) groupTimer = setTimeout(guard(async () => { if (mine === request && idle()) await load(false, true) }), 5000) // les groupes se forment peu à peu
+  if (r.ungrouped || r.unjudged) groupTimer = setTimeout(guard(async () => { if (mine === request && idle()) await load(false, true) }), 5000) // les groupes se forment peu à peu
 }
 
 function why(i) {
@@ -207,6 +214,7 @@ function fillCard(card) {
   card.append(open, tipped(el('label', {className: 'pick'}, box), T('Sélectionner. Pour une série : clic maintenu et glissé, ou Maj + clic')),
     ...(starred() ? [starButton(it)] : []),
     ...(clickSelects ? [button(T('Agrandir'), () => show(n), 'zoom', 'zoom', T('Voir en grand'))] : []),
+    ...(tab === 'suggest' ? [button('', () => decline([it.id]), 'zoom', 'cross', T('Ne plus proposer'))] : []),
     ...(it.media === 'video' ? [el('span', {className: 'badge', textContent: `▶ ${Math.max(1, Math.round(it.duration || 0))} s`})] : []),
     el('div', {className: 'meta'}, el('div', {textContent: when(it)}), el('div', {className: 'why', textContent: why(it)}), ...(it.held && HELD[it.held[0]][0] ? [tipped(el('div', {className: 'held', textContent: HELD[it.held[0]][0]}), heldText(it))] : []), ...(it.ids ? [button(P(it.ids.length, '{n} image', '{n} images'), () => unfold(it), 'fold', 'stack', T('Voir toutes les images de ce groupe'))] : it.first ? [button(T('Replier'), () => fold(it), 'fold', 'up', T('Revenir à une seule vignette pour ce groupe'))] : [])))
 }
@@ -226,7 +234,8 @@ function draw(from) {
   items.slice(from).forEach((it, k) => {
     const n = from + k
     // Un groupe déplié reste entier sous le jour de sa première image.
-    if ($('moments').checked) {
+    if (tab === 'suggest') { /* de la plus belle à la moins belle : pas de dates */ }
+    else if ($('moments').checked) {
       if (!days.length || apart(days.at(-1), it)) { g.append(dayHead('', `${tab} ${it.taken}`, true)); Object.assign(days.at(-1), {from: n, title: dayTitle(it), newest: it.taken, photos: 0, videos: 0}) }
       const d = days.at(-1)
       d.to = n + 1; d.oldest = it.taken; d[it.media === 'video' ? 'videos' : 'photos']++
@@ -399,7 +408,9 @@ async function drop(ids) {
   // Ce qui suit reste sous les yeux, même si les places vides au-dessus n'ont pas exactement la bonne hauteur.
   if (mark) scrollBy(0, cards[items.indexOf(mark.item)].getBoundingClientRect().top - mark.top)
 }
-async function run(url, body, verb) {
+let acting = false // une action à la fois : une touche pressée deux fois ne doit pas s'appliquer à la suite
+async function run(...a) { acting = true; try { await act(...a) } finally { acting = false } }
+async function act(url, body, verb) {
   if (['trash', 'restore', 'purge'].includes(url)) {
     const r = await send(url, {...body, background: true})
     if (!r) return
@@ -424,25 +435,29 @@ const mark = async (ids, value) => {
 }
 const PURGE_TEXT = T('Les fichiers seront supprimés définitivement. Cette action est irréversible.')
 
+const decline = async ids => { await api('decline', 'POST', {ids}); await drop(ids) }
 function renderActions() {
   const ids = [...selected], a = [], shown = items.flatMap(idsOf)
   if (shown.some(i => !selected.has(i))) a.push(button(T('Tout sélectionner ({n})', {n: nf.format(new Set(shown).size)}), () => { for (const i of shown) selected.add(i); render() }, '', 'check', loaded() < total ? T('Sélectionner les images affichées. « Afficher la suite » en ajoute d\'autres') : T('Sélectionner toutes les images affichées')))
   if (ids.length) {
-    a.push(button(T('Désélectionner'), () => { selected.clear(); render() }, '', 'cross', T('Annuler la sélection')))
+    a.push(button(T('Désélectionner'), () => { selected.clear(); render() }, '', 'cross', T('Annuler la sélection'), 'Escape'))
     if (tab === 'trash') {
-      a.push(button(T('Restaurer ({n})', {n: ids.length}), () => run('restore', {ids}, T('Restauration')), 'primary', 'undo', T('Remettre ces images à leur place, classées « à conserver »')))
+      a.push(button(T('Restaurer ({n})', {n: ids.length}), () => run('restore', {ids}, T('Restauration')), 'primary', 'undo', T('Remettre ces images à leur place, classées « à conserver »'), 'g'))
       if (isAdmin()) a.push(button(T('Supprimer définitivement ({n})', {n: ids.length}), async () => await ask(T('Supprimer {n} ?', {n: plural(ids.length)}), PURGE_TEXT, T('Supprimer définitivement'), true) && run('purge', {ids}, T('Suppression définitive')), 'danger', 'bin', T('Libère l\'espace. Irréversible')))
     } else {
+      if (tab === 'suggest') return $('actions').replaceChildren(...a, button(T('Favoris ({n})', {n: ids.length}), () => run('favorite', {ids}, T('Ajout aux favoris')), 'primary', 'star', T('Marquer ces images d\'une étoile'), 'f'), button(T('Ne plus proposer ({n})', {n: ids.length}), () => decline(ids), '', 'cross', T('Elles restent à leur place'), 'n'))
       if (tab === 'error') { /* rien à classer dans un fichier illisible */ }
-      else if (tab === 'favorite') a.push(button(T('Retirer des favoris ({n})', {n: ids.length}), () => run('favorite', {ids, value: false}, T('Retrait des favoris')), '', 'star', T('Enlever l\'étoile de ces images')))
-      else a.push(button(T('Favoris ({n})', {n: ids.length}), () => run('favorite', {ids}, T('Ajout aux favoris')), '', 'star', T('Marquer ces images d\'une étoile')))
-      if (tab === 'keep') a.push(button(T('Archiver ({n})', {n: ids.length}), () => run('archive', {ids}, T('Archivage')), 'primary', 'archive', T('Ranger ces images dans les archives, sans déplacer les fichiers')))
-      if (tab === 'archive') a.push(button(T('Remettre dans « À conserver » ({n})', {n: ids.length}), () => run('archive', {ids, value: false}, T('Sortie des archives')), '', 'undo', T('Sortir ces images des archives')))
-      else if (tab !== 'keep' && tab !== 'error') a.push(button(T('À conserver ({n})', {n: ids.length}), () => mark(ids, 'keep'), '', 'check', T('Classer ces images « à conserver ». Aide aussi à ajuster les seuils')))
-      if (tab !== 'false' && tab !== 'archive' && tab !== 'error') a.push(button(T('Faux positif ({n})', {n: ids.length}), () => mark(ids, 'false'), '', 'leaf', T('Classer ces images en faux positifs, sans les déplacer')))
-      a.push(button(T('Mettre à la corbeille ({n})', {n: ids.length}), () => run('trash', {ids}, T('Mise à la corbeille')), tab === 'keep' ? '' : 'primary', 'bin', T('Les images restent récupérables depuis la corbeille')))
+      else if (tab === 'favorite') a.push(button(T('Retirer des favoris ({n})', {n: ids.length}), () => run('favorite', {ids, value: false}, T('Retrait des favoris')), '', 'star', T('Enlever l\'étoile de ces images'), 'f'))
+      else a.push(button(T('Favoris ({n})', {n: ids.length}), () => run('favorite', {ids}, T('Ajout aux favoris')), '', 'star', T('Marquer ces images d\'une étoile'), 'f'))
+      if (tab === 'keep') a.push(button(T('Archiver ({n})', {n: ids.length}), () => run('archive', {ids}, T('Archivage')), 'primary', 'archive', T('Ranger ces images dans les archives, sans déplacer les fichiers'), 'a'))
+      if (tab === 'archive') a.push(button(T('Remettre dans « À conserver » ({n})', {n: ids.length}), () => run('archive', {ids, value: false}, T('Sortie des archives')), '', 'undo', T('Sortir ces images des archives'), 'g'))
+      else if (tab !== 'keep' && tab !== 'error') a.push(button(T('À conserver ({n})', {n: ids.length}), () => mark(ids, 'keep'), '', 'check', T('Classer ces images « à conserver ». Aide aussi à ajuster les seuils'), 'g'))
+      if (tab !== 'false' && tab !== 'archive' && tab !== 'error') a.push(button(T('Faux positif ({n})', {n: ids.length}), () => mark(ids, 'false'), '', 'leaf', T('Classer ces images en faux positifs, sans les déplacer'), 'x'))
+      a.push(button(T('Mettre à la corbeille ({n})', {n: ids.length}), () => run('trash', {ids}, T('Mise à la corbeille')), tab === 'keep' ? '' : 'primary', 'bin', T('Les images restent récupérables depuis la corbeille'), 'Delete'))
     }
-  } else if (total) {
+  } else if (tab === 'favorite') a.push(button(T('Suggestions'), () => go('suggest'), '', 'eye', T('Chercher de belles images à ajouter à vos favoris')))
+  else if (tab === 'suggest') a.push(button(T('Retour aux favoris'), () => go('favorite'), '', 'star'))
+  else if (total) {
     // L'action porte sur la liste affichée : ce qui est arrivé depuis reste en place.
     const all = {tab, shown: listed.list, ...filters()}, total = listed.count, later = ' ' + T('Les images arrivées depuis ne sont pas concernées.')
     const spared = listed.favorites || 0
@@ -466,6 +481,19 @@ function options(select, first, values, label = v => v) {
   if (values.includes(old)) select.value = old
 }
 
+// Dans une liste, une touche vaut un clic sur le bouton du même nom. Sans sélection, rien ne bouge.
+addEventListener('keydown', e => {
+  if ($('gallery').hidden || e.altKey || e.repeat || e.defaultPrevented || document.querySelector('dialog[open]')) return
+  if (e.target.closest?.('input:not([type=checkbox]), select, textarea')) return
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
+  if (e.ctrlKey || e.metaKey) {
+    if (key !== 'a' || e.shiftKey || !items.length) return
+    e.preventDefault(); for (const i of items.flatMap(idsOf)) selected.add(i)
+    return render()
+  }
+  const b = selected.size && [...$('actions').querySelectorAll('[data-key]')].find(b => b.dataset.key === key)
+  if (b && !acting) { e.preventDefault(); b.click() }
+})
 async function go(k) { tab = k; await Promise.all([refresh(), load()]) }
 
 async function refresh() {
@@ -473,9 +501,9 @@ async function refresh() {
   if (jobs.size) finished().catch(e => toast(e.message))
   $('hint').textContent = TABS.find(t => t[0] === tab)[2] + (tab === 'false' && stats.refused ? ' ' + T('Mise à la corbeille automatique en échec pour {n} ({reason}). Nouvel essai dans quelques minutes.', {n: plural(stats.refused.count), reason: S(stats.refused.reason)}) : '')
   updateProgress()
-  $('tabs').replaceChildren(...TABS.filter(([k]) => k !== 'error' || stats.tabs.error || tab === 'error').map(([k, name, , symbol, tip]) => {
+  $('tabs').replaceChildren(...TABS.filter(([k]) => k !== 'suggest' && (k !== 'error' || stats.tabs.error || tab === 'error')).map(([k, name, , symbol, tip]) => {
     const b = tipped(el('button', {onclick: guard(() => go(k))}, icon(symbol), name, ...(['dashboard', 'timeline', 'journal', 'live'].includes(k) ? [] : [el('small', {textContent: nf.format(stats.tabs[k]?.count || 0)})])), tip)
-    b.setAttribute('aria-current', k === tab); return b
+    b.setAttribute('aria-current', k === (tab === 'suggest' ? 'favorite' : tab)); return b
   }))
   options($('camera'), '', stats.cameras)
   options($('dCamera'), '', stats.cameras)
@@ -509,6 +537,7 @@ function show(n) {
   img.src = `api/image/${it.id}`; img.alt = T('Image du {date}', {date: when(it)})
   const act = it.media === 'video' && !it.error ? [button(T('Lire la vidéo (Espace)'), () => playVideo(it), '', 'play', T('Lecture et pause'))] : []
   if (tab === 'trash') act.push(button(T('Restaurer (G)'), () => decide('restore'), 'primary', 'undo', T('Remettre cette image à sa place')))
+  else if (tab === 'suggest') act.push(starButton(it, true), button(T('Ne plus proposer (N)'), () => refuse(), '', 'cross', T('Passer à la suivante. Cette image reste à sa place')))
   else if (tab !== 'error') act.push(starButton(it, true), ...(tab === 'archive' ? [button(T('Remettre dans « À conserver » (G)'), () => decide('unarchive'), '', 'undo', T('Sortir cette image des archives'))]
     : [button(T('À conserver (G)'), () => decide('keep'), '', 'check', T('Garder cette image et passer à la suivante'))]), ...(tab === 'keep' ? [button(T('Archiver (A)'), () => decide('archive'), 'primary', 'archive', T('Ranger cette image et passer à la suivante'))] : []), button(T('Corbeille (Suppr)'), () => decide('trash'), tab === 'keep' ? '' : 'primary', 'bin', T('Écarter cette image et passer à la suivante')),
     ...!isAdmin() ? [] : [button(T('Ignorer cet endroit…'), () => openZones(it.camera, it, it.boxes.find(b => !b[6] && b[1] >= .15)), '', 'mask', T('Ne plus compter les détections à cet endroit pour cette caméra'))])
@@ -543,6 +572,10 @@ function playVideo(it, auto) {
 async function step(d) {
   if (current + d >= items.length && loaded() < total) await load(true)
   if (items[current + d]) show(current + d)
+}
+async function refuse() {
+  await decline([items[current].id])
+  if (items.length) show(Math.min(current, items.length - 1)); else $('viewer').close()
 }
 let deciding = false
 async function decide(action) {
@@ -590,6 +623,10 @@ $('viewer').onkeydown = guard(async e => {
   else if (e.key.toLowerCase() === 'c' && !e.ctrlKey && !e.metaKey) frames($('boxes').hidden)
   else if (e.key === 'ArrowRight') await step(1)
   else if (e.key === 'ArrowLeft') await step(-1)
+  else if (tab === 'suggest') { // les autres touches déplaceraient l'image
+    if (e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey && !e.repeat) await favorite(items[current])
+    else if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.repeat) await refuse()
+  }
   else if (e.key.toLowerCase() === 'g' && tab !== 'error') await decide({trash: 'restore', archive: 'unarchive'}[tab] || 'keep')
   else if (e.key.toLowerCase() === 'a' && tab === 'keep' && !e.ctrlKey && !e.metaKey) await decide('archive')
   else if (e.key.toLowerCase() === 'f' && starred() && !e.ctrlKey && !e.metaKey && !e.repeat) await favorite(items[current])
