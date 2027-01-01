@@ -13,6 +13,12 @@
 - **Disks**: the search for new files, every two minutes, no longer rereads unchanged folders or the details of files from another day. When the system allows it, the analysis reads after other programs.
 - **Stopping the analysis**: it no longer waits for the current image or a full reclassification to finish, and the button shows *Stopping…*.
 - **"Unhealthy" state**: the Docker check is lighter and more patient. A very busy NAS no longer makes TriCam look faulty.
+- **Show all**: in each list and in the log, a button loads everything at once. It can be stopped on the way, and the page stays smooth with tens of thousands of images.
+- **Several people**: this new choice in the *Subject* filter keeps only photos and videos where at least two people are visible at the same time. Images already analysed are counted without being read again.
+- **Group by moment**: photos and videos taken less than a minute apart are gathered under a heading that gives their time.
+- **Diagnostics**: a new settings pane says what is fine and what to watch (memory, disks, folders, database, backups), with the trend over 24 hours or 7 days. It separates TriCam's reads from those of other programs, and can be copied in one click to ask for help.
+- **Log**: each finished analysis gives its duration, its peak memory and the amount read from the disks.
+- **Publishing**: before it is published, the Docker image is now started, checked, used for an analysis and then restarted. A failure blocks the publication.
 
 ## 1.15.0
 

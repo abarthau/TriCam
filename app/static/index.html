@@ -67,8 +67,9 @@
   <label data-icon="camera" data-tip="N'afficher que les images d'une caméra">Caméra <select id="camera"></select></label>
   <label data-icon="folder" data-tip="N'afficher que les images d'un dossier du partage, souvent une journée">Dossier <select id="folder"></select></label>
   <label data-icon="photo" data-tip="N'afficher que les photos ou que les vidéos">Type <select id="media"><option value="">Tous</option><option value="image">Photos</option><option value="video">Vidéos</option></select></label>
-  <label data-icon="filter" data-tip="N'afficher que les images où ce sujet est repéré, même faiblement. « Rien » : aucun sujet">Sujet <select id="subject"><option value="">Tous</option><option value="person">Humain</option><option value="animal">Animal</option><option value="vehicle">Véhicule</option><option value="none">Rien</option></select></label>
+  <label data-icon="filter" data-tip="N'afficher que les images où ce sujet est repéré, même faiblement. « Rien » : aucun sujet">Sujet <select id="subject"><option value="">Tous</option><option value="person">Humain</option><option value="people">Plusieurs personnes</option><option value="animal">Animal</option><option value="vehicle">Véhicule</option><option value="none">Rien</option></select></label>
   <label class="check" data-icon="stack" data-tip="Une seule vignette pour les images de même aspect d'une caméra, prises à quelques jours d'intervalle"><input type="checkbox" id="grouped"> Regrouper les semblables</label>
+  <label class="check" data-icon="clock" data-tip="Un titre pour chaque évènement : les photos et vidéos prises à moins d'une minute les unes des autres, toutes caméras confondues"><input type="checkbox" id="moments"> Regrouper par moment</label>
   <span id="summary" data-tip="Nombre et taille des images qui répondent aux filtres"></span>
   <span class="grow"></span>
   <span id="actions"></span>
@@ -211,6 +212,15 @@
       <section class="group" id="appServer" hidden><h3>Application Android</h3>
         <button type="button" id="appChange" data-icon="refresh" data-tip="Saisir une autre adresse ou d'autres identifiants">Changer de serveur</button>
       </section>
+    </div>
+    <div class="pane" data-name="Diagnostic" data-symbol="chart">
+      <p class="lead" id="healthLead"></p>
+      <div id="healthBody"></div>
+      <section class="group"><h3>Évolution</h3>
+        <label class="opt"><span>Période affichée<small>Une mesure est gardée toutes les cinq minutes, pendant huit jours</small></span><select id="healthHours"><option value="24">24 heures</option><option value="168">7 jours</option></select></label>
+        <div id="healthCharts"></div>
+      </section>
+      <div class="opt"><span>Copier le diagnostic<small>Pour demander de l'aide. Sans nom de caméra, adresse ni chemin</small></span><button type="button" id="healthCopy" data-icon="stack">Copier</button></div>
     </div>
     <div class="pane" data-name="Aide" data-symbol="help">
       <p class="lead">Ouvrez cette page à tout moment avec la touche <kbd>?</kbd></p>
@@ -365,6 +375,7 @@
 <script src="app.js"></script>
 <script src="account.js"></script>
 <script src="settings.js"></script>
+<script src="health.js"></script>
 <script src="zones.js"></script>
 <script src="editor.js"></script>
 <script src="backup.js"></script>

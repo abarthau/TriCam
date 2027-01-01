@@ -13,6 +13,12 @@
 - **Disques** : la recherche des nouveautés, toutes les deux minutes, ne relit plus les dossiers inchangés ni les fiches des fichiers d'un autre jour. Quand le système le permet, les lectures de l'analyse passent après celles des autres programmes.
 - **Arrêt de l'analyse** : il n'attend plus la fin de l'image en cours ni un reclassement complet, et le bouton indique *Arrêt en cours…*.
 - **État « unhealthy »** : la vérification de Docker est plus légère et plus patiente. Un NAS très occupé ne fait plus passer TriCam pour défaillant.
+- **Tout afficher** : dans chaque liste et dans le journal, un bouton charge toute la suite d'un coup. Il peut être arrêté en route, et la page reste fluide avec des dizaines de milliers d'images.
+- **Plusieurs personnes** : ce nouveau choix du filtre *Sujet* ne garde que les photos et vidéos où au moins deux personnes sont visibles en même temps. Les images déjà analysées sont comptées sans être relues.
+- **Regrouper par moment** : les photos et vidéos prises à moins d'une minute les unes des autres sont réunies sous un titre qui donne leur heure.
+- **Diagnostic** : un nouveau volet des réglages dit ce qui va et ce qui est à surveiller (mémoire, disques, répertoires, base, sauvegardes), avec l'évolution sur 24 heures ou 7 jours. Il sépare les lectures de TriCam de celles des autres programmes, et se copie en un clic pour demander de l'aide.
+- **Journal** : chaque fin d'analyse donne sa durée, la mémoire maximale et la quantité lue sur les disques.
+- **Publication** : avant d'être publiée, l'image Docker est maintenant démarrée, vérifiée, utilisée pour une analyse puis redémarrée. Un échec bloque la publication.
 
 ## 1.15.0
 

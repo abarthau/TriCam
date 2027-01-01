@@ -111,6 +111,7 @@ CREATE TABLE IF NOT EXISTS images(
 CREATE TABLE IF NOT EXISTS events(
   id INTEGER PRIMARY KEY, at REAL NOT NULL, kind TEXT NOT NULL, level TEXT NOT NULL, label TEXT NOT NULL,
   count INTEGER, bytes INTEGER, detail TEXT);
+CREATE TABLE IF NOT EXISTS health(at REAL PRIMARY KEY, ram REAL, swap REAL, free REAL, wait REAL, load REAL, own REAL, "all" REAL, late REAL, scan INTEGER);
 CREATE TABLE IF NOT EXISTS freed(at REAL NOT NULL, camera TEXT NOT NULL, count INTEGER NOT NULL, bytes INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS titles(id INTEGER PRIMARY KEY, base TEXT NOT NULL, sig BLOB NOT NULL, source TEXT);
 CREATE TABLE IF NOT EXISTS names(source TEXT PRIMARY KEY, name TEXT NOT NULL);
@@ -139,6 +140,8 @@ REASONS = {errno.EACCES: "accès refusé", errno.EPERM: "accès refusé", errno.
            errno.ENOENT: "fichier introuvable", errno.ENOSPC: "disque plein",
            errno.EEXIST: "un fichier du même nom existe déjà", errno.ESTALE: "fichier modifié depuis son analyse",
            errno.ENOTDIR: "corbeille inaccessible"}
+# Personnes visibles en même temps sur l'image, ou sur l'image la plus peuplée d'une vidéo ; NULL : pas encore compté.
+SEVERAL = "id IN (SELECT id FROM images INDEXED BY with_people WHERE people>1)"
 SUBJECT_BITS = {"person": 1, "vehicle": 2, "animal": 4}
 # source : caméra reconnue d'après le nom du fichier, la taille de l'image et le nom incrusté.
 # camera : nom affiché ; plusieurs sources peuvent porter le même.
@@ -149,6 +152,7 @@ ADDED = {"source": "TEXT", "title": "INTEGER", "same_as": "INTEGER", "media": "T
          # Aspect général, groupe d'images semblables, et si l'image représente ce groupe (voir similar.py).
          "look": "BLOB", "batch": "INTEGER", "leader": "INTEGER",
          "spared": "INTEGER",  # 1 : fichier illisible sorti de la corbeille, à y laisser revenir seulement à la main
+         "people": "INTEGER",
          "fav": "INTEGER"}  # 1 : favori ; le classement « archive » est une valeur de `override`
 INDEXES = """
 DROP INDEX IF EXISTS by_list;
@@ -166,6 +170,8 @@ CREATE INDEX IF NOT EXISTS with_hints ON images(taken) WHERE hints IS NOT NULL;
 CREATE INDEX IF NOT EXISTS by_leader ON images(camera, taken) WHERE leader=1;
 CREATE INDEX IF NOT EXISTS without_batch ON images(taken) WHERE batch IS NULL AND error IS NULL;
 CREATE INDEX IF NOT EXISTS by_fav ON images(taken) WHERE fav=1;
+CREATE INDEX IF NOT EXISTS with_people ON images(people) WHERE people>1;
+CREATE INDEX IF NOT EXISTS uncounted ON images(camera) WHERE people IS NULL AND person>=0.3;
 CREATE INDEX IF NOT EXISTS by_folder ON images(folder);
 CREATE INDEX IF NOT EXISTS by_source ON images(source, title);
 """
@@ -281,6 +287,8 @@ class Library:
         self._scanner, self._waited = None, 0.0  # fil de l'analyse, et temps passé à attendre la fin du direct
         self._thumbing = threading.Semaphore(3)  # vignettes refaites en même temps, sans occuper tout le partage
         self._recover()
+        if self.db.execute("SELECT 1 FROM images INDEXED BY uncounted WHERE people IS NULL AND person>=0.3 LIMIT 1").fetchone():
+            self._teacher.submit(self._count_people)
 
     _closing = False
 
@@ -508,6 +516,21 @@ class Library:
         with self.lock:
             return self.db.execute(count, (camera,)).fetchone()[0] - before
 
+    def _count_people(self):
+        """Compte les personnes des images analysées par une version plus ancienne, d'après leurs détections enregistrées."""
+        try:
+            while not self._closing:
+                with self.lock, self.db:
+                    small, areas = self.settings()["min_size"], self.zones()
+                    rows = self.db.execute("SELECT id,camera,boxes FROM images INDEXED BY uncounted WHERE people IS NULL AND person>=0.3 LIMIT 300").fetchall()
+                    self.db.executemany("UPDATE images SET people=? WHERE id=?",
+                                        [(zones.crowd(json.loads(r["boxes"]), zones.Rules(areas.get(r["camera"], []), small)), r["id"]) for r in rows])
+                if not rows:
+                    return
+                time.sleep(0.05)  # laisse passer les autres
+        except sqlite3.Error:  # base refermée ou remplacée : la suite au prochain démarrage
+            log.info("Décompte des personnes interrompu")
+
     def _rescore(self, camera):
         """Recalcule les scores des images d'une caméra d'après ses zones ; les corrections suivent.
 
@@ -516,15 +539,20 @@ class Library:
         """
         areas = zones.Rules(self.zones().get(camera, []), self.settings()["min_size"])
         with self.lock, self.db:
-            changes, again = [], []
+            changes, again, crowds = [], [], []
             for r in self.db.execute("SELECT * FROM images WHERE camera=? AND boxes<>'[]'", (camera,)):
                 old = {g: r[g] for g in GROUP_COLUMNS}
                 new = zones.adjust(old, json.loads(r["boxes"]), areas)
+                # Le décompte d'une vidéo vient parfois d'un autre instant que ces détections : il ne change que si plus rien n'en reste.
+                people = zones.crowd(json.loads(r["boxes"]), areas)
+                if people != r["people"] and (r["media"] == "image" or not people):
+                    crowds.append((people, r["id"]))
                 if new != old:
                     changes.append((*new.values(), r["id"], r["path"]))
                     top = [max(v or 0 for v in s.values()) for s in (old, new)]
                     if not r["trashed_at"] and not r["override"] and top[1] < top[0] and (r["media"] == "video" or top[0] >= 0.5 > top[1]):
                         again.append(r)
+            self.db.executemany("UPDATE images SET people=? WHERE id=?", crowds)
             self.db.executemany("UPDATE images SET person=?,vehicle=?,animal=? WHERE id=?", [c[:4] for c in changes])
             self.db.executemany("UPDATE feedback SET person=?,vehicle=?,animal=? WHERE path=?", [(*c[:3], c[4]) for c in changes])
             self._read_again(again)
@@ -1369,6 +1397,7 @@ class Library:
         else:
             result = detector.analyse(got["im"], cfg["deep"], areas)
         got["scores"], got["boxes"] = zones.adjust(*result, areas), result[1]
+        got["people"] = zones.crowd(result[1], areas)
         # Seule une analyse directe sert de référence : les petits écarts ne s'additionnent pas.
         return None if got.get("same_as") else (key, {"taken": taken, "small": got["small"], "result": result})
 
@@ -1378,14 +1407,15 @@ class Library:
         got = {"item": item, "im": None, "error": ""}
         kept = [g for g in GROUP_COLUMNS if cfg[g]]
         scores, best, last, moving = dict.fromkeys(GROUP_COLUMNS, 0.0), None, None, []
-        end, length = 0.0, video.duration(path)
+        end, length, people = 0.0, video.duration(path), 0
         value = lambda s: max(s[g] for g in kept)
 
         areas = None
 
         def consider(at, im, found, boxes):
-            nonlocal best
+            nonlocal best, people
             found = zones.adjust(found, boxes, areas)
+            people = max(people, zones.crowd(boxes, areas))
             for g in scores:
                 scores[g] = max(scores[g], found[g])
             if best is None or value(found) > best[0]:
@@ -1433,7 +1463,7 @@ class Library:
             return {**got, "error": f"{type(exc).__name__}: {exc}"}
         _, moment, im, boxes = best
         prefix = parse_name(item[0].rsplit("/", 1)[-1], item[2])[0]
-        got.update(im=im, scores=scores, boxes=boxes, moment=moment, duration=length or end,
+        got.update(im=im, scores=scores, boxes=boxes, people=people, moment=moment, duration=length or end,
                    title=self._title(f"{prefix} · {got['full'][0]}×{got['full'][1]}", similar.title(im)))
         return got
 
@@ -1458,7 +1488,7 @@ class Library:
                    "size": size, "mtime": mtime, "model": model, **{g: scores.get(g) for g in GROUP_COLUMNS},
                    "boxes": json.dumps(boxes), "marks": marks, "hints": self._hints(camera, boxes, marks), "error": got["error"] or None, "title": got.get("title"),
                    "same_as": got.get("same_as"), "media": "video" if self._is_video(got["item"]) else "image",
-                   "duration": got.get("duration"), "moment": got.get("moment"), "verdict": "pending",
+                   "duration": got.get("duration"), "moment": got.get("moment"), "people": got.get("people"), "verdict": "pending",
                    "look": look, "batch": batch, "leader": 1 if leader else None}
             image_id = self.db.execute(
                 f"""INSERT INTO images({','.join(row)}) VALUES({','.join('?' * len(row))}) ON CONFLICT(path) DO UPDATE SET
@@ -1512,6 +1542,7 @@ class Library:
         return True
 
     _forced = False
+    _peak = 0  # plus grande mémoire occupée pendant l'analyse
 
     @staticmethod
     def _lower_priority():
@@ -1651,6 +1682,7 @@ class Library:
             return
         if self._broken:
             self._repair()
+        begun, read, self._peak = time.time(), system.own_read(), 0
         self._returned.clear()
         self._listed_at = time.time()
         files, complete = self._walk(recent=quick)
@@ -1692,6 +1724,7 @@ class Library:
             detail = ", ".join(parts)
             if self.state["message"]:
                 detail = f"{detail}. {self.state['message']}" if detail else self.state["message"]
+            detail = ". ".join(filter(None, (detail.rstrip("."), self._bill(time.time() - begun, read))))
             label = "Analyse arrêtée" if stopped else "Analyse en pause (hors plage horaire)" if self.state["paused"] else "Analyse terminée"
             self.log_event("scan", label, len(stored), None, detail or None,
                            "warning" if self.state["message"] else "info")
@@ -1709,6 +1742,23 @@ class Library:
             self.purge(older_than=time.time() - cfg["retention_days"] * 86400, auto=True)
         if not self.state["paused"]:
             self._identify_older()
+
+    def _measure(self):
+        used = system.memory()
+        self._peak = max(self._peak, sum(used)) if used else 0
+
+    def _bill(self, seconds, read):
+        """Ce qu'a coûté l'analyse, pour le journal."""
+        minutes = round(seconds / 60)
+        parts = ["Durée de moins d'une minute" if not minutes else f"Durée de {minutes} min" if minutes < 60 else f"Durée de {minutes // 60} h {minutes % 60:02d} min"]
+        self._measure()
+        if self._peak:
+            parts.append(f"mémoire maximale de {round(self._peak / 1048576)} Mo")
+        now = system.own_read()
+        if read is not None and now is not None:
+            amount = (now - read) / 1048576
+            parts.append(f"lectures de {round(amount)} Mo sur les disques" if amount < 2048 else f"lectures de {round(amount / 1024)} Go sur les disques")
+        return ", ".join(parts)
 
     def tidy(self):
         """Mise à la corbeille des images vides et des fichiers illisibles entre deux analyses, par petits lots."""
@@ -1814,7 +1864,7 @@ class Library:
         detector = self.detector(cfg)
         stored, unread, refs, instants = set(), 0, {}, []
         started, last = self._clock(), time.time()
-        watched = last
+        watched = measured = last
         spent = {False: [0, 0.0], True: [0, 0.0]}  # par type (vidéo ?) : nombre, durée
         left = {True: sum(map(self._is_video, todo))}
         left[False] = len(todo) - left[True]
@@ -1886,6 +1936,9 @@ class Library:
                 pace = {k: s / n if n else None for k, (n, s) in spent.items()}
                 eta = None if any(left[k] and pace[k] is None for k in left) else sum(left[k] * (pace[k] or 0) for k in left)
                 self.state.update(done=self.state["done"] + 1, eta=eta)
+                if now - measured > 5:
+                    self._measure()
+                    measured = now
                 if instants and now - last > 5:
                     self._classify_around(instants)
                     self._trash_empty(quick, limit=100)  # par petits lots, pour ne pas retarder l'analyse
@@ -1930,7 +1983,7 @@ class Library:
             clauses.append("media=?")
             args.append(media)
         if subject:
-            clauses.append("subjects=0" if subject == "none" else f"subjects&{SUBJECT_BITS[subject]}")
+            clauses.append(SEVERAL if subject == "people" else "subjects=0" if subject == "none" else f"subjects&{SUBJECT_BITS[subject]}")
         return " AND ".join(clauses), args
 
     def _visible(self, where, args):
@@ -2040,7 +2093,7 @@ class Library:
                 chosen, chosen_args = "SELECT value FROM json_each(?)", (json.dumps(list(members)),)
             rows = db.execute(
                 f"""SELECT id,path,camera,taken,size,person,vehicle,animal,boxes,error,near,override,verdict,trashed_at,
-                media,duration,moment,same_as,hints,batch,kind,COALESCE(fav,0) fav,subjects,model
+                media,duration,moment,same_as,hints,batch,kind,COALESCE(fav,0) fav,subjects,people,model
                 FROM images WHERE id IN ({chosen})
                 ORDER BY taken DESC,id DESC""", chosen_args).fetchall()
             cfg = self.settings()

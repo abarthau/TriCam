@@ -33,7 +33,9 @@ Dans chaque liste, les images sont séparées par jour, de la plus récente à l
 
 - Cliquez sur une date pour replier ou déplier le jour. **Tout replier** agit sur tous les jours affichés.
 - Cochez la case d'une date pour sélectionner ses images, même si le jour est replié. Vous pouvez cocher plusieurs jours, puis les archiver ou les mettre à la corbeille ensemble.
-- Seules les images déjà affichées sont prises. Si la liste est longue, cliquez d'abord sur **Afficher la suite**.
+- Seules les images déjà affichées sont prises. Si la liste est longue, cliquez d'abord sur **Afficher la suite**, ou sur **Tout afficher** pour la charger en entier. Avec des dizaines de milliers d'images, cela prend une minute environ et peut être arrêté.
+- **Regrouper par moment** réunit les photos et vidéos prises à moins d'une minute les unes des autres, toutes caméras confondues, sous un titre qui donne leur heure. Ce choix et **Regrouper les semblables** s'excluent.
+- L'ordre suit l'heure de prise de vue écrite dans le nom du fichier ; à défaut, la date du fichier. Deux caméras dont l'heure est mal réglée ne se retrouvent donc pas ensemble.
 - Pour une liste continue, désactivez **Séparer les images par jour** dans *Réglages > Apparence*.
 
 1. Parcourez **Faux positifs**. Si une image doit être gardée, sélectionnez-la et marquez-la à conserver.
@@ -111,6 +113,7 @@ Dans chaque liste, **Sujet** affiche seulement les images où TriCam voit un hum
 ![Filtre par sujet](images/filtre.gif)
 
 - **Rien** : aucun sujet n'atteint 5 %. Dans *Faux positifs* et *À vérifier*, **Tout mettre à la corbeille** n'écarte que les images affichées par le filtre.
+- **Plusieurs personnes** : au moins deux personnes sont nettement visibles en même temps. Pour une vidéo, TriCam s'arrête de lire dès qu'un sujet est certain : une deuxième personne qui arrive plus tard peut lui échapper.
 - Dans *Faux positifs*, **Humain** et **Animal** montrent les détections faibles : c'est là qu'un sujet manqué a le plus de chances de se trouver.
 
 ## Voir ce qui est analysé
@@ -356,6 +359,16 @@ Le premier compte est celui de la stack (`TRICAM_USER` et `TRICAM_PASSWORD`). Un
 ## Application Android
 
 L'[application](https://github.com/abarthau/TriCam/blob/main/android/README.md) affiche votre serveur TriCam sur un téléphone, avec Android 10 ou plus récent. Saisissez l'adresse de TriCam, votre identifiant et votre mot de passe. Les images enregistrées vont dans la galerie, et **Partager** ouvre le menu du téléphone. Si vous changez d'identifiant ou de mot de passe, l'application vous demande les nouveaux. Pour changer de serveur : *Réglages > Système*, ou un appui long sur l'icône.
+
+## Diagnostic
+
+*Réglages > Diagnostic* répond à « pourquoi est-ce lent ? » :
+
+- La liste du haut signale ce qui est à surveiller : mémoire de la machine et de TriCam, attente des disques, répertoires qui ne répondent pas, place restante, dernière sauvegarde.
+- **Attente des disques** : au-delà de 40 %, toute la machine ralentit. Le graphique des lectures montre si cela vient de TriCam ou d'un autre programme.
+- **Copier** place un rapport dans le presse-papiers. Il ne contient ni nom de caméra, ni adresse, ni chemin.
+
+Ces mesures restent dans TriCam. Elles demandent Linux, comme dans l'image Docker.
 
 ## Suivre ce qui se passe
 

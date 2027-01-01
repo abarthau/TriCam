@@ -67,20 +67,20 @@ function summary() {
 }
 
 // auto : rafraîchissement automatique, qui ne demande pas à l'analyse de laisser la place.
-async function load(append = false, auto = false) {
+async function load(append = false, auto = false, size = PAGE) {
   const page = {dashboard: loadDashboard, journal: loadJournal, timeline: loadTimeline, live: loadLive}[tab]
   $('dash').hidden = tab !== 'dashboard'; $('journal').hidden = tab !== 'journal'; $('timeline').hidden = tab !== 'timeline'; $('live').hidden = tab !== 'live'; if (tab !== 'live') stopLive(); $('gallery').hidden = !!page
   if (page) { items = []; selected.clear(); total = 0; return page() }
   const mine = ++request
-  const r = await api('images?' + new URLSearchParams({tab, offset: append ? loaded() : 0, limit: PAGE, ...filters(), ...($('grouped').checked && {grouped: true}), ...(auto && {auto: 1})}))
+  const r = await api('images?' + new URLSearchParams({tab, offset: append ? loaded() : 0, limit: size, ...filters(), ...($('grouped').checked && {grouped: true}), ...(auto && {auto: 1})}))
   if (mine !== request || $('gallery').hidden) return
   if (!append) { items = []; selected.clear(); lastPick = null; listed = {list: r.list, favorites: r.favorites} }
   Object.assign(listed, {count: r.count, bytes: r.bytes, groups: r.groups, ungrouped: r.ungrouped})
-  const known = new Set(items.map(i => i.id))
+  const known = new Set(items.map(i => i.id)), from = append ? items.length : 0
   items.push(...r.items.filter(i => !known.has(i.id)))
   total = r.groups ?? r.count
   summary()
-  render()
+  from ? draw(from) : render()  // la suite s'ajoute sans redessiner ce qui est déjà là
   clearTimeout(groupTimer)
   if (r.ungrouped) groupTimer = setTimeout(guard(async () => { if (mine === request && idle()) await load(false, true) }), 5000) // les groupes se forment peu à peu
 }
@@ -94,7 +94,7 @@ function why(i) {
   const best = Object.keys(NAMES).map(k => [k, i[k] || 0]).sort((a, b) => b[1] - a[1])[0]
   if (i.near) return T("Proche d'une image à conserver")
   if (best[1] < .05 && i.boxes.some(b => b[6] && b[1] >= .15)) return i.boxes.some(b => b[6] === 1 && b[1] >= .15) ? T('Détection dans une zone ignorée') : T('Détection trop petite')
-  return best[1] < .05 ? T('Rien détecté') : `${NAMES[best[0]]} ${pct(Math.round(best[1] * 100))}`
+  return best[1] < .05 ? T('Rien détecté') : `${NAMES[best[0]]} ${pct(Math.round(best[1] * 100))}` + (i.people > 1 ? `, ${T('{n} personnes', {n: i.people})}` : '')
 }
 // Pourquoi un faux positif n'est pas parti seul à la corbeille : résumé, puis explication.
 const HELD = {
@@ -116,7 +116,7 @@ const WHEN = new Intl.DateTimeFormat(LOCALE, {dateStyle: 'short', timeStyle: 'me
 const when = i => WHEN.format(i.taken * 1000)
 
 // Les titres de jour partagent la grille : une vignette se repère parmi les vignettes seules.
-let cards = [], days = []
+let cards = [], days = [], lastDay = ''
 const folded = new Set() // jours repliés, tant que la page reste ouverte
 function dayTitle(i) {
   const d = new Date(i.taken * 1000), text = DAY.format(d)
@@ -125,8 +125,8 @@ function dayTitle(i) {
 }
 
 // Titre d'un jour : une case pour tout le jour, un bouton pour le replier. Un jour replié reste sélectionnable.
-function dayHead(title, key) {
-  const day = {from: 0, to: 0, key, box: el('input', {type: 'checkbox'}), fold: el('button', {className: 'dayFold'}), count: el('span', {className: 'dayCount'})}
+function dayHead(title, key, moment) {
+  const day = {from: 0, to: 0, key, moment, name: document.createTextNode(title), box: el('input', {type: 'checkbox'}), fold: el('button', {className: 'dayFold'}), count: el('span', {className: 'dayCount'})}
   day.box.setAttribute('aria-label', T('Sélectionner : {day}', {day: title}))
   day.box.onclick = e => {
     if (dragged) return
@@ -134,17 +134,25 @@ function dayHead(title, key) {
     for (let k = day.from; k < day.to; k++) setCard(k, on)
     lastPick = null; keepUnder(day.box, renderActions)
   }
-  day.fold.append(icon('chevron'), title)
+  day.fold.append(icon('chevron'), day.name)
   day.fold.onclick = () => { folded.has(key) ? folded.delete(key) : folded.add(key); foldDays() }
   day.all = button('', () => { const on = days.some(d => !folded.has(d.key)); for (const d of days) on ? folded.add(d.key) : folded.delete(d.key); foldDays() }, 'dayAll')
-  day.head = el('h2', {className: 'day'}, tipped(el('label', {className: 'dayPick'}, day.box), T('Sélectionner toutes les images affichées de ce jour')), tipped(day.fold, T('Replier ou déplier ce jour')), day.count)
+  day.head = el('h2', {className: 'day'}, tipped(el('label', {className: 'dayPick'}, day.box), moment ? T('Sélectionner toutes les images affichées de ce moment') : T('Sélectionner toutes les images affichées de ce jour')), tipped(day.fold, moment ? T('Replier ou déplier ce moment') : T('Replier ou déplier ce jour')), day.count)
   days.push(day)
   return day.head
+}
+// Un moment : des prises séparées de moins d'une minute. La liste va de la plus récente à la plus ancienne.
+const MOMENT = 60, CLOCK = new Intl.DateTimeFormat(LOCALE, {timeStyle: 'short'})
+const apart = (day, it) => day.oldest - it.taken - (it.media === 'video' ? it.duration || 0 : 0) > MOMENT
+function nameMoment(d) {
+  const from = CLOCK.format(d.oldest * 1000), to = CLOCK.format(d.newest * 1000), text = `${d.title}, ${from === to ? from : `${from} – ${to}`}`
+  if (d.name.data !== text) { d.name.data = text; d.box.setAttribute('aria-label', T('Sélectionner : {day}', {day: text})) }
 }
 // La barre d'actions change de hauteur avec la sélection : ce qu'on vient de cliquer reste sous le pointeur.
 function keepUnder(node, change) { const top = node.getBoundingClientRect().top; change(); scrollBy(0, node.getBoundingClientRect().top - top) }
 function foldDays() {
   for (const d of days) {
+    if (d.moment) nameMoment(d)
     const shut = folded.has(d.key)
     d.fold.setAttribute('aria-expanded', !shut); d.head.classList.toggle('shut', shut)
     for (let k = d.from; k < d.to; k++) cards[k].hidden = shut
@@ -156,7 +164,7 @@ function checkDays() {
     let all = 0, on = 0
     for (let k = d.from; k < d.to; k++) for (const i of idsOf(items[k])) { all++; on += selected.has(i) }
     d.box.checked = on === all; d.box.indeterminate = on > 0 && on < all
-    d.count.textContent = on ? T('{n} sur {total}', {n: nf.format(on), total: plural(all)}) : plural(all)
+    d.count.textContent = on ? T('{n} sur {total}', {n: nf.format(on), total: plural(all)}) : d.moment ? [d.photos && P(d.photos, '{n} photo', '{n} photos'), d.videos && P(d.videos, '{n} vidéo', '{n} vidéos')].filter(Boolean).join(', ') : plural(all)
   }
 }
 
@@ -164,41 +172,94 @@ function checkDays() {
 function setCard(k, on) {
   for (const i of idsOf(items[k])) on ? selected.add(i) : selected.delete(i)
   const c = cards[k], open = c.querySelector('.open')
-  c.classList.toggle('sel', on); c.querySelector('input').checked = on
+  c.classList.toggle('sel', on)
+  if (!open) return // pas encore remplie
+  c.querySelector('input').checked = on
   if (open.hasAttribute('aria-pressed')) open.setAttribute('aria-pressed', on)
 }
 const isOn = k => idsOf(items[k]).every(i => selected.has(i))
 
+// Une longue liste ne remplit que les vignettes proches de l'écran : les autres gardent leur place, vides.
+const near = new IntersectionObserver(seen => {
+  for (const e of seen) if (e.isIntersecting) fillCard(e.target); else emptyCard(e.target, e.boundingClientRect.height)
+}, {rootMargin: '1500px 0px'})
+const filled = new Set()
+function emptyCard(card, height) {
+  if (!card.firstChild || card.contains(document.activeElement)) return
+  if (height) card.style.minHeight = `${height}px`
+  card.replaceChildren(); filled.delete(card)
+}
+addEventListener('resize', () => { for (const c of cards) c.style.minHeight = '' })
+function fillCard(card) {
+  if (!card || card.firstChild) return
+  const n = card.n, it = items[n], clickSelects = tab === 'keep' || tab === 'archive'
+  card.style.minHeight = ''; filled.add(card); tipped(card, it.path)
+  const on_ = idsOf(it).every(i => selected.has(i)), box = el('input', {type: 'checkbox', checked: on_})
+  box.setAttribute('aria-label', T('Sélectionner {path}', {path: it.path}))
+  const pick = (on, shift) => {
+    const range = shift && lastPick !== null ? [Math.min(lastPick, n), Math.max(lastPick, n)] : [n, n]
+    for (let k = range[0]; k <= range[1]; k++) setCard(k, on)
+    lastPick = n; renderActions()
+  }
+  box.onclick = e => pick(box.checked, e.shiftKey)
+  const open = el('button', {className: 'open', onclick: e => clickSelects ? pick(!idsOf(it).every(i => selected.has(i)), e.shiftKey) : show(n)}, el('img', {src: `api/thumb/${it.id}?v=${it.taken}-${it.id}`, loading: 'lazy', alt: it.error ? T('Aperçu impossible') : T('Image du {date}', {date: when(it)})}))
+  if (clickSelects) open.setAttribute('aria-pressed', on_)
+  card.append(open, tipped(el('label', {className: 'pick'}, box), T('Sélectionner. Pour une série : clic maintenu et glissé, ou Maj + clic')),
+    ...(starred() ? [starButton(it)] : []),
+    ...(clickSelects ? [button(T('Agrandir'), () => show(n), 'zoom', 'zoom', T('Voir en grand'))] : []),
+    ...(it.media === 'video' ? [el('span', {className: 'badge', textContent: `▶ ${Math.max(1, Math.round(it.duration || 0))} s`})] : []),
+    el('div', {className: 'meta'}, el('div', {textContent: when(it)}), el('div', {className: 'why', textContent: why(it)}), ...(it.held && HELD[it.held[0]][0] ? [tipped(el('div', {className: 'held', textContent: HELD[it.held[0]][0]}), heldText(it))] : []), ...(it.ids ? [button(P(it.ids.length, '{n} image', '{n} images'), () => unfold(it), 'fold', 'stack', T('Voir toutes les images de ce groupe'))] : it.first ? [button(T('Replier'), () => fold(it), 'fold', 'up', T('Revenir à une seule vignette pour ce groupe'))] : [])))
+}
+
 function render() {
-  const g = $('grid'), clickSelects = tab === 'keep' || tab === 'archive'; dragEnd(); g.replaceChildren()
-  let day = ''; days = []
-  items.forEach((it, n) => {
+  const seen = [...filled].map(c => c.n), first = seen.length ? Math.min(...seen) : 0, last = Math.max(first + 40, ...seen)
+  const model = cards.find(c => filled.has(c) && c.offsetHeight)
+  if (model) $('grid').style.setProperty('--card', `${model.offsetHeight}px`) // hauteur d'une place vide
+  dragEnd(); near.disconnect(); filled.clear(); $('grid').replaceChildren(); cards = []; days = []; lastDay = ''
+  draw(0)
+  for (let k = first; k <= Math.min(last, first + 200); k++) fillCard(cards[k]) // déjà remplies à l'écran : pas de clignotement
+}
+// Ajoute les vignettes à partir de la n° `from`.
+function draw(from) {
+  const g = $('grid')
+  let day = lastDay
+  items.slice(from).forEach((it, k) => {
+    const n = from + k
     // Un groupe déplié reste entier sous le jour de sa première image.
-    if (currentLook.split_days !== false) {
+    if ($('moments').checked) {
+      if (!days.length || apart(days.at(-1), it)) { g.append(dayHead('', `${tab} ${it.taken}`, true)); Object.assign(days.at(-1), {from: n, title: dayTitle(it), newest: it.taken, photos: 0, videos: 0}) }
+      const d = days.at(-1)
+      d.to = n + 1; d.oldest = it.taken; d[it.media === 'video' ? 'videos' : 'photos']++
+    } else if (currentLook.split_days !== false) {
       const date = it.inside ? day : new Date(it.taken * 1000).toDateString()
       if (date !== day) { g.append(dayHead(dayTitle(it), `${tab} ${date}`)); days.at(-1).from = n; day = date }
       days.at(-1).to = n + 1
     }
-    const on_ = idsOf(it).every(i => selected.has(i)), box = el('input', {type: 'checkbox', checked: on_})
-    box.setAttribute('aria-label', T('Sélectionner {path}', {path: it.path}))
-    const pick = (on, shift) => {
-      const range = shift && lastPick !== null ? [Math.min(lastPick, n), Math.max(lastPick, n)] : [n, n]
-      for (let k = range[0]; k <= range[1]; k++) setCard(k, on)
-      lastPick = n; renderActions()
-    }
-    box.onclick = e => pick(box.checked, e.shiftKey)
-    const open = el('button', {className: 'open', onclick: e => clickSelects ? pick(!idsOf(it).every(i => selected.has(i)), e.shiftKey) : show(n)}, el('img', {src: `api/thumb/${it.id}?v=${it.taken}-${it.id}`, loading: 'lazy', alt: it.error ? T('Aperçu impossible') : T('Image du {date}', {date: when(it)})}))
-    if (clickSelects) open.setAttribute('aria-pressed', on_)
-    g.append(tipped(el('div', {className: 'card' + (on_ ? ' sel' : '') + (it.ids ? ' stacked' : it.inside ? ' inside' : '')}), it.path)); g.lastChild.append(open, tipped(el('label', {className: 'pick'}, box), T('Sélectionner. Pour une série : clic maintenu et glissé, ou Maj + clic')),
-      ...(starred() ? [starButton(it)] : []),
-      ...(clickSelects ? [button(T('Agrandir'), () => show(n), 'zoom', 'zoom', T('Voir en grand'))] : []),
-      ...(it.media === 'video' ? [el('span', {className: 'badge', textContent: `▶ ${Math.max(1, Math.round(it.duration || 0))} s`})] : []),
-      el('div', {className: 'meta'}, el('div', {textContent: when(it)}), el('div', {className: 'why', textContent: why(it)}), ...(it.held && HELD[it.held[0]][0] ? [tipped(el('div', {className: 'held', textContent: HELD[it.held[0]][0]}), heldText(it))] : []), ...(it.ids ? [button(P(it.ids.length, '{n} image', '{n} images'), () => unfold(it), 'fold', 'stack', T('Voir toutes les images de ce groupe'))] : it.first ? [button(T('Replier'), () => fold(it), 'fold', 'up', T('Revenir à une seule vignette pour ce groupe'))] : [])))
+    const card = el('div', {className: 'card' + (isOn(n) ? ' sel' : '') + (it.ids ? ' stacked' : it.inside ? ' inside' : '')})
+    card.n = n; cards.push(card); g.append(card); near.observe(card)
   })
   if (!items.length) g.append(el('p', {className: 'empty', textContent: stats?.scan.running ? T("Analyse en cours : les images arrivent ici au fur et à mesure.") : T('Aucune image ici.')}))
-  cards = [...g.querySelectorAll('.card')]; foldDays()
-  $('more').replaceChildren(...(loaded() < total ? [button(T('Afficher la suite ({n} restantes)', {n: nf.format(total - loaded())}), () => load(true), '', 'down')] : []))
+  lastDay = day; foldDays(); showMore()
   renderActions()
+}
+
+// Toute la liste : elle arrive par lots, et reste utilisable pendant ce temps.
+let filling = false
+function showMore() {
+  const left = total - loaded()
+  $('more').replaceChildren(...(left <= 0 ? [] : filling ? [el('progress', {max: total, value: loaded()}), ` ${T('{n} affichées', {n: `${nf.format(loaded())} / ${nf.format(total)}`})} `, button(T('Arrêter'), () => { filling = false; showMore() }, '', 'stop', T('Garder ce qui est déjà affiché'))]
+    : [button(T('Afficher la suite ({n} restantes)', {n: nf.format(left)}), () => load(true), '', 'down'), ...(left > PAGE ? [' ', button(T('Tout afficher'), fillAll, '', 'stack', T('Charger toute la liste, sans revenir ici'))] : [])]))
+}
+async function fillAll() {
+  filling = true; showMore()
+  try {
+    while (filling && loaded() < total) {
+      const before = items.length, mine = request + 1
+      await load(true, false, 500)
+      if (request !== mine || items.length === before) break // autre vue, action en cours ou liste épuisée
+      await new Promise(r => setTimeout(r)) // laisse la main aux clics
+    }
+  } finally { filling = false; showMore() }
 }
 
 // Favoris : l'étoile vaut pour l'image montrée, pas pour tout son groupe.
@@ -252,7 +313,7 @@ function dragScroll() {
 function dragOver() {
   const y = Math.max($('bar').getBoundingClientRect().bottom + 2, Math.min(innerHeight - 2, sweep.y))
   const card = document.elementFromPoint(Math.max(0, Math.min(innerWidth - 1, sweep.x)), y)?.closest('#grid > .card')
-  if (card) dragTo(cards.indexOf(card))
+  if (card) dragTo(card.n)
 }
 function dragEnd() {
   if (!sweep) return
@@ -262,7 +323,7 @@ function dragEnd() {
 $('grid').onpointerdown = e => {
   const card = e.target.closest('.card')
   if (e.pointerType !== 'mouse' || e.button || e.shiftKey || !card || e.target.closest('.star, .fold, .zoom')) return
-  sweep = {from: cards.indexOf(card), x: e.clientX, y: e.clientY, before: new Map(), timer: setTimeout(dragStart, HOLD)}
+  sweep = {from: card.n, x: e.clientX, y: e.clientY, before: new Map(), timer: setTimeout(dragStart, HOLD)}
 }
 addEventListener('pointermove', e => {
   if (!sweep) return
@@ -286,14 +347,14 @@ async function unfold(it) {
   const at = items.indexOf(it)
   if (mine !== request || at < 0 || !all.length) return
   items.splice(at, 1, ...all.map((x, i) => i ? {...x, inside: true} : {...x, first: all.map(y => y.id)}))
-  lastPick = null; render(); cards[at]?.querySelector('.fold')?.focus()
+  lastPick = null; render(); fillCard(cards[at]); cards[at]?.querySelector('.fold')?.focus()
 }
 function fold(it) {
   const at = items.indexOf(it); let end = at + 1
   while (items[end]?.inside) end++
   const {first, ...rest} = it, ids = items.slice(at, end).map(i => i.id)
   items.splice(at, end - at, {...rest, ...(ids.length > 1 && {ids})})
-  lastPick = null; render(); cards[at]?.querySelector('.fold')?.focus()
+  lastPick = null; render(); fillCard(cards[at]); cards[at]?.querySelector('.fold')?.focus()
 }
 const adjusted = r => r.adjusted?.length ? ' ' + T('Seuils ajustés : {list}.', {list: S(r.adjusted.join(' ; '))}) : ''
 // Actions confiées au serveur : l'écran change tout de suite, le résultat arrive avec les totaux.
@@ -320,19 +381,23 @@ async function finished() {
 // Retire des images de la liste affichée, sans la recharger : la page ne bouge pas.
 async function drop(ids) {
   const gone = new Set(ids), left = []
-  let cards = 0, size = 0, exact = true
+  const edge = $('bar').getBoundingClientRect().bottom, kept = [...filled].filter(c => c.offsetHeight && c.getBoundingClientRect().top >= edge && !idsOf(items[c.n]).some(i => gone.has(i))).sort((a, b) => a.n - b.n)[0]
+  const mark = scrollY > 200 && kept && {item: items[kept.n], top: kept.getBoundingClientRect().top}
+  let lost = 0, size = 0, exact = true
   for (const i of items) {
     const mine = idsOf(i), out = mine.filter(x => gone.has(x)).length
     if (!out) { left.push(i); continue }
     if (out < mine.length || i.first || i.inside) return load()  // groupe entamé ou déplié : le serveur le recompose
-    cards++; size += i.size; exact &&= !i.ids
+    lost++; size += i.size; exact &&= !i.ids
     if (i.fav && listed.favorites) listed.favorites--
   }
-  request++; items = left; total -= cards; listed.count -= gone.size
+  request++; items = left; total -= lost; listed.count -= gone.size
   listed.bytes = exact && listed.bytes !== null ? listed.bytes - size : null
   selected.clear(); lastPick = null
   if (total > 0 && items.length < Math.min(total, PAGE / 2)) return load()
   summary(); render()
+  // Ce qui suit reste sous les yeux, même si les places vides au-dessus n'ont pas exactement la bonne hauteur.
+  if (mark) scrollBy(0, cards[items.indexOf(mark.item)].getBoundingClientRect().top - mark.top)
 }
 async function run(url, body, verb) {
   if (['trash', 'restore', 'purge'].includes(url)) {
@@ -536,8 +601,15 @@ $('langBtn').onclick = guard(async () => {
   followLanguage()
 })
 $('scanBtn').onclick = guard(async () => { await api(stats.scan.running ? 'scan/stop' : 'scan', 'POST'); await refresh() })
+// Par ressemblance ou par moment : les deux à la fois éloigneraient une photo de la vidéo prise avec elle.
 $('grouped').checked = localStorage.getItem('tricam-grouped') === '1'
-$('grouped').onchange = guard(() => { localStorage.setItem('tricam-grouped', $('grouped').checked ? '1' : '0'); return load() })
+$('moments').checked = !$('grouped').checked && localStorage.getItem('tricam-moments') === '1'
+const regroup = other => guard(() => {
+  $(other).checked = false
+  localStorage.setItem('tricam-grouped', $('grouped').checked ? '1' : '0'); localStorage.setItem('tricam-moments', $('moments').checked ? '1' : '0')
+  return load()
+})
+$('grouped').onchange = regroup('moments'); $('moments').onchange = regroup('grouped')
 $('camera').onchange = $('folder').onchange = $('media').onchange = $('subject').onchange = guard(() => load())
 const idle = () => !selected.size && !document.querySelector('dialog[open]') && loaded() <= PAGE && !items.some(i => i.first) && scrollY < 200
 async function tick() {

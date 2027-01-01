@@ -43,6 +43,9 @@ def ignored(box, zones):
     return inside >= COVER * 144
 
 
+CLEAR = 0.3  # une détection plus faible peut être une ombre, ou la même personne vue deux fois
+
+
 def adjust(scores, boxes, rules):
     """Scores sans les détections ignorées. Rétablit aussi un score que d'anciennes règles avaient baissé.
 
@@ -57,6 +60,12 @@ def adjust(scores, boxes, rules):
         elif mine and max(s for s, _ in mine) > (out[group] or 0.0) + 0.001:  # au-delà de l'arrondi
             out[group] = max(s for s, _ in mine)
     return out
+
+
+def crowd(boxes, rules):
+    """Nombre de personnes nettement visibles sur une image, hors détections ignorées."""
+    rules = rules if isinstance(rules, Rules) else Rules(rules)
+    return sum(b[0] == "person" and b[1] >= CLEAR and not hidden(b[2:6], rules) for b in boxes)
 
 
 def clean(zones):

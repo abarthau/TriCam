@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 
-from . import backup as backups_module, dlink, live, notify, onvif, system, updates, watch
+from . import backup as backups_module, dlink, health as health_module, live, notify, onvif, system, updates, watch
 from .accounts import COOKIE, SESSION_DAYS, Accounts
 from .library import Library, failure
 
@@ -27,12 +27,13 @@ library = Library(os.getenv("TRICAM_IMAGES", "/images"), os.getenv("TRICAM_DATA"
 STACK = os.getenv("TRICAM_USER", "admin"), os.getenv("TRICAM_PASSWORD", "")
 accounts = Accounts(library, *STACK)
 backups = backups_module.Backups(library)
+monitor = health_module.Health(library)
 lookout = watch.Guard(library)
 direct = live.Live(library.settings, lookout.view)
 library.watched = direct.watched  # l'analyse laisse le réseau aux caméras regardées
 
 Tab = Literal["false", "review", "keep", "archive", "favorite", "error", "trash"]
-Subject = Literal["person", "vehicle", "animal", "none"]
+Subject = Literal["person", "people", "vehicle", "animal", "none"]
 
 
 def check_updates():
@@ -122,6 +123,20 @@ async def scheduler():
         await asyncio.sleep(20)
 
 
+async def measures():
+    """Mesures régulières. Leur propre retard dit si TriCam répond vite."""
+    while True:
+        begun = time.monotonic()
+        await asyncio.sleep(health_module.EVERY)
+        late = time.monotonic() - begun - health_module.EVERY
+        if Pause.on:
+            continue
+        try:
+            await asyncio.to_thread(monitor.sample, late)
+        except Exception:  # base remplacée au même moment, disque plein...
+            logging.getLogger("tricam").exception("Mesure impossible")
+
+
 async def planned():
     watched = tidied = trimmed = 0
     worked = False
@@ -175,10 +190,11 @@ async def lifespan(_):
     library.log_event("system", "TriCam démarré", detail=f"Version {updates.__version__}")
     if await asyncio.to_thread(library.after_restart):
         start_scan(forced=True)
-    task = asyncio.create_task(scheduler())
+    tasks = [asyncio.create_task(scheduler()), asyncio.create_task(measures())]
     await asyncio.to_thread(lookout.refresh)
     yield
-    task.cancel()
+    for task in tasks:
+        task.cancel()
     direct.close()
     await asyncio.to_thread(lookout.close)
     library._closing = True  # une action groupée s'arrête au lot en cours : le reste ne bouge pas
@@ -232,7 +248,7 @@ PUBLIC = ("/health", *ICONS, *REMOTE, "/api/login", "/login.js", "/theme.js", "/
 # Ce qu'un compte « utilisateur » peut faire en plus de regarder : trier, lancer l'analyse, orienter une caméra, gérer son profil.
 ALLOWED = re.compile(r"/api/(override|trash|archive|favorite|restore|scan|scan/stop|period/scan|share/[^/]+/\d+"
                      r"|live/[^/]+/(move|stop|presets)|me|me/password|me/photo|logout)")
-ADMIN_ONLY = re.compile(r"/api/(accounts|folders|remote-key|backup|system|restart)\b")
+ADMIN_ONLY = re.compile(r"/api/(accounts|folders|remote-key|backup|system|restart|health)\b")
 
 
 def app_or_tool(request):
@@ -471,6 +487,16 @@ async def health():  # répond même si toutes les autres demandes attendent le 
 def system_state():
     used = system.memory()
     return {"started": system.STARTED, "memory": sum(used) if used else None, "swapped": used[1] if used else None}
+
+
+@app.get("/api/health")
+def health_state():
+    return {**monitor.state(), "backup": backups.last(), "version": updates.__version__, "engine": library.state["engine"]}
+
+
+@app.get("/api/health/history")
+def health_history(hours: Literal["24", "168"] = "24"):
+    return monitor.history(int(hours))
 
 
 @app.post("/api/restart")

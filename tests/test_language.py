@@ -76,6 +76,9 @@ CASES = {
     "Alerte « Nuit » non envoyée": 'Alert "Nuit" not sent',
     "Portail : personne. service injoignable (timed out)": "Portail: person. service unreachable (timed out)",
     "Processeur (120 ms, contre 300 ms pour Intel UHD)": "Processor (120 ms, against 300 ms for Intel UHD)",
+    "5 faux positif(s), 1 à conserver. Durée de 22 h 05 min, mémoire maximale de 940 Mo, lectures de 172 Go sur les disques":
+        "5 false positive(s), 1 to keep. Took 22 h 05 min, peak memory 940 MB, 172 GB read from the disks",
+    "Durée de moins d'une minute, mémoire maximale de 400 Mo": "Took less than a minute, peak memory 400 MB",
     "Texte inconnu": "Texte inconnu",
 }
 

@@ -53,7 +53,7 @@ def test_page_code():
     assert not re.search(r"\beval\(|new Function|document\.write|document\.domain|openDatabase|document\.cookie|postMessage|<iframe", SCRIPTS)
     assert SCRIPTS.count("innerHTML") == 1  # svg(), appelée seulement avec des dessins fixes
     assert SCRIPTS.count("target: '_blank'") == SCRIPTS.count("rel: 'noopener noreferrer'") == 1
-    assert set(re.findall(r"localStorage\.\w+\('([^']+)'", SCRIPTS)) == {"tricam-look", "tricam-grouped", "tricam-frames"}
+    assert set(re.findall(r"localStorage\.\w+\('([^']+)'", SCRIPTS)) == {"tricam-look", "tricam-grouped", "tricam-moments", "tricam-frames"}
     assert all(p.read_text("utf8").startswith("'use strict'") for p in STATIC.glob("*.js"))
 
 

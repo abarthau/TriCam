@@ -51,6 +51,7 @@ const ICONS = {
   cross: '<path d="M6 6l12 12M18 6 6 18"/>',
   book: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
   warning: '<path d="M12 4 2.500 20h19zM12 10v4.500M12 17.300v.1"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/>',
   play: '<path d="M7 4.500v15l12-7.500z"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="1.500"/>',
   gear: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.700"/><circle cx="8" cy="17" r="2.700"/>',

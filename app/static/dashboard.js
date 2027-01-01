@@ -33,9 +33,10 @@ function tip(target, title, rows, format = v => nf.format(v)) {
   target.onpointerleave = target.onblur = hideTip
 }
 
+// asBytes : vrai pour des octets, ou une fonction pour une autre unité ; un débit se gradue comme des octets.
 function columns(rows, series, short, long, every, asBytes) {
   const top = Math.max(...rows.map(r => sum(series.map(([k]) => ({n: r[k]})), 'n')), 1)
-  const format = asBytes ? bytes : v => nf.format(v), step = (asBytes ? byteStep : niceStep)(top), max = Math.ceil(top / step) * step
+  const format = asBytes === true ? bytes : asBytes || (v => nf.format(v)), step = (asBytes && asBytes !== pct ? byteStep : niceStep)(top), max = Math.ceil(top / step) * step
   const plot = el('div', {className: 'plot'})
   for (let v = 0; v <= max; v += step) {
     const line = el('div', {className: 'gridline'}, el('span', {textContent: format(v)}))

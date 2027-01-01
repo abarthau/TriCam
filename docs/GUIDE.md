@@ -33,7 +33,9 @@ In every list, images are separated by day, newest first. A group of similar ima
 
 - Click a date to fold or unfold the day. **Fold all** applies to every day shown.
 - Tick the box next to a date to select its images, even if the day is folded. You can tick several days, then archive them or move them to the trash together.
-- Only images already shown are selected. If the list is long, click **Show more** first.
+- Only images already shown are selected. If the list is long, click **Show more** first, or **Show all** to load all of it. With tens of thousands of images this takes about a minute and can be stopped.
+- **Group by moment** gathers photos and videos taken less than a minute apart, all cameras together, under a heading that gives their time. This choice and **Group similar images** exclude each other.
+- The order follows the capture time written in the file name or, failing that, the file date. Two cameras whose clocks disagree will therefore not appear together.
 - For a continuous list, turn off **Separate images by day** in *Settings > Appearance*.
 
 1. Look through **False positives**. If an image should be kept, select it and mark it as to keep.
@@ -111,6 +113,7 @@ In each list, **Subject** shows only the images where TriCam sees a person, an a
 ![Filter by subject](images/en/filtre.gif)
 
 - **Nothing**: no subject reaches 5%. In *False positives* and *To review*, **Move all to trash** only discards the images shown by the filter.
+- **Several people**: at least two people are clearly visible at the same time. For a video, TriCam stops reading as soon as a subject is certain: a second person who arrives later can be missed.
 - In *False positives*, **Human** and **Animal** show the weak detections: this is where a missed subject is most likely to be.
 
 ## See what has been analysed
@@ -356,6 +359,16 @@ The first account is the one in the stack (`TRICAM_USER` and `TRICAM_PASSWORD`).
 ## Android app
 
 The [app](https://github.com/abarthau/TriCam/blob/main/android/README.md) shows your TriCam server on a phone, with Android 10 or later. Enter TriCam's address, your user name and your password. Saved images go to the gallery, and **Share** opens the phone's menu. If you change your user name or password, the app asks for the new ones. To change server: *Settings > System*, or a long press on the icon.
+
+## Diagnostics
+
+*Settings > Diagnostics* answers "why is it slow?":
+
+- The list at the top shows what to watch: memory of the machine and of TriCam, waiting for disks, folders that do not respond, space left, last backup.
+- **Waiting for disks**: above 40%, the whole machine slows down. The chart of reads shows whether this comes from TriCam or from another program.
+- **Copy** puts a report on the clipboard. It contains no camera name, address or path.
+
+These measurements stay in TriCam. They need Linux, as in the Docker image.
 
 ## Follow what happens
 

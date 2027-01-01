@@ -2,6 +2,7 @@
 import ctypes
 import os
 import platform
+import re
 import sys
 import time
 from datetime import datetime, timedelta
@@ -49,6 +50,53 @@ def memory():
         return tuple(int(found[k].split()[0]) * 1024 for k in ("VmRSS", "VmSwap"))
     except (OSError, KeyError, ValueError, IndexError):
         return None
+
+
+def _lines(path):
+    try:
+        with open(path, encoding="ascii", errors="replace") as f:
+            return f.read().splitlines()
+    except OSError:
+        return []
+
+
+def host():
+    """Mémoire de la machine entière, même vue d'un conteneur ; None hors de Linux."""
+    found = {k: v.split()[0] for k, _, v in (line.partition(":") for line in _lines("/proc/meminfo")) if v.split()}
+    try:
+        value = {k: int(found[k]) * 1024 for k in ("MemTotal", "MemAvailable", "SwapTotal", "SwapFree")}
+    except (KeyError, ValueError):
+        return None
+    return {"total": value["MemTotal"], "available": value["MemAvailable"], "swap": value["SwapTotal"], "swapped": value["SwapTotal"] - value["SwapFree"]}
+
+
+def processor():
+    """Compteurs du processeur depuis le démarrage : (total, attente des disques, occupé) ; None hors de Linux."""
+    first = (_lines("/proc/stat") or [""])[0].split()
+    try:
+        user, nice, kernel, idle, wait, irq, soft, steal = map(int, first[1:9])
+    except ValueError:
+        return None
+    busy = user + nice + kernel + irq + soft + steal
+    return busy + idle + wait, wait, busy
+
+
+# Disques entiers : ni les partitions, ni les ensembles RAID, qui compteraient deux fois les mêmes lectures.
+DISK = re.compile(r"sd[a-z]+|sata\d+|sas\d+|hd[a-z]+|vd[a-z]+|xvd[a-z]+|nvme\d+n\d+|mmcblk\d+")
+
+
+def disks_read():
+    """Octets lus sur tous les disques de la machine ; None s'ils ne sont pas visibles."""
+    found = [int(p[5]) * 512 for p in map(str.split, _lines("/proc/diskstats")) if len(p) > 5 and DISK.fullmatch(p[2])]
+    return sum(found) if found else None
+
+
+def own_read():
+    """Octets que TriCam a fait lire sur les disques, échanges de mémoire compris. Un partage réseau n'en fait pas partie."""
+    for line in _lines("/proc/self/io"):
+        if line.startswith("read_bytes:"):
+            return int(line.split()[1])
+    return None
 
 
 def yield_disk():

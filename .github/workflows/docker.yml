@@ -45,6 +45,14 @@ jobs:
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=raw,value=${{ steps.version.outputs.version }},enable={{is_default_branch}}
+      # Rien n'est publié si l'image ne démarre pas, n'est pas déclarée saine ou ne sait plus redémarrer.
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: tricam:essai
+          cache-from: type=gha
+      - run: python3 .github/try_image.py tricam:essai
       - uses: docker/build-push-action@v7
         with:
           context: .
@@ -77,6 +85,7 @@ jobs:
             INTEL=1
           cache-from: type=gha,scope=intel
           cache-to: type=gha,mode=max,scope=intel
+      - run: python3 .github/try_image.py tricam:intel
       # Sans circuit graphique, l'essai doit échouer proprement et non planter.
       - run: docker run --rm tricam:intel python -c "import openvino, av; from app.accel import try_intel; r = try_intel('/models/yolox_s.onnx'); print(r); assert 'visible' in r['reason']"
       # Debian 12 fournit un SQLite plus ancien que celui des tests : les requêtes principales doivent y passer aussi.
