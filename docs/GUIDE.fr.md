@@ -105,6 +105,25 @@ Dans *Favoris*, **Suggestions** montre jusqu'à 60 belles images d'une personne 
 - Une vidéo est jugée sur son image la plus parlante.
 - La première fois, les images déjà analysées sont notées d'après leur vignette : quelques minutes pour plusieurs milliers d'images.
 
+### Ménage : faire de la place
+
+Dans *À conserver* ou *Archives*, **Ménage** montre les images de peu d'intérêt de cette liste. Chacune indique pourquoi elle est proposée :
+
+| Motif | Images concernées |
+|---|---|
+| Presque identiques | Les copies d'une même scène. La meilleure image du groupe reste toujours |
+| Sujet loin | Toutes les personnes et tous les animaux visibles sont petits dans l'image |
+| Dans la rue | Tous ont les pieds dans la rue que vous avez dessinée |
+| Anciennes | Plus vieilles que la durée choisie, sauf celles que TriCam trouve belles |
+
+- Cochez plusieurs motifs pour ne voir que les images qui les cumulent, par exemple *Sujet loin* et *Anciennes*. Les filtres de caméra, de dossier, de type et de sujet s'appliquent aussi.
+- **Dessiner la rue** : choisissez une caméra, puis couvrez la rue avec un ou plusieurs rectangles. Ils ne servent qu'au ménage, pas au classement. Seul un administrateur peut les modifier.
+- Rien ne part sans vous. Sélectionnez des images, ou cochez un motif pour voir apparaître **Tout mettre à la corbeille**. Elles restent récupérables dans la corbeille.
+- **Garder** (touche G) retire une image des propositions. Vos favoris n'y sont jamais.
+- **TriCam n'apprend rien de ce tri.** En revanche, mettre une image à la corbeille depuis la liste *À conserver* lui indique une erreur de détection. Pour une image juste mais inutile, passez donc par le ménage.
+- Une image restaurée retourne à sa place d'origine et n'est plus proposée.
+- Une vidéo est jugée sur un seul instant. Si TriCam y a vu plus de personnes à un autre moment, il ne la propose ni comme lointaine, ni comme prise dans la rue.
+
 ## Regrouper les images semblables
 
 Dans chaque liste, **Regrouper les semblables** affiche une seule vignette par scène, avec le nombre d'images :

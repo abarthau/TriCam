@@ -1,6 +1,6 @@
 'use strict'
 // Zones à ignorer d'une caméra : dessin à la souris, au doigt ou au clavier. Coordonnées de 0 à 1.
-let zoneCamera = '', zoneList = [], zoneIdeas = [], zoneSamples = [], zoneAt = 0, zoneDirty = false
+let zoneCamera = '', zoneList = [], zoneIdeas = [], zoneSamples = [], zoneAt = 0, zoneDirty = false, zoneStreet = false // zoneStreet : on dessine la rue, pour le ménage
 const MAX_ZONES = 20
 const zonePoint = e => {
   const r = $('zFrame').getBoundingClientRect(), unit = v => Math.min(1, Math.max(0, v))
@@ -54,7 +54,7 @@ function drawZones() {
     const n = tipped(el('button', {type: 'button', className: 'idea', textContent: i + 1, onclick: () => take(o), onpointerdown: e => e.stopPropagation()}), reason(o)); place(n, o.zone); return n
   })
   $('zBoxes').replaceChildren(...ideas, ...zoneList.map(zoneNode))
-  $('zIdeas').replaceChildren(...(zoneIdeas.length ? [el('b', {textContent: T('Zones proposées')}), ...zoneIdeas.map((o, i) => el('div', {className: 'line'}, el('span', {textContent: `${i + 1}. ${reason(o)}`}), smallButton(T('Ajouter'), () => take(o), T('Ajouter la zone proposée {n}', {n: i + 1}), 'plus')))]
+  $('zIdeas').replaceChildren(...(zoneStreet ? [] : zoneIdeas.length ? [el('b', {textContent: T('Zones proposées')}), ...zoneIdeas.map((o, i) => el('div', {className: 'line'}, el('span', {textContent: `${i + 1}. ${reason(o)}`}), smallButton(T('Ajouter'), () => take(o), T('Ajouter la zone proposée {n}', {n: i + 1}), 'plus')))]
     : [el('p', {className: 'help', textContent: T("Aucune proposition pour l'instant. TriCam en fait quand vous écartez plusieurs détections au même endroit, ou quand un objet détecté ne bouge jamais.")})]))
 }
 function showSample(d) {
@@ -63,12 +63,14 @@ function showSample(d) {
   $('zDate').textContent = when(zoneSamples[zoneAt])
 }
 // image et box : photo affichée dans la visionneuse et détection à entourer.
-async function openZones(camera, image, box) {
+async function openZones(camera, image, box, street = false) {
   const info = await api('zones?' + new URLSearchParams({camera}))
-  zoneCamera = camera; zoneList = info.zones; zoneIdeas = info.suggestions; zoneDirty = false
+  zoneCamera = camera; zoneStreet = street; zoneList = street ? info.street : info.zones; zoneIdeas = street ? [] : info.suggestions; zoneDirty = false
   zoneSamples = [...(image ? [image] : []), ...info.samples.filter(s => s.id !== image?.id)]
   if (!zoneSamples.length) return toast(T('Aucune image ici.'))
-  $('zTitle').textContent = T('Zones à ignorer : {name}', {name: camera}); $('zError').textContent = ''
+  $('zones').classList.toggle('street', street); $('zHelp').hidden = street; $('zStreet').hidden = !street
+  tipped($('zSave'), street ? T('Enregistre la rue de cette caméra. Le classement ne change pas') : T('Enregistre et reclasse les images de cette caméra'))
+  $('zTitle').textContent = street ? T('La rue : {name}', {name: camera}) : T('Zones à ignorer : {name}', {name: camera}); $('zError').textContent = ''
   zoneAt = 0; showSample(0); drawZones()
   if (!$('zones').open) $('zones').showModal()
   if (box) addZone([Math.max(0, box[2] - .01), Math.max(0, box[3] - .01), Math.min(1, box[4] + .01), Math.min(1, box[5] + .01)])
@@ -93,6 +95,11 @@ $('zones').oncancel = e => { e.preventDefault(); guard(closeZones)() }
 $('zSave').onclick = guard(async () => {
   $('zSave').disabled = true
   try {
+    if (zoneStreet) {
+      await api('street', 'PUT', {camera: zoneCamera, zones: zoneList})
+      $('zones').close(); toast(T('Rue enregistrée.'))
+      return await load()
+    }
     const {changed} = await api('zones', 'PUT', {camera: zoneCamera, zones: zoneList})
     $('zones').close()
     toast(T('Zones enregistrées.') + (changed ? ' ' + (changed > 0 ? P(changed, '{n} image devient un faux positif.', '{n} images deviennent des faux positifs.') : P(-changed, "{n} image n'est plus un faux positif.", '{n} images ne sont plus des faux positifs.')) : ''))

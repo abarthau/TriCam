@@ -267,3 +267,6 @@ kbd,.keysList dt{font:inherit;font-weight:600;border:1px solid var(--line);borde
 .card:empty{min-height:var(--card,240px)}
 @media(max-width:600px){.dayFold{flex:1 1 200px;text-align:left;white-space:normal}}
 .rate{display:inline-block;padding:0 6px;border-radius:9px;color:#111;font-weight:700;line-height:1.35}
+#tidyBar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:0 20px;margin:0 0 14px}#tidyBar[hidden]{display:none}#tidyBar .check{display:inline-flex;align-items:center;gap:6px}
+.meta .dull{color:var(--accent);font-weight:600}.check[hidden]{display:none!important}
+.street .zone{border-color:#3d9bff;background:repeating-linear-gradient(45deg,#3d9bff59 0 6px,#3d9bff26 6px 12px)}

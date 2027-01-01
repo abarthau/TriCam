@@ -5,6 +5,8 @@
 ## 1.17.0
 
 - **Favourite suggestions**: from the *Favourites* tab, TriCam suggests the best images of a person or an animal among *To keep* and *Archive*. It looks at framing, sharpness and light, leaves out images with a vehicle and shows only one image per scene. Everything is computed locally, and nobody is recognised.
+- **Clean-up**: from *To keep* or *Archive*, TriCam suggests images of little interest to delete: almost the same, distant subject, in the street, old. Reasons can be combined, and TriCam learns nothing from this clean-up: its thresholds do not change.
+- **The street**: draw it once on a camera's image, and TriCam finds the images where everyone is outside.
 - **Keyboard shortcuts in lists**: select images, then press Delete, A, G, F or X to move them to the trash, archive them, keep them, add them to favourites or classify them as false positives. Ctrl + A selects all, Esc cancels.
 - **Coloured percentages**: the rate of a person, an animal or a vehicle goes from red (low) through orange to green (high), on thumbnails, in the enlarged view and on the frames.
 - **Videos**: they start by themselves when you open them full size, or when you move to the next one. The detected image stays on screen in the meantime.

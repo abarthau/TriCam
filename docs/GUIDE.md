@@ -105,6 +105,25 @@ In *Favourites*, **Suggestions** shows up to 60 good images of a person or an an
 - A video is judged on its most telling frame.
 - The first time, images already analysed are rated from their thumbnail: a few minutes for several thousand images.
 
+### Clean-up: free up space
+
+In *To keep* or *Archive*, **Clean-up** shows the images of little interest in that list. Each one says why it is suggested:
+
+| Reason | Images |
+|---|---|
+| Almost the same | Copies of one scene. The best image of the group always stays |
+| Distant subject | All visible people and animals are small in the image |
+| In the street | All of them have their feet in the street you drew |
+| Old | Older than the chosen age, except those TriCam finds good |
+
+- Tick several reasons to see only the images that meet all of them, for example *Distant subject* and *Old*. The camera, folder, type and subject filters apply too.
+- **Draw the street**: choose a camera, then cover the street with one or more rectangles. They are only used by the clean-up, not for sorting. Only an administrator can change them.
+- Nothing leaves without you. Select images, or tick a reason to get **Move all to trash**. They stay recoverable in the trash.
+- **Keep** (G key) removes an image from the suggestions. Your favourites are never there.
+- **TriCam learns nothing from this clean-up.** By contrast, moving an image to the trash from the *To keep* list tells it that the detection was wrong. For an image that is right but useless, use the clean-up instead.
+- A restored image goes back to where it was and is no longer suggested.
+- A video is judged on a single moment. If TriCam saw more people in it at another moment, it is suggested neither as distant nor as in the street.
+
 ## Group similar images
 
 In each list, **Group similar images** shows a single thumbnail per scene, with the number of images:

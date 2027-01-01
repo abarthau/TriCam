@@ -75,6 +75,14 @@
   <span id="actions"></span>
 </section>
 <p id="hint"></p>
+<section id="tidyBar" hidden>
+  <label class="check" data-tip="Il reste toujours la meilleure image de chaque groupe"><input type="checkbox" value="4"> Presque identiques</label>
+  <label class="check" data-tip="Toutes les personnes et tous les animaux visibles sont petits dans l'image"><input type="checkbox" value="1"> Sujet loin</label>
+  <label class="check" data-tip="Toutes les personnes et tous les animaux visibles ont les pieds dans la rue que vous avez dessinée"><input type="checkbox" value="2"> Dans la rue</label>
+  <label class="check" data-tip="Images plus vieilles que la durée choisie, sauf celles que TriCam trouve belles"><input type="checkbox" value="8"> Anciennes</label>
+  <select id="older" aria-label="Âge d'une image ancienne"><option value="30">plus d'un mois</option><option value="90">plus de 3 mois</option><option value="180" selected>plus de 6 mois</option><option value="365">plus d'un an</option></select>
+  <button type="button" id="streetBtn" data-icon="crop" data-tip="Montrer à TriCam où est la rue sur l'image d'une caméra. Le classement ne change pas">Dessiner la rue…</button>
+</section>
 <main id="grid"></main>
 <div id="more"></div>
 </div>
@@ -275,7 +283,8 @@
 
 <dialog id="zones">
   <h2 id="zTitle"></h2>
-  <p class="help">Tracez un rectangle sur l'image, par exemple autour d'un arbre ou d'un drapeau. Une détection dont au moins la moitié est dans une zone ne compte plus. Les autres détections de l'image comptent toujours.</p>
+  <p class="help" id="zStreet" hidden>Couvrez la rue avec un ou plusieurs rectangles. Une personne est « dans la rue » si ses pieds sont dans un rectangle. Cela sert seulement au ménage : le classement ne change pas.</p>
+  <p class="help" id="zHelp">Tracez un rectangle sur l'image, par exemple autour d'un arbre ou d'un drapeau. Une détection dont au moins la moitié est dans une zone ne compte plus. Les autres détections de l'image comptent toujours.</p>
   <div id="zStage"><div id="zFrame"><img id="zImg" alt="" draggable="false"><div id="zBoxes"></div></div></div>
   <div class="line"><span><button type="button" id="zPrev" data-icon="left" data-tip="Dessiner sur une autre image de la caméra">Autre image</button> <button type="button" id="zNext" data-icon="right" aria-label="Image suivante de la caméra" data-tip="Image suivante de la caméra"></button> <span id="zDate"></span></span>
     <button type="button" id="zAdd" data-icon="plus" data-tip="Ajoute un rectangle au centre, à déplacer ensuite">Ajouter une zone</button></div>

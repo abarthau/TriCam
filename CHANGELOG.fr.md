@@ -5,6 +5,8 @@
 ## 1.17.0
 
 - **Suggestions de favoris** : depuis l'onglet *Favoris*, TriCam propose les plus belles images d'une personne ou d'un animal parmi *À conserver* et *Archives*. Il regarde le cadrage, la netteté et la lumière, écarte les images avec un véhicule et ne montre qu'une image par scène. Tout se calcule sur place, sans reconnaître personne.
+- **Ménage** : depuis *À conserver* ou *Archives*, TriCam propose les images de peu d'intérêt à supprimer : presque identiques, sujet loin, dans la rue, anciennes. Les motifs se cumulent, et TriCam n'apprend rien de ce tri : ses seuils ne changent pas.
+- **La rue** : dessinez-la une fois sur l'image d'une caméra, et TriCam repère les images où tout le monde est dehors.
 - **Raccourcis clavier dans les listes** : sélectionnez des images, puis Suppr, A, G, F ou X pour les mettre à la corbeille, les archiver, les garder, les ajouter aux favoris ou les classer en faux positifs. Ctrl + A sélectionne tout, Échap annule.
 - **Pourcentages en couleur** : le taux d'une personne, d'un animal ou d'un véhicule passe du rouge (faible) à l'orange, puis au vert (élevé), sur les vignettes, dans la vue agrandie et sur les cadres.
 - **Vidéos** : elles démarrent toutes seules quand vous les ouvrez en grand, ou quand vous passez à la suivante. L'image repérée reste affichée en attendant.

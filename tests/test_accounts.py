@@ -132,7 +132,7 @@ def test_user_rights(start):
     assert marie["role"] == "user" and boss.post("/api/accounts", json={**new, "login": "MARIE"}).status_code == 400
     assert "password" not in str(boss.get("/api/accounts").json())
     c = browser(main, "marie", "secret-de-marie")
-    allowed = {("POST", p) for p in ("/api/override", "/api/trash", "/api/archive", "/api/favorite", "/api/decline", "/api/restore", "/api/scan", "/api/scan/stop",
+    allowed = {("POST", p) for p in ("/api/override", "/api/trash", "/api/archive", "/api/favorite", "/api/decline", "/api/spare", "/api/restore", "/api/scan", "/api/scan/stop",
                                      "/api/period/scan", "/api/share/{alert_id}/{image_id}", "/api/live/{cam_id}/move", "/api/live/{cam_id}/stop",
                                      "/api/live/{cam_id}/presets", "/api/logout", "/api/login")}
     allowed |= {("PUT", "/api/me"), ("PUT", "/api/me/password"), ("PUT", "/api/me/photo"), ("DELETE", "/api/me/photo")}

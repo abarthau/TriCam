@@ -12,10 +12,17 @@ const TABS = [
   ['timeline', T('Frise'), '', 'timeline', T('Enregistrements par date, analysés ou en attente')],
   ['journal', T('Journal'), '', 'book', T('Analyses, suppressions, alertes et réglages, du plus récent au plus ancien')],
   ['suggest', T('Suggestions'), T("Belles images d'une personne ou d'un animal, prises dans « À conserver » et « Archives », les meilleures d'abord. Une étoile les ajoute à vos favoris."), 'star', ''],
+  ['tidy-keep', T('Ménage'), T("Images qui ont peu d'intérêt, pour faire de la place. Cochez plusieurs motifs pour ne voir que celles qui les cumulent. Vos favoris n'y sont pas, et TriCam n'apprend rien de ce tri."), 'disk', ''],
+  ['tidy-archive', T('Ménage'), T("Images qui ont peu d'intérêt, pour faire de la place. Cochez plusieurs motifs pour ne voir que celles qui les cumulent. Vos favoris n'y sont pas, et TriCam n'apprend rien de ce tri."), 'disk', ''],
   ['error', T('Illisibles'), T("Fichiers vides, coupés ou abîmés. TriCam ne les déplace jamais de lui-même : à vous de les mettre à la corbeille."), 'warning', T("Fichiers que TriCam n'a pas pu lire")],
 ]
 const NAMES = {person: T('personne'), vehicle: T('véhicule'), animal: T('animal')}
 const PAGE = 100
+// Ménage : motifs de clutter.py, à additionner. « tidy-keep » cherche dans « À conserver », « tidy-archive » dans les archives.
+const tidying = () => tab.startsWith('tidy-'), ranked = () => tab === 'suggest' || tidying()
+const home = () => tab === 'suggest' ? 'favorite' : tidying() ? tab.slice(5) : tab
+const dull = it => [[4, () => P(it.twins, 'Presque identique à {n} autre', 'Presque identique à {n} autres')], [1, () => T('Sujet loin')], [2, () => T('Dans la rue')], [8, () => T('Ancienne')]].filter(([b]) => it.dull & b).map(([, text]) => text()).join(' · ')
+const reasons = () => [...$('tidyBar').querySelectorAll('input:checked')].reduce((n, b) => n + +b.value, 0)
 let tab = 'dashboard', items = [], total = 0, stats = null, listed = {}, selected = new Set(), lastPick = null, current = -1, request = 0, wasRunning = false, groupTimer
 
 const plural = n => P(n, '{n} image', '{n} images')
@@ -64,7 +71,7 @@ function ask(title, text, ok, danger, symbol = 'bin') {
   return new Promise(res => { d.querySelector('form').onsubmit = e => res(e.submitter?.value === 'yes'); d.oncancel = () => res(false) })
 }
 
-const filters = () => ({...($('camera').value && {camera: $('camera').value}), ...($('folder').value !== '*' && {folder: $('folder').value}), ...($('media').value && {media: $('media').value}), ...($('subject').value && {subject: $('subject').value})})
+const filters = () => ({...($('camera').value && {camera: $('camera').value}), ...($('folder').value !== '*' && {folder: $('folder').value}), ...($('media').value && {media: $('media').value}), ...($('subject').value && {subject: $('subject').value}), ...(tidying() && {why: reasons(), older: +$('older').value})})
 // Images d'une vignette : tout son groupe s'il est replié.
 const idsOf = i => i.ids || [i.id]
 const loaded = () => items.filter(i => !i.inside).length
@@ -78,6 +85,8 @@ async function load(append = false, auto = false, size = PAGE) {
   const page = {dashboard: loadDashboard, journal: loadJournal, timeline: loadTimeline, live: loadLive}[tab]
   $('dash').hidden = tab !== 'dashboard'; $('journal').hidden = tab !== 'journal'; $('timeline').hidden = tab !== 'timeline'; $('live').hidden = tab !== 'live'; if (tab !== 'live') stopLive(); $('gallery').hidden = !!page
   if (page) { items = []; selected.clear(); total = 0; return page() }
+  $('tidyBar').hidden = !tidying(); $('streetBtn').hidden = !isAdmin()
+  for (const k of ['grouped', 'moments']) $(k).closest('label').hidden = ranked()
   const mine = ++request
   const r = await api('images?' + new URLSearchParams({tab, offset: append ? loaded() : 0, limit: size, ...filters(), ...($('grouped').checked && {grouped: true}), ...(auto && {auto: 1})}))
   if (mine !== request || $('gallery').hidden) return
@@ -89,7 +98,7 @@ async function load(append = false, auto = false, size = PAGE) {
   summary()
   from ? draw(from) : render()  // la suite s'ajoute sans redessiner ce qui est déjà là
   clearTimeout(groupTimer)
-  if (r.ungrouped || r.unjudged) groupTimer = setTimeout(guard(async () => { if (mine === request && idle()) await load(false, true) }), 5000) // les groupes se forment peu à peu
+  if (r.ungrouped || r.unjudged) groupTimer = setTimeout(guard(async () => { if (mine === request && idle()) await load(false, true) }), tidying() ? 15000 : 5000) // les groupes se forment peu à peu
 }
 
 function why(i) {
@@ -208,7 +217,7 @@ function emptyCard(card, height) {
 addEventListener('resize', () => { for (const c of cards) c.style.minHeight = '' })
 function fillCard(card) {
   if (!card || card.firstChild) return
-  const n = card.n, it = items[n], clickSelects = tab === 'keep' || tab === 'archive'
+  const n = card.n, it = items[n], clickSelects = tab === 'keep' || tab === 'archive' || tidying()
   card.style.minHeight = ''; filled.add(card); tipped(card, it.path)
   const on_ = idsOf(it).every(i => selected.has(i)), box = el('input', {type: 'checkbox', checked: on_})
   box.setAttribute('aria-label', T('Sélectionner {path}', {path: it.path}))
@@ -225,7 +234,7 @@ function fillCard(card) {
     ...(clickSelects ? [button(T('Agrandir'), () => show(n), 'zoom', 'zoom', T('Voir en grand'))] : []),
     ...(tab === 'suggest' ? [button('', () => decline([it.id]), 'zoom', 'cross', T('Ne plus proposer'))] : []),
     ...(it.media === 'video' ? [el('span', {className: 'badge', textContent: `▶ ${Math.max(1, Math.round(it.duration || 0))} s`})] : []),
-    el('div', {className: 'meta'}, el('div', {textContent: when(it)}), el('div', {className: 'why'}, ...whyParts(it)), ...(it.held && HELD[it.held[0]][0] ? [tipped(el('div', {className: 'held', textContent: HELD[it.held[0]][0]}), heldText(it))] : []), ...(it.ids ? [button(P(it.ids.length, '{n} image', '{n} images'), () => unfold(it), 'fold', 'stack', T('Voir toutes les images de ce groupe'))] : it.first ? [button(T('Replier'), () => fold(it), 'fold', 'up', T('Revenir à une seule vignette pour ce groupe'))] : [])))
+    el('div', {className: 'meta'}, el('div', {textContent: when(it)}), el('div', {className: 'why'}, ...whyParts(it)), ...(it.dull ? [tipped(el('div', {className: 'dull', textContent: dull(it)}), dull(it))] : []), ...(it.held && HELD[it.held[0]][0] ? [tipped(el('div', {className: 'held', textContent: HELD[it.held[0]][0]}), heldText(it))] : []), ...(it.ids ? [button(P(it.ids.length, '{n} image', '{n} images'), () => unfold(it), 'fold', 'stack', T('Voir toutes les images de ce groupe'))] : it.first ? [button(T('Replier'), () => fold(it), 'fold', 'up', T('Revenir à une seule vignette pour ce groupe'))] : [])))
 }
 
 function render() {
@@ -243,7 +252,7 @@ function draw(from) {
   items.slice(from).forEach((it, k) => {
     const n = from + k
     // Un groupe déplié reste entier sous le jour de sa première image.
-    if (tab === 'suggest') { /* de la plus belle à la moins belle : pas de dates */ }
+    if (ranked()) { /* de la plus belle à la moins belle, ou de la moins utile à la plus utile : pas de dates */ }
     else if ($('moments').checked) {
       if (!days.length || apart(days.at(-1), it)) { g.append(dayHead('', `${tab} ${it.taken}`, true)); Object.assign(days.at(-1), {from: n, title: dayTitle(it), newest: it.taken, photos: 0, videos: 0}) }
       const d = days.at(-1)
@@ -297,6 +306,7 @@ async function favorite(it) {
 }
 // Des favoris dans la sélection : le serveur ne touche à rien avant une confirmation.
 async function send(url, body) {
+  if (url === 'trash' && tidying()) body = {...body, tidy: true} // juste mais sans intérêt : aucune leçon à en tirer
   const r = await api(url, 'POST', body)
   if (!r.favorites) return r
   return await ask(T('Mettre aussi vos favoris à la corbeille ?'), P(r.favorites, 'La sélection contient {n} favori.', 'La sélection contient {n} favoris.'), T('Mettre à la corbeille')) ? api(url, 'POST', {...body, favorites: true}) : null
@@ -444,7 +454,7 @@ const mark = async (ids, value) => {
 }
 const PURGE_TEXT = T('Les fichiers seront supprimés définitivement. Cette action est irréversible.')
 
-const decline = async ids => { await api('decline', 'POST', {ids}); await drop(ids) }
+const decline = async ids => { await api(tidying() ? 'spare' : 'decline', 'POST', {ids}); await drop(ids) }
 function renderActions() {
   const ids = [...selected], a = [], shown = items.flatMap(idsOf)
   if (shown.some(i => !selected.has(i))) a.push(button(T('Tout sélectionner ({n})', {n: nf.format(new Set(shown).size)}), () => { for (const i of shown) selected.add(i); render() }, '', 'check', loaded() < total ? T('Sélectionner les images affichées. « Afficher la suite » en ajoute d\'autres') : T('Sélectionner toutes les images affichées')))
@@ -455,6 +465,9 @@ function renderActions() {
       if (isAdmin()) a.push(button(T('Supprimer définitivement ({n})', {n: ids.length}), async () => await ask(T('Supprimer {n} ?', {n: plural(ids.length)}), PURGE_TEXT, T('Supprimer définitivement'), true) && run('purge', {ids}, T('Suppression définitive')), 'danger', 'bin', T('Libère l\'espace. Irréversible')))
     } else {
       if (tab === 'suggest') return $('actions').replaceChildren(...a, button(T('Favoris ({n})', {n: ids.length}), () => run('favorite', {ids}, T('Ajout aux favoris')), 'primary', 'star', T('Marquer ces images d\'une étoile'), 'f'), button(T('Ne plus proposer ({n})', {n: ids.length}), () => decline(ids), '', 'cross', T('Elles restent à leur place'), 'n'))
+      if (tidying()) return $('actions').replaceChildren(...a, button(T('Favoris ({n})', {n: ids.length}), async () => { await run('favorite', {ids}, T('Ajout aux favoris')); await drop(ids) }, '', 'star', T('Marquer ces images d\'une étoile'), 'f'),
+        button(T('Garder ({n})', {n: ids.length}), () => decline(ids), '', 'check', T('Elles restent à leur place et ne seront plus proposées au ménage'), 'g'),
+        button(T('Mettre à la corbeille ({n})', {n: ids.length}), () => run('trash', {ids}, T('Mise à la corbeille')), 'primary', 'bin', T('Récupérables depuis la corbeille. TriCam n\'en apprend rien'), 'Delete'))
       if (tab === 'error') { /* rien à classer dans un fichier illisible */ }
       else if (tab === 'favorite') a.push(button(T('Retirer des favoris ({n})', {n: ids.length}), () => run('favorite', {ids, value: false}, T('Retrait des favoris')), '', 'star', T('Enlever l\'étoile de ces images'), 'f'))
       else a.push(button(T('Favoris ({n})', {n: ids.length}), () => run('favorite', {ids}, T('Ajout aux favoris')), '', 'star', T('Marquer ces images d\'une étoile'), 'f'))
@@ -466,10 +479,18 @@ function renderActions() {
     }
   } else if (tab === 'favorite') a.push(button(T('Suggestions'), () => go('suggest'), '', 'eye', T('Chercher de belles images à ajouter à vos favoris')))
   else if (tab === 'suggest') a.push(button(T('Retour aux favoris'), () => go('favorite'), '', 'star'))
+  else if (tidying()) {
+    const all = {tab, shown: listed.list, ...filters()}, n = listed.count
+    a.push(button(home() === 'keep' ? T('Retour à « À conserver »') : T('Retour aux archives'), () => go(home()), '', 'left'))
+    // Sans motif choisi, la liste mélange tout : on ne propose pas de la jeter en bloc.
+    if (n && all.why) a.push(button(T('Tout mettre à la corbeille ({n})', {n: nf.format(n)}), async () =>
+      await ask(T('Mettre {n} à la corbeille ?', {n: plural(n)}), T('Vous pourrez les restaurer depuis la corbeille.') + ' ' + T('Les images arrivées depuis ne sont pas concernées.'), T('Mettre à la corbeille')) && run('trash', all, T('Mise à la corbeille')), 'primary', 'bin', T('Toute la liste, y compris les images non affichées. Les filtres sont respectés')))
+  }
   else if (total) {
     // L'action porte sur la liste affichée : ce qui est arrivé depuis reste en place.
     const all = {tab, shown: listed.list, ...filters()}, total = listed.count, later = ' ' + T('Les images arrivées depuis ne sont pas concernées.')
     const spared = listed.favorites || 0
+    if (tab === 'keep' || tab === 'archive') a.push(button(T('Ménage'), () => go(`tidy-${tab}`), '', 'disk', T('Chercher les images de peu d\'intérêt, pour faire de la place')))
     if (tab === 'keep') a.push(button(T('Tout archiver ({n})', {n: nf.format(total)}), async () =>
       await ask(T('Archiver {n} ?', {n: plural(total)}), T('Vous pourrez les remettre dans « À conserver » depuis les archives.') + later, T('Archiver'), false, 'archive') && run('archive', all, T('Archivage')), '', 'archive', T('Toute la liste, y compris les images non affichées. Les filtres sont respectés')))
     if (['false', 'review', 'error'].includes(tab) && total > spared) a.push(button(T('Tout mettre à la corbeille ({n})', {n: nf.format(total - spared)}), async () =>
@@ -510,9 +531,9 @@ async function refresh() {
   if (jobs.size) finished().catch(e => toast(e.message))
   $('hint').textContent = TABS.find(t => t[0] === tab)[2] + (tab === 'false' && stats.refused ? ' ' + T('Mise à la corbeille automatique en échec pour {n} ({reason}). Nouvel essai dans quelques minutes.', {n: plural(stats.refused.count), reason: S(stats.refused.reason)}) : '')
   updateProgress()
-  $('tabs').replaceChildren(...TABS.filter(([k]) => k !== 'suggest' && (k !== 'error' || stats.tabs.error || tab === 'error')).map(([k, name, , symbol, tip]) => {
+  $('tabs').replaceChildren(...TABS.filter(([k]) => k !== 'suggest' && !k.startsWith('tidy-') && (k !== 'error' || stats.tabs.error || tab === 'error')).map(([k, name, , symbol, tip]) => {
     const b = tipped(el('button', {onclick: guard(() => go(k))}, icon(symbol), name, ...(['dashboard', 'timeline', 'journal', 'live'].includes(k) ? [] : [el('small', {textContent: nf.format(stats.tabs[k]?.count || 0)})])), tip)
-    b.setAttribute('aria-current', k === (tab === 'suggest' ? 'favorite' : tab)); return b
+    b.setAttribute('aria-current', k === home()); return b
   }))
   options($('camera'), '', stats.cameras)
   options($('dCamera'), '', stats.cameras)
@@ -537,7 +558,7 @@ function show(n) {
   current = n
   const it = items[n], img = $('vImg')
   $('vTitle').replaceChildren(`${when(it)} · ${it.camera} · `, ...whyParts(it), ` · ${it.path}` + (it.ids ? ` · ${T('groupe de {n}', {n: plural(it.ids.length)})}` : ''))
-  $('vHeld').textContent = tab === 'false' && it.held ? T('Pourquoi elle est encore ici : {text}', {text: heldText(it)}) : ''; $('vHeld').hidden = !$('vHeld').textContent
+  $('vHeld').textContent = it.dull ? T('Proposée au ménage : {text}', {text: dull(it)}) : tab === 'false' && it.held ? T('Pourquoi elle est encore ici : {text}', {text: heldText(it)}) : ''; $('vHeld').hidden = !$('vHeld').textContent
   stopVideo(); resetZoom(); $('boxes').replaceChildren(); $('frame').style.visibility = 'hidden'
   img.onload = () => { $('frame').style.visibility = ''; fit(); $('boxes').replaceChildren(...it.boxes.filter(b => b[1] >= .15).map(([k, s, x1, y1, x2, y2, off]) => {
     const i = el('i', {className: off ? 'off' : ''}, el('b', {textContent: `${NAMES[k]} ${pct(Math.round(s * 100))}${off ? ` (${off === 2 ? T('trop petit : {n}', {n: pct(Math.round(Math.max(x2 - x1, y2 - y1) * 100))}) : T('ignorée')})` : ''}`}))
@@ -548,6 +569,7 @@ function show(n) {
   const act = it.media === 'video' && !it.error ? [button(T('Lire la vidéo (Espace)'), () => playVideo(it), '', 'play', T('Lecture et pause'))] : []
   if (tab === 'trash') act.push(button(T('Restaurer (G)'), () => decide('restore'), 'primary', 'undo', T('Remettre cette image à sa place')))
   else if (tab === 'suggest') act.push(starButton(it, true), button(T('Ne plus proposer (N)'), () => refuse(), '', 'cross', T('Passer à la suivante. Cette image reste à sa place')))
+  else if (tidying()) act.push(starButton(it, true), button(T('Garder (G)'), () => refuse(), '', 'check', T('Passer à la suivante. Cette image ne sera plus proposée au ménage')), button(T('Corbeille (Suppr)'), () => decide('trash'), 'primary', 'bin', T('Récupérables depuis la corbeille. TriCam n\'en apprend rien')))
   else if (tab !== 'error') act.push(starButton(it, true), ...(tab === 'archive' ? [button(T('Remettre dans « À conserver » (G)'), () => decide('unarchive'), '', 'undo', T('Sortir cette image des archives'))]
     : [button(T('À conserver (G)'), () => decide('keep'), '', 'check', T('Garder cette image et passer à la suivante'))]), ...(tab === 'keep' ? [button(T('Archiver (A)'), () => decide('archive'), 'primary', 'archive', T('Ranger cette image et passer à la suivante'))] : []), button(T('Corbeille (Suppr)'), () => decide('trash'), tab === 'keep' ? '' : 'primary', 'bin', T('Écarter cette image et passer à la suivante')),
     ...!isAdmin() ? [] : [button(T('Ignorer cet endroit…'), () => openZones(it.camera, it, it.boxes.find(b => !b[6] && b[1] >= .15)), '', 'mask', T('Ne plus compter les détections à cet endroit pour cette caméra'))])
@@ -637,6 +659,7 @@ $('viewer').onkeydown = guard(async e => {
     if (e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey && !e.repeat) await favorite(items[current])
     else if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.repeat) await refuse()
   }
+  else if (tidying() && e.key.toLowerCase() === 'g') { if (!e.ctrlKey && !e.metaKey && !e.repeat) await refuse() }
   else if (e.key.toLowerCase() === 'g' && tab !== 'error') await decide({trash: 'restore', archive: 'unarchive'}[tab] || 'keep')
   else if (e.key.toLowerCase() === 'a' && tab === 'keep' && !e.ctrlKey && !e.metaKey) await decide('archive')
   else if (e.key.toLowerCase() === 'f' && starred() && !e.ctrlKey && !e.metaKey && !e.repeat) await favorite(items[current])
@@ -657,6 +680,11 @@ $('langBtn').onclick = guard(async () => {
   if (isAdmin()) saveLook(await api('settings', 'PUT', {...await api('settings'), language}))
   else { await api('me', 'PUT', {language}); saveLook(await api('settings')) }
   followLanguage()
+})
+$('tidyBar').onchange = guard(() => load())
+$('streetBtn').onclick = guard(() => {
+  const camera = $('camera').value || (stats.cameras.length === 1 && stats.cameras[0])
+  return camera ? openZones(camera, null, null, true) : toast(T('Choisissez d\'abord une caméra dans le filtre « Caméra ».'))
 })
 $('scanBtn').onclick = guard(async () => { await api(stats.scan.running ? 'scan/stop' : 'scan', 'POST'); await refresh() })
 // Par ressemblance ou par moment : les deux à la fois éloigneraient une photo de la vidéo prise avec elle.

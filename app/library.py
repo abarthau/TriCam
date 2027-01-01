@@ -24,7 +24,7 @@ from urllib.parse import urlsplit
 import numpy as np
 from PIL import Image
 
-from . import beauty, learning, live, notify, onvif, similar, system, video, zones
+from . import beauty, clutter, learning, live, notify, onvif, similar, system, video, zones
 from .detector import CHECK, DOUBT, MODELS, SURE, Detector, load_image
 
 log = logging.getLogger("tricam")
@@ -122,6 +122,9 @@ CREATE TABLE IF NOT EXISTS feedback(
 CREATE TABLE IF NOT EXISTS sightings(
   id INTEGER PRIMARY KEY, at REAL NOT NULL, live TEXT NOT NULL, camera TEXT NOT NULL, subjects TEXT NOT NULL,
   boxes TEXT NOT NULL, jpeg BLOB NOT NULL);
+-- Images retirées par le ménage : justes, mais sans intérêt. Elles restent des exemples pour l'ajustement des seuils (voir learn).
+CREATE TABLE IF NOT EXISTS tidied(
+  path TEXT PRIMARY KEY, source TEXT, camera TEXT NOT NULL, taken REAL NOT NULL, person REAL, vehicle REAL, animal REAL);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 -- Fichiers du partage qui restent à analyser. known : 0 nouveau, 1 déjà au catalogue, 2 au catalogue mais illisible.
 CREATE TABLE IF NOT EXISTS waiting(
@@ -143,6 +146,7 @@ REASONS = {errno.EACCES: "accès refusé", errno.EPERM: "accès refusé", errno.
 # Personnes visibles en même temps sur l'image, ou sur l'image la plus peuplée d'une vidéo ; NULL : pas encore compté.
 SEVERAL = "id IN (SELECT id FROM images INDEXED BY with_people WHERE people>1)"
 UNJUDGED = "beauty IS NULL AND error IS NULL AND (person>=0.6 OR animal>=0.6)"
+TIDY = {"tidy-keep": "keep", "tidy-archive": "archive"}  # vues de ménage, et la liste où elles cherchent
 SUBJECT_BITS = {"person": 1, "vehicle": 2, "animal": 4}
 # source : caméra reconnue d'après le nom du fichier, la taille de l'image et le nom incrusté.
 # camera : nom affiché ; plusieurs sources peuvent porter le même.
@@ -156,6 +160,8 @@ ADDED = {"source": "TEXT", "title": "INTEGER", "same_as": "INTEGER", "media": "T
          "people": "INTEGER",
          "beauty": "REAL",  # note de beauty.py ; NULL : pas encore notée
          "declined": "INTEGER",  # 1 : à ne plus proposer en favori
+         "dull": "INTEGER",  # motifs de ménage tirés des détections (voir clutter.py) ; NULL : pas encore cherchés
+         "useful": "INTEGER",  # 1 : à ne plus proposer au ménage ; 2 : mise à la corbeille par le ménage
          "fav": "INTEGER"}  # 1 : favori ; le classement « archive » est une valeur de `override`
 INDEXES = """
 DROP INDEX IF EXISTS by_list;
@@ -177,6 +183,8 @@ CREATE INDEX IF NOT EXISTS with_people ON images(people) WHERE people>1;
 CREATE INDEX IF NOT EXISTS uncounted ON images(camera) WHERE people IS NULL AND person>=0.3;
 CREATE INDEX IF NOT EXISTS with_beauty ON images(beauty) WHERE beauty>=0.45;
 CREATE INDEX IF NOT EXISTS unjudged ON images(taken) WHERE beauty IS NULL AND error IS NULL AND (person>=0.6 OR animal>=0.6);
+CREATE INDEX IF NOT EXISTS with_dull ON images(dull) WHERE dull IS NOT NULL;
+CREATE INDEX IF NOT EXISTS with_useful ON images(useful) WHERE useful IS NOT NULL;
 CREATE INDEX IF NOT EXISTS by_folder ON images(folder);
 CREATE INDEX IF NOT EXISTS by_source ON images(source, title);
 """
@@ -443,11 +451,11 @@ class Library:
                 self.db.execute("DELETE FROM names WHERE source=?", (source,))
                 if new != source:
                     self.db.execute("INSERT INTO names VALUES(?,?)", (source, new))
-                for table in ("images", "freed"):
+                for table in ("images", "freed", "tidied"):
                     self.db.execute(f"UPDATE {table} SET camera=? WHERE source=?", (new, source))
                 changes.append((old, new))
             # Les alertes, les zones et la détection en direct d'une caméra suivent son nouveau nom.
-            stored, areas, lives = self.settings()["alerts"], self.zones(), self.settings()["live"]
+            stored, areas, lives, streets = self.settings()["alerts"], self.zones(), self.settings()["live"], self.streets()
             for old, new in changes:
                 for c in lives:
                     if c["camera"] == old:
@@ -455,15 +463,17 @@ class Library:
             if changes and lives:
                 self._write_settings({"live": lives})
             for old, new in changes:
-                if old in areas:
-                    areas[new] = areas.get(new, []) + [z for z in areas[old] if z not in areas.get(new, [])]
-                    if not self.db.execute("SELECT 1 FROM images WHERE camera=? LIMIT 1", (old,)).fetchone():
-                        del areas[old]
+                for drawn in (areas, streets):
+                    if old in drawn:
+                        drawn[new] = drawn.get(new, []) + [z for z in drawn[old] if z not in drawn.get(new, [])]
+                        if not self.db.execute("SELECT 1 FROM images WHERE camera=? LIMIT 1", (old,)).fetchone():
+                            del drawn[old]
+                self.db.execute("UPDATE images SET dull=NULL WHERE camera=? AND dull IS NOT NULL", (new,))
                 for a in stored:
                     if old in a["cameras"]:
                         a["cameras"] = sorted({new if c == old else c for c in a["cameras"]})
             if changes:
-                self._write_settings({"alerts": stored, "zones": areas})
+                self._write_settings({"alerts": stored, "zones": areas, "streets": streets})
         if changes:
             for name in {new for _, new in changes} if areas else ():
                 self._rescore(name)
@@ -480,6 +490,23 @@ class Library:
         with self._read() as db:
             row = db.execute("SELECT value FROM settings WHERE key='zones'").fetchone()
         return json.loads(row[0]) if row else {}
+
+    def streets(self):
+        """Parties de l'image qui montrent la rue, par caméra. Elles ne servent qu'au ménage, jamais au classement."""
+        with self._read() as db:
+            row = db.execute("SELECT value FROM settings WHERE key='streets'").fetchone()
+        return json.loads(row[0]) if row else {}
+
+    def set_street(self, camera, new):
+        new = zones.clean(new)
+        with self.lock, self.db:
+            if not self.db.execute("SELECT 1 FROM images WHERE camera=? LIMIT 1", (camera,)).fetchone():
+                raise ValueError("Caméra inconnue.")
+            areas = self.streets()
+            if areas.pop(camera, []) != new:
+                self._write_settings({"streets": {**areas, **({camera: new} if new else {})}})
+                self.db.execute("UPDATE images SET dull=NULL WHERE camera=? AND dull IS NOT NULL", (camera,))  # cherchés de nouveau à la demande
+        return {"ok": True}
 
     def zone_info(self, camera):
         """Zones d'une caméra, images où les dessiner et zones proposées."""
@@ -500,7 +527,7 @@ class Library:
         pairs = lambda rows: [(r["taken"], b) for r in rows for b in shown(r)]
         proposed = zones.suggest(pairs(r for r in corrected if not r["wanted"]), pairs(kept),
                                  [b for r in corrected if r["wanted"] for b in shown(r)], areas)
-        return {"camera": camera, "zones": areas, "samples": [dict(r) for r in samples], "suggestions": proposed}
+        return {"camera": camera, "zones": areas, "street": self.streets().get(camera, []), "samples": [dict(r) for r in samples], "suggestions": proposed}
 
     def set_zones(self, camera, new):
         """Enregistre les zones d'une caméra, puis reclasse ses images. Renvoie le nombre d'images devenues faux positifs."""
@@ -559,7 +586,8 @@ class Library:
                     if not r["trashed_at"] and not r["override"] and top[1] < top[0] and (r["media"] == "video" or top[0] >= 0.5 > top[1]):
                         again.append(r)
             self.db.executemany("UPDATE images SET people=? WHERE id=?", crowds)
-            self.db.execute("UPDATE images SET beauty=NULL WHERE camera=? AND beauty IS NOT NULL", (camera,))  # notée de nouveau à la demande
+            for note in ("beauty", "dull"):  # cherchées de nouveau à la demande
+                self.db.execute(f"UPDATE images SET {note}=NULL WHERE camera=? AND {note} IS NOT NULL", (camera,))
             self.db.executemany("UPDATE images SET person=?,vehicle=?,animal=? WHERE id=?", [c[:4] for c in changes])
             self.db.executemany("UPDATE feedback SET person=?,vehicle=?,animal=? WHERE path=?", [(*c[:3], c[4]) for c in changes])
             self._read_again(again)
@@ -987,10 +1015,13 @@ class Library:
                 if len(rejected) + len(confirmed) < learning.MINIMUM:
                     return None
                 # Images laissées en place au moment de la dernière correction : supposées justes.
+                # Celles que le ménage a retirées comptent encore : il ne doit rien changer aux seuils.
+                only = "AND camera=?" if camera else ""
                 kept = [r[0] for r in self.db.execute(
-                    f"""SELECT {g} FROM images WHERE trashed=0 AND kind IN ('keep','review','archive') AND (override IS NULL OR override='archive') AND {g}>=? AND taken<=?
-                    {"AND camera=?" if camera else ""} AND path NOT IN (SELECT path FROM feedback) ORDER BY taken DESC LIMIT 2000""",
-                    (cfg["high"], rows[0]["at"], *([camera] if camera else [])))]
+                    f"""SELECT {g}, taken FROM images WHERE trashed=0 AND kind IN ('keep','review','archive') AND (override IS NULL OR override='archive') AND {g}>=? AND taken<=?
+                    {only} AND path NOT IN (SELECT path FROM feedback)
+                    UNION ALL SELECT {g}, taken FROM tidied WHERE {g}>=? AND taken<=? {only} AND path NOT IN (SELECT path FROM feedback)
+                    ORDER BY taken DESC LIMIT 2000""", (cfg["high"], rows[0]["at"], *([camera] if camera else [])) * 2)]
                 return learning.adjust(cfg["low"], cfg["high"], rejected, confirmed, kept)
             for g in GROUP_COLUMNS if cfg["learn"] and rows else ():
                 by_camera, others = {}, []
@@ -1497,6 +1528,7 @@ class Library:
                    "boxes": json.dumps(boxes), "marks": marks, "hints": self._hints(camera, boxes, marks), "error": got["error"] or None, "title": got.get("title"),
                    "same_as": got.get("same_as"), "media": "video" if self._is_video(got["item"]) else "image",
                    "duration": got.get("duration"), "moment": got.get("moment"), "people": got.get("people"), "beauty": note, "verdict": "pending",
+                   "dull": clutter.judge(boxes, self._areas(base, got.get("title")), self.streets().get(camera, []), got.get("people")),
                    "look": look, "batch": batch, "leader": 1 if leader else None}
             image_id = self.db.execute(
                 f"""INSERT INTO images({','.join(row)}) VALUES({','.join('?' * len(row))}) ON CONFLICT(path) DO UPDATE SET
@@ -1981,6 +2013,9 @@ class Library:
         elif tab == "suggest":  # candidates ; _best choisit parmi elles
             clauses.append("kind IN ('keep','archive') AND fav IS NOT 1 AND id IN "
                            "(SELECT id FROM images INDEXED BY with_beauty WHERE beauty>=0.45 AND declined IS NULL)")
+        elif tab in TIDY:
+            clauses.append("kind=? AND fav IS NOT 1")
+            args.append(TIDY[tab])
         elif tab != "trash":
             clauses.append("kind=?")
             args.append(tab)
@@ -2003,9 +2038,11 @@ class Library:
             moving = json.dumps(list(self._moving)) if self._moving else None
         return (f"{where} AND id NOT IN (SELECT value FROM json_each(?))", [*args, moving]) if moving else (where, args)
 
-    def select_ids(self, tab, camera=None, folder=None, media=None, subject=None):
+    def select_ids(self, tab, camera=None, folder=None, media=None, subject=None, why=0, older=180):
         where, args = self._visible(*self._where(tab, camera, folder, media, subject))
         with self._read() as db:
+            if tab in TIDY:
+                return list(self._clutter(db, where, args, why, older)[0])
             return [r[0] for r in db.execute(f"SELECT id FROM {LIGHT} WHERE {where}", args)]
 
     def _remember_list(self, db, where, args):
@@ -2081,7 +2118,7 @@ class Library:
         finally:
             self._sorting = False
 
-    def list(self, tab, camera=None, folder=None, offset=0, limit=100, media=None, subject=None, grouped=False, batch=None):
+    def list(self, tab, camera=None, folder=None, offset=0, limit=100, media=None, subject=None, grouped=False, batch=None, why=0, older=180):
         """Images d'un onglet. grouped : une seule image par groupe, la plus récente, avec toutes les autres dans `ids`.
 
         batch : seulement les images de ce groupe.
@@ -2089,16 +2126,22 @@ class Library:
         where, args = self._visible(*self._where(tab, camera, folder, media, subject))
         if batch is not None:
             where, args = where + " AND batch=?", [*args, batch]
-        grouped = grouped and tab != "suggest"
+        grouped, dull = grouped and tab != "suggest" and tab not in TIDY, None
         groups, members, token, db = None, {}, None, self._reader()
         try:
             db.execute("BEGIN")  # tout ce qui suit voit la même version de la base
             best = self._best(db, where, args) if tab == "suggest" else None
+            if tab in TIDY:
+                dull, twins = self._clutter(db, where, args, why, older)
+                best = list(dull)
             if best is not None:
                 where, args = "id IN (SELECT value FROM json_each(?))", [json.dumps(best)]
             count, size = db.execute(f"SELECT COUNT(*),COALESCE(SUM(size),0) FROM {LIGHT} WHERE {where}", args).fetchone()
             favorites = db.execute(f"SELECT COUNT(*) FROM images INDEXED BY by_fav WHERE {where} AND fav=1", args).fetchone()[0]
             chosen, chosen_args = f"SELECT id FROM images WHERE {where} ORDER BY taken DESC,id DESC LIMIT ? OFFSET ?", (*args, limit, offset)
+            if dull is not None:  # l'ordre du ménage n'est pas celui des dates
+                best = best[offset:offset + limit]
+                chosen, chosen_args = "SELECT value FROM json_each(?)", (json.dumps(best),)
             if grouped:
                 by = "COALESCE(batch,-id)"
                 groups = db.execute(f"SELECT COUNT(DISTINCT {by}) FROM {LIGHT} WHERE {where}", args).fetchone()[0]
@@ -2112,10 +2155,11 @@ class Library:
                 FROM images WHERE id IN ({chosen})
                 ORDER BY taken DESC,id DESC""", chosen_args).fetchall()
             if best is not None:
-                rows.sort(key=lambda r: best.index(r["id"]))  # les plus belles d'abord
+                rank = {i: n for n, i in enumerate(best)}
+                rows.sort(key=lambda r: rank[r["id"]])  # les plus belles, ou les moins utiles, d'abord
             cfg = self.settings()
             held = {r["id"]: self._held(db, cfg, r) for r in rows if r["kind"] == "false" and not r["trashed_at"]}
-            if offset == 0 and batch is None and tab in ("false", "review", "keep", "archive", "trash", "error"):
+            if offset == 0 and batch is None and tab in ("false", "review", "keep", "archive", "trash", "error", *TIDY):
                 token = self._remember_list(db, where, args)
         finally:
             if not token:
@@ -2128,9 +2172,10 @@ class Library:
             rules = zones.Rules(areas.get(r["camera"], []), small)
             return [[*b[:6], zones.hidden(b[2:6], rules)] for b in json.loads(r["boxes"])]
         items = [{**dict(r), "boxes": boxes(r), **({"ids": members[r["id"]]} if len(members.get(r["id"], ())) > 1 else {}),
-                  **({"held": held[r["id"]]} if r["id"] in held else {})} for r in rows]
+                  **({"held": held[r["id"]]} if r["id"] in held else {}),
+                  **({"dull": dull[r["id"]], "twins": twins.get(r["batch"], 1) - 1} if dull is not None else {})} for r in rows]
         return {"count": count, "bytes": size, "favorites": favorites, "list": token, "items": items, "groups": groups,
-                "ungrouped": self.group_older() if grouped else 0, "unjudged": self._judge_older() if tab == "suggest" else 0}
+                "ungrouped": self.group_older() if grouped else 0, "unjudged": self._judge_older() if tab == "suggest" else self._search_older() + self._judge_older() if dull is not None else 0}
 
     # ---------- suggestions de favoris ----------
     SUGGESTED, APART = 60, 600  # nombre proposé à la fois ; secondes entre deux suggestions d'une caméra
@@ -2198,6 +2243,79 @@ class Library:
         with self.lock, self.db:
             self.db.executemany("UPDATE images SET declined=? WHERE id=?", [(1 if value else None, i) for i in ids])
         return {"done": len(ids)}
+
+    # ---------- ménage ----------
+    def _clutter(self, db, where, args, why=0, older=180):
+        """Images de peu d'intérêt : ({image: motifs}, {groupe: nombre d'images}), les plus sûres et les plus anciennes d'abord.
+
+        why : motifs exigés, tous à la fois ; 0 pour n'importe lequel. older : âge en jours d'une image ancienne.
+        Un groupe d'images presque identiques garde toujours sa meilleure image, qu'elle soit à conserver ou archivée.
+        """
+        flags = {r[0]: r[1] for r in db.execute("SELECT id,dull FROM images INDEXED BY with_dull WHERE dull IS NOT NULL AND dull>0")}
+        fine = {r[0]: r[1] for r in db.execute("SELECT id,beauty FROM images INDEXED BY with_beauty WHERE beauty>=0.45")}
+        unsure = {r[0] for r in db.execute(f"SELECT id FROM images INDEXED BY unjudged WHERE {UNJUDGED}")}  # peut-être belles : à noter d'abord
+        useful = {r[0] for r in db.execute("SELECT id FROM images INDEXED BY with_useful WHERE useful IS NOT NULL AND useful=1")}
+        asked = {r[0] for r in db.execute(f"SELECT id FROM {LIGHT} WHERE {where}", args)} - useful
+        limit, sizes, keepers, rows = time.time() - older * 86400, {}, {}, []
+        everywhere, everywhere_args = self._visible("trashed=0 AND kind IN ('keep','archive')", [])
+        for r in db.execute(f"SELECT id,batch,taken,fav,MAX(COALESCE(person,0),COALESCE(animal,0),COALESCE(vehicle,0)) sure FROM {LIGHT} WHERE {everywhere}", everywhere_args):
+            i, batch, taken, fav, sure = r
+            if i in asked:
+                rows.append((i, batch, taken))
+            if batch is not None:
+                sizes[batch] = sizes.get(batch, 0) + 1
+                keepers[batch] = max(keepers.get(batch, ()), (bool(fav), i in useful, fine.get(i, 0), sure, taken, i))
+        found = {}
+        for i, batch, taken in rows:
+            bits = flags.get(i, 0)
+            if sizes.get(batch, 0) > 1 and keepers[batch][-1] != i:
+                bits |= clutter.TWIN
+            if taken < limit and i not in fine and i not in unsure:
+                bits |= clutter.OLD
+            if bits and bits & why == why:
+                found[i] = (bits, taken)
+        order = sorted(found, key=lambda i: (-found[i][0].bit_count(), found[i][1], i))
+        return {i: found[i][0] for i in order}, sizes
+
+    _searching = False
+
+    def _search_older(self):
+        """Lance, si besoin, la recherche des motifs sur les images analysées par une version plus ancienne. Renvoie le nombre restant."""
+        with self._read() as db:
+            done = {r[0] for r in db.execute("SELECT id FROM images INDEXED BY with_dull WHERE dull IS NOT NULL")}
+            todo = [r[0] for r in db.execute(f"SELECT id FROM {LIGHT} WHERE trashed=0 AND kind IN ('keep','archive')") if r[0] not in done]
+        if todo and not self._searching and not self._closing:
+            self._searching = True
+            self._teacher.submit(self._search, sorted(todo))
+        return len(todo)
+
+    def _search(self, todo):
+        try:
+            for start in range(0, len(todo), 300):
+                if self._closing:
+                    return
+                with self.lock, self.db:
+                    small, areas, streets = self.settings()["min_size"], self.zones(), self.streets()
+                    rows = self.db.execute("SELECT id,camera,boxes,people FROM images WHERE id IN (SELECT value FROM json_each(?))",
+                                           (json.dumps(todo[start:start + 300]),)).fetchall()
+                    self.db.executemany("UPDATE images SET dull=? WHERE id=?",
+                                        [(clutter.judge(json.loads(r["boxes"]), zones.Rules(areas.get(r["camera"], []), small),
+                                                        streets.get(r["camera"], []), r["people"]), r["id"]) for r in rows])
+                time.sleep(0.05)  # laisse passer les autres
+        except sqlite3.Error:  # base refermée ou remplacée
+            log.info("Recherche du ménage interrompue")
+        finally:
+            self._searching = False
+
+    def spare(self, ids, value=True):
+        """Ces images ne seront plus proposées au ménage."""
+        with self.lock, self.db:
+            self.db.executemany("UPDATE images SET useful=? WHERE id=?", [(1 if value else None, i) for i in ids])
+        return {"done": len(ids)}
+
+    def tidy_away(self, ids):
+        """Met à la corbeille des images sans intérêt. Ce n'est pas une correction : TriCam n'en apprend rien."""
+        return self.trash(ids, lesson=False)
 
     def stats(self):
         cfg = self.settings()
@@ -2607,8 +2725,11 @@ class Library:
                     self._claimed.difference_update(i for i, _ in plan)
                 del self._broken[key]
 
-    def trash(self, ids, auto=False, quiet=False):
-        """Déplace des images dans la corbeille, sur le même partage. quiet : sans barre d'avancement."""
+    def trash(self, ids, auto=False, quiet=False, lesson=True):
+        """Déplace des images dans la corbeille, sur le même partage. quiet : sans barre d'avancement.
+
+        lesson=False : images justes mais sans intérêt (voir tidy_away) ; les seuils et les exemples n'en tiennent pas compte.
+        """
         done, size, errors = 0, 0, []
 
         def plan(r):
@@ -2621,15 +2742,19 @@ class Library:
             return source, target, prefix + target.relative_to(self._locate(r["path"])[0]).as_posix()
 
         def record(r, path):
-            if not auto and r["kind"] in ("keep", "review"):
+            if not lesson:
+                self.db.execute("UPDATE images SET useful=2 WHERE id=?", (r["id"],))
+                if not r["error"] and r["override"] in (None, "archive"):  # même choix que dans learn
+                    self.db.execute("INSERT OR REPLACE INTO tidied SELECT path,source,camera,taken,person,vehicle,animal FROM images WHERE id=?", (r["id"],))
+            elif not auto and r["kind"] in ("keep", "review"):
                 self._remember(r, False)
             self.db.execute("UPDATE images SET trashed_at=?,trash_path=? WHERE id=?", (time.time(), path, r["id"]))
             self.db.execute("DELETE FROM waiting WHERE path=?", (r["path"],))
         for part in self._each("Mise à la corbeille", ids, quiet):
             moved, failed = self._move(self._claim(part, False), plan, record)
             done, size, errors = done + len(moved), size + sum(r["size"] for r in moved), errors + failed
-        self._log_action("trash", "Mise à la corbeille" + (" automatique" if auto else ""), done, size, errors)
-        return {"done": done, "errors": errors[:20], "failed": len(errors), "adjusted": [] if auto else self._corrected()}
+        self._log_action("trash", "Mise à la corbeille" + (" automatique" if auto else "" if lesson else " par le ménage"), done, size, errors)
+        return {"done": done, "errors": errors[:20], "failed": len(errors), "adjusted": [] if auto or not lesson else self._corrected()}
 
     def restore(self, ids):
         """Remet des images à leur place et les protège d'une nouvelle mise en corbeille automatique."""
@@ -2642,8 +2767,12 @@ class Library:
             return self._file(r["trash_path"]), target, r["trash_path"]
 
         def record(r, _):
-            self._remember(r, None)  # la restauration annule la correction
             self._returned.add(r["id"])
+            if r["useful"] == 2:  # retirée par le ménage : elle reprend sa place exacte, et n'y est plus proposée
+                self.db.execute("DELETE FROM tidied WHERE path=?", (r["path"],))
+                self.db.execute("UPDATE images SET trashed_at=NULL,trash_path=NULL,useful=1 WHERE id=?", (r["id"],))
+                return
+            self._remember(r, None)  # la restauration annule la correction
             self.db.execute("UPDATE images SET trashed_at=NULL,trash_path=NULL,spared=error IS NOT NULL,"
                             "override=CASE WHEN error IS NULL THEN 'keep' ELSE override END WHERE id=?", (r["id"],))
         for part in self._each("Restauration", ids):

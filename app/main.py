@@ -32,7 +32,7 @@ lookout = watch.Guard(library)
 direct = live.Live(library.settings, lookout.view)
 library.watched = direct.watched  # l'analyse laisse le réseau aux caméras regardées
 
-Tab = Literal["false", "review", "keep", "archive", "favorite", "suggest", "error", "trash"]
+Tab = Literal["false", "review", "keep", "archive", "favorite", "suggest", "tidy-keep", "tidy-archive", "error", "trash"]
 Subject = Literal["person", "people", "vehicle", "animal", "none"]
 
 
@@ -246,7 +246,7 @@ logging.getLogger("uvicorn.access").addFilter(HideKey())
 # La page de connexion et ce qu'il lui faut pour s'afficher. Tout le reste demande un compte.
 PUBLIC = ("/health", *ICONS, *REMOTE, "/api/login", "/login.js", "/theme.js", "/en.js", "/ui.js", "/style.css", "/themes.css")
 # Ce qu'un compte « utilisateur » peut faire en plus de regarder : trier, lancer l'analyse, orienter une caméra, gérer son profil.
-ALLOWED = re.compile(r"/api/(override|trash|archive|favorite|decline|restore|scan|scan/stop|period/scan|share/[^/]+/\d+"
+ALLOWED = re.compile(r"/api/(override|trash|archive|favorite|decline|spare|restore|scan|scan/stop|period/scan|share/[^/]+/\d+"
                      r"|live/[^/]+/(move|stop|presets)|me|me/password|me/photo|logout)")
 ADMIN_ONLY = re.compile(r"/api/(accounts|folders|remote-key|backup|system|restart|health)\b")
 
@@ -340,9 +340,12 @@ class Selection(BaseModel):
     folder: str | None = None
     media: Literal["image", "video"] | None = None
     subject: Subject | None = None
+    why: int = 0  # motifs de ménage exigés (voir clutter.py)
+    older: int = 180
     expected: int | None = None
     shown: str | None = None  # jeton de la liste affichée
     background: bool = False  # répondre tout de suite ; le résultat arrive dans /api/stats
+    tidy: bool = False  # ménage : images justes mais sans intérêt, dont il ne faut rien apprendre
     favorites: bool = False  # mettre aussi les favoris choisis à la corbeille
 
 
@@ -466,7 +469,7 @@ def resolve(sel: Selection, tabs):
         return sel.ids
     if sel.tab not in tabs:
         raise HTTPException(400, "Sélection invalide")
-    filters = (sel.tab, sel.camera, sel.folder, sel.media, sel.subject)
+    filters = (sel.tab, sel.camera, sel.folder, sel.media, sel.subject, *((sel.why, sel.older) if sel.tab.startswith("tidy") else ()))
     if sel.shown:  # les images arrivées depuis l'affichage de la liste ne sont pas concernées
         ids = library.listed(sel.shown, *filters)
         if ids is None:
@@ -587,8 +590,8 @@ def version_check():
 @app.get("/api/images")
 def images(tab: Tab, camera: str | None = None, folder: str | None = None, offset: int = 0, limit: int = 100,
            media: Literal["image", "video"] | None = None, subject: Subject | None = None,
-           grouped: bool = False, batch: int | None = None):
-    return library.list(tab, camera, folder, max(0, offset), min(max(1, limit), 500), media, subject, grouped, batch)
+           grouped: bool = False, batch: int | None = None, why: int = 0, older: int = 180):
+    return library.list(tab, camera, folder, max(0, offset), min(max(1, limit), 500), media, subject, grouped, batch, why, older)
 
 
 @app.get("/api/thumb/{image_id}")
@@ -644,6 +647,14 @@ class Zones(BaseModel):
 @app.get("/api/zones")
 def get_zones(camera: str):
     return library.zone_info(camera)
+
+
+@app.put("/api/street")
+def put_street(body: Zones):
+    try:
+        return library.set_street(body.camera, body.zones)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
 
 
 @app.put("/api/zones")
@@ -868,18 +879,24 @@ def override(body: Override):
 
 @app.post("/api/trash")
 def trash(sel: Selection):
-    ids = resolve(sel, ("false", "review", "error"))
+    ids = resolve(sel, ("false", "review", "error", "tidy-keep", "tidy-archive"))
+    move = library.tidy_away if sel.tidy or (sel.tab or "").startswith("tidy") else library.trash
     if favorites := library.favorites(ids):
         if sel.ids is None:  # « Tout mettre à la corbeille » laisse les favoris en place
             ids = [i for i in ids if i not in favorites]
         elif not sel.favorites:  # l'interface demande confirmation
             return {"done": 0, "failed": 0, "errors": [], "adjusted": [], "favorites": len(favorites)}
-    return library.later(library.trash, ids) if sel.background else library.trash(ids)
+    return library.later(move, ids) if sel.background else move(ids)
 
 
 @app.post("/api/archive")
 def archive(body: Archive):
     return library.archive(resolve(body, ("keep",) if body.value else ("archive",)), body.value)
+
+
+@app.post("/api/spare")
+def spare(body: Favorite):
+    return library.spare(body.ids, body.value)
 
 
 @app.post("/api/decline")
