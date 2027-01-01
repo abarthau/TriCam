@@ -6,7 +6,7 @@ FROM ${BASE}
 ARG INTEL=
 LABEL org.opencontainers.image.licenses=GPL-3.0
 WORKDIR /srv
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 MALLOC_ARENA_MAX=2
 COPY requirements.txt .
 # pip ne sert plus une fois l'image construite : le retirer évite ses propres failles.
 RUN pip install --no-cache-dir -r requirements.txt \
@@ -26,5 +26,6 @@ RUN chmod 755 /models && mkdir -p /data /images /sources && chmod 777 /data
 USER 1000:1000
 VOLUME /data
 EXPOSE 8080
-HEALTHCHECK --interval=60s --timeout=5s --start-period=20s CMD ["python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/health', timeout=4)"]
+# Vérification la plus légère possible : sur un NAS chargé, lancer Python et lire ses modules prend parfois plus de dix secondes.
+HEALTHCHECK --interval=60s --timeout=45s --start-period=120s --retries=5 CMD ["python", "-I", "-S", "-c", "import _socket as s; c = s.socket(); c.settimeout(20); c.connect(('127.0.0.1', 8080)); c.sendall(b'GET /health HTTP/1.0\\r\\n\\r\\n'); raise SystemExit(b' 200 ' not in c.recv(64))"]
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080", "--timeout-graceful-shutdown", "3"]

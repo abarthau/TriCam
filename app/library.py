@@ -1,5 +1,4 @@
 """Catalogue des images : analyse, classement, corbeille."""
-import ctypes
 import errno
 import gc
 import hashlib
@@ -11,7 +10,6 @@ import re
 import secrets
 import shutil
 import sqlite3
-import sys
 import threading
 import time
 from collections import OrderedDict, deque
@@ -26,7 +24,7 @@ from urllib.parse import urlsplit
 import numpy as np
 from PIL import Image
 
-from . import live, learning, notify, onvif, similar, video, zones
+from . import live, learning, notify, onvif, similar, system, video, zones
 from .detector import CHECK, DOUBT, MODELS, SURE, Detector, load_image
 
 log = logging.getLogger("tricam")
@@ -45,6 +43,7 @@ ONE_VIDEO_IN = 10  # une vidéo demande à peu près le temps de dix photos
 SIGHTINGS, SIGHTING_DAYS = 100, 7  # détections en direct gardées : nombre et durée
 PAUSE = 2  # secondes laissées à l'interface après chaque action, entre deux images analysées
 SETTLED = 3600  # secondes avant de croire illisible un fichier que la caméra a peut-être envoyé en plusieurs fois
+RELIST = 900  # secondes avant de relire un dossier dont la date n'a pas changé : certains partages ne la tiennent pas à jour
 IDLE = 300  # secondes sans analyse avant de retirer le modèle de la mémoire
 MOVERS = 8  # déplacements simultanés : le temps se passe surtout à attendre le réseau
 MERGE_SECONDS = 300  # des actions identiques et rapprochées forment une seule ligne du journal
@@ -57,6 +56,7 @@ SETTING_NAMES = {
     "person": "personnes", "vehicle": "véhicules", "animal": "animaux", "neighbour_seconds": "images voisines (s)", "min_size": "taille minimale d'un sujet",
     "scan_minutes": "intervalle d'analyse (min)", "auto_trash": "corbeille automatique", "trash_empty": "corbeille pendant l'analyse", "trash_unreadable": "corbeille des fichiers illisibles",
     "read_ahead": "photos préparées d'avance",
+    "restart_days": "redémarrage automatique (jours)", "restart_at": "heure du redémarrage", "restart_memory": "redémarrage selon la mémoire (Mo)",
     "retention_days": "suppression automatique (jours)", "update_check": "vérification des mises à jour",
     "theme": "skin", "language": "langue", "thumb_size": "taille des vignettes", "split_days": "images séparées par jour",
     "learn": "seuils ajustés selon les corrections",
@@ -79,6 +79,9 @@ DEFAULTS = {
     "trash_empty": False,
     "trash_unreadable": False,
     "read_ahead": 4,
+    "restart_days": 0,
+    "restart_at": "04:00",
+    "restart_memory": 0,
     "retention_days": 0,
     "update_check": True,
     "theme": "auto",
@@ -178,6 +181,14 @@ def failure(path, exc):
     return f"{path} : {REASONS.get(exc.errno, 'erreur du partage')}"
 
 
+# Date dans un nom de fichier, telle que la lit parse_name : bien plus rapide quand il y a des milliers de noms à écarter.
+DATED = re.compile(r"(?<!\d)(?:20)?\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])_?(?:[01]\d|2[0-3])[0-5]\d[0-5]\d")
+
+
+class Stopped(BaseException):
+    """L'analyse est arrêtée pendant l'examen d'une image. Une erreur ordinaire ferait passer l'image pour illisible."""
+
+
 def parse_name(name: str, mtime: float):
     """Extrait (préfixe caméra, horodatage) du nom ; à défaut, utilise la date du fichier."""
     for pattern, fmt in ((r"(?<!\d)20\d{12}", "%Y%m%d%H%M%S"), (r"(?<!\d)\d{12}", "%y%m%d%H%M%S"),
@@ -248,6 +259,7 @@ class Library:
         self._lister = ThreadPoolExecutor(2)
         self.scan_lock = threading.Lock()
         self.stop_event = threading.Event()
+        self._calm = {}  # dossiers sans nouveauté : date, heure de lecture, sous-dossiers
         self.state = {"running": False, "phase": "", "done": 0, "total": 0, "message": "", "finished_at": None, "eta": None,
                       "quick": False, "paused": False, "engine": None, "live": False}
         self._lists = OrderedDict()  # listes montrées récemment : jeton -> identifiants
@@ -755,6 +767,8 @@ class Library:
             raise ValueError("Le seuil bas doit être inférieur ou égal au seuil haut.")
         if merged["model"] not in MODELS:
             raise ValueError("Modèle inconnu.")
+        if 0 < merged["restart_memory"] < system.LEAST:
+            raise ValueError(f"Redémarrage selon la mémoire : indiquez au moins {system.LEAST} Mo, ou 0 pour ne pas l'utiliser.")
         if not any(merged[g] for g in GROUP_COLUMNS):
             raise ValueError("Choisissez au moins un type de sujet à conserver.")
         if merged["folders"] != old["folders"]:
@@ -1214,6 +1228,7 @@ class Library:
         wanted = EXTENSIONS if cfg["videos"] and video.av else PHOTOS
         days = {date.today().isoformat(), (datetime.now() - timedelta(hours=1)).date().isoformat()}
         days |= {d.replace("-", "") for d in days}
+        stamps = [d[2:] for d in days if "-" not in d]
         files, complete = [], set()
         for prefix in ["", *(self._key(f) + "/" for f in cfg["folders"])]:
             root = self._locate(prefix)[0]
@@ -1222,6 +1237,15 @@ class Library:
                 self._wait_live()
                 folder = stack.pop()
                 try:
+                    now = time.time()
+                    if recent:
+                        dated = folder.stat().st_mtime_ns
+                        calm = self._calm.get(folder)
+                        if calm and calm[0] == dated and now - calm[1] < RELIST:
+                            stack += [folder / n for n in calm[2] if not self._other_day(n, days)]
+                            continue
+                        self._calm.pop(folder, None)
+                        subs, settled = [], now - dated / 1e9 > MIN_AGE + 5  # sinon un fichier vient d'arriver : il faudra revenir
                     with os.scandir(folder) as it:
                         for n, e in enumerate(it, 1):
                             if n % 50 == 0:  # un dossier peut contenir des dizaines de milliers de fichiers
@@ -1229,12 +1253,24 @@ class Library:
                                 if self.stop_event.is_set():
                                     break
                             if e.is_dir(follow_symlinks=False):
-                                old = recent and re.fullmatch(r"20\d{6}|20\d\d-\d\d-\d\d", e.name) and e.name not in days
-                                if e.name not in SKIP_DIRS and not old:
+                                if e.name in SKIP_DIRS:
+                                    continue
+                                if recent:
+                                    subs.append(e.name)
+                                if not recent or not self._other_day(e.name, days):
                                     stack.append(Path(e.path))
                             elif e.name.lower().endswith(wanted) and e.is_file(follow_symlinks=False):
+                                if recent and DATED.search(e.name):
+                                    if not any(s in e.name for s in stamps):
+                                        continue  # d'un autre jour : inutile d'aller lire sa fiche sur le disque
+                                elif recent:
+                                    settled = False  # sans date dans son nom, un fichier peut être remplacé sur place
                                 st = e.stat()
+                                if recent and now - st.st_mtime < MIN_AGE + 5:
+                                    settled = False  # encore en cours d'envoi
                                 files.append((prefix + Path(e.path).relative_to(root).as_posix(), st.st_size, st.st_mtime))
+                    if recent and settled and not self.stop_event.is_set():
+                        self._calm[folder] = (dated, now, subs)
                 except OSError as exc:
                     whole = False
                     log.warning("Dossier illisible %s : %s", folder, exc)
@@ -1247,6 +1283,10 @@ class Library:
             if whole and not recent and not self.stop_event.is_set() and len(files) > before:
                 complete.add(prefix)
         return files, complete
+
+    @staticmethod
+    def _other_day(name, days):
+        return bool(re.fullmatch(r"20\d{6}|20\d\d-\d\d-\d\d", name)) and name not in days
 
     def _pending(self, files, engine, known, trashed, recent=False):
         """Fichiers à analyser, les plus récents d'abord."""
@@ -1458,6 +1498,8 @@ class Library:
                 self.log_event("scan", "Analyse interrompue", detail=str(exc), level="error")
         finally:
             self._scanner = None
+            if not quick or self.stop_event.is_set() or self.state["message"]:
+                self._calm = {}  # un fichier récent a pu rester de côté
             self.state.update(running=False, phase="", eta=None)
             if self.stop_event.is_set():
                 self._urgent = []
@@ -1473,7 +1515,8 @@ class Library:
 
     @staticmethod
     def _lower_priority():
-        """Sous Linux, l'analyse et les fils qu'elle crée passent après l'interface pour l'usage du processeur."""
+        """Sous Linux, l'analyse et les fils qu'elle crée passent après l'interface, pour le processeur et les disques."""
+        system.yield_disk()
         if hasattr(os, "setpriority"):
             try:
                 os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
@@ -1501,6 +1544,8 @@ class Library:
         """Avant chaque passage du modèle. La détection en direct utilise le même et ne doit pas attendre."""
         if threading.get_ident() == self._scanner:
             self._wait_live()
+            if self.stop_event.is_set():
+                raise Stopped
 
     def _clock(self):
         """Heure sans les attentes dues au direct, pour estimer le temps restant."""
@@ -1512,8 +1557,14 @@ class Library:
         while time.monotonic() < min(limit, self.touched + PAUSE) and not self.stop_event.wait(0.1):
             pass
 
-    def _known(self):
+    def _known(self, paths=None):
+        """Fichiers du catalogue, puis ceux de la corbeille. paths : seulement ceux-là, sans lire tout l'index."""
         with self._read() as db:
+            if paths is not None:
+                rows = [r for n in range(0, len(paths), 500) for r in db.execute(
+                    "SELECT id,path,size,mtime,model,override,error,trashed_at FROM images WHERE path IN (SELECT value FROM json_each(?))",
+                    (json.dumps(paths[n:n + 500]),))]
+                return {r["path"]: r for r in rows if r["trashed_at"] is None}, {r["path"] for r in rows if r["trashed_at"] is not None}
             return ({r["path"]: r for r in db.execute(
                 "SELECT id,path,size,mtime,model,override,error FROM images INDEXED BY by_file WHERE trashed_at IS NULL")},
                 {r[0] for r in db.execute("SELECT path FROM images INDEXED BY by_file WHERE trashed_at IS NOT NULL")})
@@ -1541,11 +1592,7 @@ class Library:
                 return False
             self._detector = None
         gc.collect()
-        if sys.platform == "linux":
-            try:
-                ctypes.CDLL(None).malloc_trim(0)  # sinon la mémoire libérée reste réservée à TriCam
-            except (OSError, AttributeError):  # autre bibliothèque C
-                pass
+        system.release_memory()
         return True
 
     def _set_waiting(self, todo, known, complete=()):
@@ -1607,7 +1654,7 @@ class Library:
         self._returned.clear()
         self._listed_at = time.time()
         files, complete = self._walk(recent=quick)
-        known, trashed = self._known()
+        known, trashed = self._known([f[0] for f in files] if quick else None)
         todo = self._pending(files, engine, known, trashed, quick)
         # Oublie les images disparues, sauf si leur racine semble démontée ou partiellement lue.
         present, gone = {f[0] for f in files}, []
@@ -1624,11 +1671,11 @@ class Library:
         if unread:
             complete = set()
             self.state["message"] = f"{unread} fichier(s) illisible(s), nouvel essai à la prochaine analyse."
-        if stored:
-            self._split_cameras()
-        if (stored or gone) and not quick:
-            self.classify()
         stopped = self.stop_event.is_set()
+        if stored and not stopped:
+            self._split_cameras()
+        if (stored or gone) and not quick and not stopped:  # après un arrêt, chaque image est déjà classée avec ses voisines
+            self.classify()
         if not stopped:
             self._trash_empty(quick)
         if quick:
@@ -1802,7 +1849,7 @@ class Library:
                     for i in new:
                         left[self._is_video(i)] += 1
                     if new:
-                        self._set_waiting(new, self._known()[0])
+                        self._set_waiting(new, self._known([i[0] for i in new])[0])
                     self.state["total"] += len(new)
                     fresh, watched = None, time.time()
                 ahead = self.settings()["read_ahead"]
@@ -1813,10 +1860,13 @@ class Library:
                 self._give_way()
                 got = queue.popleft().result()
                 item, is_video, begun, ref = got["item"], self._is_video(got["item"]), self._clock(), None
-                if is_video:
-                    got = self._analyse_video(item, detector, cfg)
-                elif got["im"] is not None:
-                    ref = self._analyse_photo(got, detector, cfg, refs)
+                try:
+                    if is_video:
+                        got = self._analyse_video(item, detector, cfg)
+                    elif got["im"] is not None:
+                        ref = self._analyse_photo(got, detector, cfg, refs)
+                except Stopped:  # cette image sera reprise à la prochaine analyse
+                    break
                 if got["im"] is not None or got["error"]:
                     image_id, camera, taken = self._store(got, engine)
                     stored.add(image_id)
@@ -1850,7 +1900,7 @@ class Library:
             files, _ = self._walk(recent=True)
         except OSError:
             return []
-        return self._pending(files, engine, *self._known(), recent=True)
+        return self._pending(files, engine, *self._known([f[0] for f in files]), recent=True)
 
     def _forget(self, ids, trashed=False):
         """Retire des images du catalogue. Celles de la corbeille, ou en route vers elle, ne partent que si `trashed`."""
@@ -2017,7 +2067,8 @@ class Library:
         resumes = None
         if cfg["scan_minutes"] and not notify.in_hours(cfg["scan_hours"]):
             resumes = notify.next_start(cfg["scan_hours"])
-        return {**self._cached("stats", self._stats), "scan": {**self.state, "resumes": resumes, "halted": self.halted()},
+        return {**self._cached("stats", self._stats), "scan": {**self.state, "resumes": resumes, "halted": self.halted(),
+                                                                    "stopping": self.state["running"] and self.stop_event.is_set()},
                 "video_support": video.av is not None,
                 "task": dict(self.task) if self.task else None, "jobs": list(self._jobs)}
 
@@ -2120,6 +2171,33 @@ class Library:
     def set_halted(self, value):
         with self.lock, self.db:
             self._write_settings({"halted": value})
+
+    # ---------- redémarrage ----------
+    def before_restart(self):
+        """Note où en est l'analyse : un arrêt voulu le reste, et une analyse demandée à la main reprend."""
+        running = self.state["running"] and not self.state["quick"] and not self.stop_event.is_set()
+        ended = None if running or self.state["paused"] else self.state["finished_at"]
+        with self.lock, self.db:
+            self._write_settings({"resume": {"finished_at": ended, "forced": running and self._forced}})
+
+    def after_restart(self):
+        """Reprend cet état. Renvoie True si une analyse demandée à la main est à relancer."""
+        kept = self._internal("resume")
+        if not kept:
+            return False
+        with self.lock, self.db:
+            self.db.execute("DELETE FROM settings WHERE key='resume'")
+        self.state["finished_at"] = kept["finished_at"]
+        return kept["forced"]
+
+    def wait_quiet(self, seconds=30):
+        """Attend la fin de l'analyse et des déplacements de fichiers en cours. Renvoie False si c'est trop long."""
+        end = time.monotonic() + seconds
+        while self.state["running"] or self._claimed:
+            if time.monotonic() > end:
+                return False
+            time.sleep(0.05)
+        return True
 
     def layout(self):
         with self._read() as db:

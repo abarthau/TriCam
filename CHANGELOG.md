@@ -8,6 +8,11 @@
 - **Number of copies kept**: set separately for the Samba server, from 1 to 60. TriCam only erases its own files.
 - If the server does not respond, the local backup is still made and the copy is tried again six hours later. The failure is reported in the log, to Jeedom and by backup alerts.
 - **Dashboard**: two new blocks show the space used by *To keep* and by *Archive*, with the number of images.
+- **Restart TriCam**: a button in *Settings > System* starts it afresh without touching the container. An automatic restart can be set in the same place, every N days at the chosen time, or when memory exceeds a limit. The memory used is shown there.
+- **Memory**: on Linux, each task kept up to 64 MB for itself, about 800 MB measured on a NAS after a day of analysis. These reserves are now limited, and memory is also given back during the analysis.
+- **Disks**: the search for new files, every two minutes, no longer rereads unchanged folders or the details of files from another day. When the system allows it, the analysis reads after other programs.
+- **Stopping the analysis**: it no longer waits for the current image or a full reclassification to finish, and the button shows *Stopping…*.
+- **"Unhealthy" state**: the Docker check is lighter and more patient. A very busy NAS no longer makes TriCam look faulty.
 
 ## 1.15.0
 

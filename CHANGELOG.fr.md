@@ -8,6 +8,11 @@
 - **Nombre de copies gardées** : il se règle séparément pour le serveur Samba, de 1 à 60. TriCam n'efface que ses propres fichiers.
 - Si le serveur ne répond pas, la sauvegarde locale est faite quand même et la copie est retentée six heures plus tard. L'échec est signalé dans le journal, à Jeedom et par les alertes de sauvegarde.
 - **Tableau de bord** : deux nouveaux blocs donnent la place occupée par *À conserver* et par *Archives*, avec le nombre d'images.
+- **Redémarrer TriCam** : un bouton de *Réglages > Système* le relance à neuf sans toucher au conteneur. Un redémarrage automatique se règle au même endroit, tous les N jours à l'heure choisie, ou quand la mémoire dépasse une limite. La mémoire occupée y est affichée.
+- **Mémoire** : sous Linux, chaque tâche gardait pour elle jusqu'à 64 Mo, soit environ 800 Mo relevés sur un NAS après une journée d'analyse. Ces réserves sont maintenant limitées, et la mémoire est aussi rendue pendant l'analyse.
+- **Disques** : la recherche des nouveautés, toutes les deux minutes, ne relit plus les dossiers inchangés ni les fiches des fichiers d'un autre jour. Quand le système le permet, les lectures de l'analyse passent après celles des autres programmes.
+- **Arrêt de l'analyse** : il n'attend plus la fin de l'image en cours ni un reclassement complet, et le bouton indique *Arrêt en cours…*.
+- **État « unhealthy »** : la vérification de Docker est plus légère et plus patiente. Un NAS très occupé ne fait plus passer TriCam pour défaillant.
 
 ## 1.15.0
 

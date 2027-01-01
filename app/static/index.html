@@ -201,6 +201,13 @@
       <section class="group"><h3>Sauvegarde</h3>
         <div class="opt"><span>Exporter et importer TriCam<small>Classements, réglages, comptes et journal, dans un fichier chiffré. À la demande ou automatiquement</small></span><button type="button" id="backupBtn" data-icon="disk">Sauvegardes</button></div>
       </section>
+      <section class="group"><h3>Redémarrage</h3>
+        <div class="opt"><span>Redémarrer TriCam<small>Rend toute la mémoire au système, sans toucher au conteneur. L'analyse reprend ensuite</small></span><button type="button" id="restartBtn" data-icon="refresh">Redémarrer TriCam</button></div>
+        <p id="sMemory" class="note"></p>
+        <label class="opt"><span>Redémarrage automatique<small>Nombre de jours entre deux redémarrages. 0 : jamais</small></span><span class="unit"><input type="number" name="restart_days" min="0" max="30" required> jours</span></label>
+        <label class="opt"><span>Heure du redémarrage<small>Reporté au plus de deux heures si quelqu'un utilise TriCam ou si une sauvegarde est en cours</small></span><input type="time" name="restart_at" required></label>
+        <label class="opt"><span>Redémarrer si la mémoire dépasse<small>Mémoire vive et mémoire repoussée sur le disque. Au moins 500 Mo et six heures entre deux redémarrages. 0 : jamais</small></span><span class="unit"><input type="number" name="restart_memory" min="0" max="64000" required> Mo</span></label>
+      </section>
       <section class="group" id="appServer" hidden><h3>Application Android</h3>
         <button type="button" id="appChange" data-icon="refresh" data-tip="Saisir une autre adresse ou d'autres identifiants">Changer de serveur</button>
       </section>

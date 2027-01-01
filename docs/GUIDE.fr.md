@@ -329,6 +329,15 @@ La sauvegarde est toujours faite d'abord à l'emplacement habituel, puis envoyé
 
 Les données remplacées restent dans `tricam-avant-import.db`, dans le volume, jusqu'à l'import suivant.
 
+## Redémarrer TriCam
+
+*Réglages > Système > Redémarrage* affiche la mémoire occupée et propose deux façons de repartir à neuf :
+
+- **Redémarrer TriCam** : l'interface revient d'elle-même au bout de quelques instants. Une analyse en cours reprend. Si vous l'aviez arrêtée, elle attend son heure habituelle.
+- **Redémarrage automatique** : tous les N jours à l'heure choisie, ou quand la mémoire dépasse une limite. TriCam attend que personne ne l'utilise et qu'aucune sauvegarde ne soit en cours.
+
+Le conteneur ne s'arrête pas : seul le programme repart. Pour changer de version, mettez toujours l'image à jour dans Docker. Ces réglages sont réservés aux administrateurs.
+
 ## Comptes et profil
 
 Le bouton à votre nom, en haut de la page, ouvre **Mon profil** : nom affiché, identifiant, photo et mot de passe. La photo est recadrée en carré sur votre appareil et reste sur votre serveur. Changer de mot de passe déconnecte vos autres appareils.

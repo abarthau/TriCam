@@ -416,9 +416,11 @@ async function refresh() {
   options($('dCamera'), '', stats.cameras)
   options($('folder'), '*', stats.folders, f => /^20\d{6}$/.test(f) ? `${f.slice(6)}/${f.slice(4, 6)}/${f.slice(0, 4)}` : f || T('(racine)'))
   const s = stats.scan
-  if ($('scanBtn').dataset.on !== String(s.running)) {
-    $('scanBtn').dataset.on = s.running
-    tipped(s.running ? face($('scanBtn'), 'stop', T("Arrêter l'analyse")) : face($('scanBtn'), 'play', T('Analyser maintenant')), s.running ? T('Les images déjà analysées sont gardées') : T('Chercher et analyser les nouveaux fichiers, même hors des plages horaires'))
+  const step = s.stopping ? 'stopping' : String(s.running)
+  if ($('scanBtn').dataset.on !== step) {
+    $('scanBtn').dataset.on = step; $('scanBtn').disabled = s.stopping
+    if (s.stopping) tipped(face($('scanBtn'), 'stop', T('Arrêt en cours…')), T("TriCam termine ce qu'il a commencé"))
+    else tipped(s.running ? face($('scanBtn'), 'stop', T("Arrêter l'analyse")) : face($('scanBtn'), 'play', T('Analyser maintenant')), s.running ? T('Les images déjà analysées sont gardées') : T('Chercher et analyser les nouveaux fichiers, même hors des plages horaires'))
   }
   const t = stats.task
   if (t) $('scan').replaceChildren(el('progress', {max: Math.max(1, t.total), value: t.done}), ' ' + T('{verb} : {n}', {verb: S(t.label), n: `${nf.format(t.done)} / ${nf.format(t.total)}`}))

@@ -1,6 +1,6 @@
 'use strict'
 // Réglages, répartis en onglets.
-const form = $('form'), panes = [...form.querySelectorAll('.pane')], TEXT_FIELDS = ['model', 'theme', 'thumb_size', 'engine', 'language', 'live_mode']
+const form = $('form'), panes = [...form.querySelectorAll('.pane')], TEXT_FIELDS = ['model', 'theme', 'thumb_size', 'engine', 'language', 'live_mode', 'restart_at']
 const sTabs = panes.map((p, i) => {
   p.id = `pane${i}`; p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-label', p.dataset.name)
   const b = face(el('button', {type: 'button', onclick: () => openPane(i)}), p.dataset.symbol, p.dataset.name)
@@ -54,7 +54,7 @@ $('helpBtn').onclick = guard(() => openSettings(HELP))
 addEventListener('keydown', e => { if (e.key === '?' && !document.querySelector('dialog[open]') && !e.target.matches('input, select, textarea')) guard(openSettings)(HELP) })
 async function openSettings(n) {
   const [cfg, cams] = await Promise.all([api('settings'), api('cameras')])
-  showLearned(await api('corrections')); showRemote(await api('remote-key'))
+  showLearned(await api('corrections')); showRemote(await api('remote-key')); showMemory(await api('system'))
   for (const [k, v] of Object.entries(cfg)) if (form[k]) form[k].type === 'checkbox' ? form[k].checked = v : form[k].value = v
   draft = {scan_hours: cfg.scan_hours, folders: cfg.folders, alerts: cfg.alerts, live: cfg.live}
   $('engineInfo').textContent = stats.scan.engine ? T('Utilisé en ce moment : {engine}.', {engine: S(stats.scan.engine)}) : T("Le moteur choisi s'affichera ici après la prochaine analyse.")
@@ -76,6 +76,23 @@ form.onsubmit = async e => {
     $('settings').close(); toast(T('Réglages enregistrés.')); await refresh(); await load(); followLanguage()
   } catch (err) { $('formError').textContent = err.message }
 }
+
+// ---------- redémarrage ----------
+function showMemory(s) {
+  const up = T('En marche depuis {time}.', {time: duration(Math.max(60, Date.now() / 1000 - s.started))})
+  $('sMemory').textContent = s.memory === null ? up : up + ' ' + (s.swapped > 1e6 ? T('Mémoire occupée : {n}, dont {m} repoussés sur le disque.', {n: bytes(s.memory), m: bytes(s.swapped)}) : T('Mémoire occupée : {n}.', {n: bytes(s.memory)}))
+}
+$('restartBtn').onclick = guard(async () => {
+  if (!await ask(T('Redémarrer TriCam ?'), T("TriCam sera inaccessible pendant quelques instants. Les réglages modifiés mais pas encore enregistrés seront perdus."), T('Redémarrer'), false, 'refresh')) return
+  const {started} = await api('restart', 'POST')
+  $('restartBtn').disabled = true; face($('restartBtn'), 'refresh', T('Redémarrage en cours…'))
+  for (const end = Date.now() + 120000; Date.now() < end;) {
+    await new Promise(r => setTimeout(r, 1000))
+    try { if ((await api('system')).started !== started) return location.reload() } catch { /* pas encore revenu */ }
+  }
+  $('restartBtn').disabled = false; face($('restartBtn'), 'refresh', T('Redémarrer TriCam'))
+  throw new Error(T("TriCam n'a pas encore redémarré. Regardez l'état du conteneur dans Portainer."))
+})
 
 // ---------- listes : plages, caméras, répertoires, alertes ----------
 // Copie de travail des réglages en liste ; envoyée seulement à l'enregistrement.

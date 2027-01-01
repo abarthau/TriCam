@@ -329,6 +329,15 @@ The backup is always made in the usual place first, then sent to the server and 
 
 The replaced data stays in `tricam-avant-import.db`, in the volume, until the next import.
 
+## Restart TriCam
+
+*Settings > System > Restart* shows the memory used and offers two ways to start afresh:
+
+- **Restart TriCam**: the interface comes back by itself after a few moments. A running analysis resumes. If you had stopped it, it waits for its usual time.
+- **Automatic restart**: every N days at the chosen time, or when memory exceeds a limit. TriCam waits until nobody is using it and no backup is in progress.
+
+The container does not stop: only the program starts again. To change version, still update the image in Docker. These settings are for administrators only.
+
 ## Accounts and profile
 
 The button with your name, at the top of the page, opens **My profile**: display name, user name, photo and password. The photo is cropped to a square on your device and stays on your server. Changing your password signs out your other devices.

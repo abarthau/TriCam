@@ -15,11 +15,12 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 
-from . import backup as backups_module, dlink, live, notify, onvif, updates, watch
+from . import backup as backups_module, dlink, live, notify, onvif, system, updates, watch
 from .accounts import COOKIE, SESSION_DAYS, Accounts
 from .library import Library, failure
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+system.limit_memory()  # avant la création des premières tâches
 BASE = Path(__file__).parent
 library = Library(os.getenv("TRICAM_IMAGES", "/images"), os.getenv("TRICAM_DATA", "/data"),
                   os.getenv("TRICAM_MODELS", "/models"), os.getenv("TRICAM_SOURCES", "/sources"))
@@ -75,6 +76,43 @@ class Pause:
     on, busy = False, 0
 
 
+class Restart:
+    """TriCam repart à neuf sans que le conteneur s'arrête : toute sa mémoire est rendue au système."""
+    asked, high = False, 0
+
+
+def busy():
+    """Ce qu'un redémarrage couperait, ou None."""
+    if Pause.on or backups.running.locked():
+        return "Une sauvegarde est en cours. Réessayez quand elle sera terminée."
+    if library.task or library._claimed or library._moving:
+        return "Des fichiers sont en cours de déplacement. Réessayez dans un instant."
+    return None
+
+
+def restart(reason):
+    Restart.asked = True
+    try:
+        library.log_event("system", "Redémarrage de TriCam", detail=reason)
+        library.before_restart()
+    except Exception:  # base occupée ou disque plein : on pourra réessayer
+        Restart.asked = False
+        raise
+    signal.raise_signal(signal.SIGTERM)  # arrêt habituel du serveur ; `lifespan` le relance à la fin
+
+
+def plan_restart(cfg):
+    """Redémarrage automatique, quand personne ne se sert de TriCam."""
+    used = system.memory()
+    # Un pic de quelques secondes ne compte pas : il faut trois mesures de suite.
+    Restart.high = Restart.high + 1 if used and cfg["restart_memory"] and sum(used) > cfg["restart_memory"] * 1_000_000 else 0
+    reason = system.restart_due(cfg, time.time(), system.STARTED, sum(used) if used and Restart.high >= 3 else None)
+    if not reason or Restart.asked or busy() or direct.watched() or time.monotonic() - library.touched < 120:
+        return False
+    restart(reason)
+    return True
+
+
 async def scheduler():
     while True:
         try:
@@ -85,7 +123,8 @@ async def scheduler():
 
 
 async def planned():
-    watched = tidied = 0
+    watched = tidied = trimmed = 0
+    worked = False
     while not Pause.on:
         if await asyncio.to_thread(backups.due):
             threading.Thread(target=backups.run, args=(True,), daemon=True).start()
@@ -94,8 +133,13 @@ async def planned():
             asyncio.create_task(asyncio.to_thread(check_updates))
             updates.state["checked_at"] = time.time()  # évite un second lancement en parallèle
         minutes = cfg["scan_minutes"]
+        if await asyncio.to_thread(plan_restart, cfg):
+            return
         await asyncio.to_thread(library.rest, bool(lookout.watchers))
         state, now = library.state, time.time()
+        if (state["running"] or worked) and now - trimmed >= 60:  # pendant l'analyse, et une fois juste après
+            trimmed, worked = now, state["running"]
+            await asyncio.to_thread(system.release_memory)
         last = state["finished_at"]
         if state["running"] or direct.watched() or await asyncio.to_thread(library.halted):
             pass
@@ -129,6 +173,8 @@ def end_live_on_exit():
 async def lifespan(_):
     end_live_on_exit()
     library.log_event("system", "TriCam démarré", detail=f"Version {updates.__version__}")
+    if await asyncio.to_thread(library.after_restart):
+        start_scan(forced=True)
     task = asyncio.create_task(scheduler())
     await asyncio.to_thread(lookout.refresh)
     yield
@@ -137,6 +183,9 @@ async def lifespan(_):
     await asyncio.to_thread(lookout.close)
     library._closing = True  # une action groupée s'arrête au lot en cours : le reste ne bouge pas
     library.stop_event.set()
+    if Restart.asked:
+        await asyncio.to_thread(library.wait_quiet)
+        system.start_again()
 
 
 app = FastAPI(title="TriCam", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -183,7 +232,7 @@ PUBLIC = ("/health", *ICONS, *REMOTE, "/api/login", "/login.js", "/theme.js", "/
 # Ce qu'un compte « utilisateur » peut faire en plus de regarder : trier, lancer l'analyse, orienter une caméra, gérer son profil.
 ALLOWED = re.compile(r"/api/(override|trash|archive|favorite|restore|scan|scan/stop|period/scan|share/[^/]+/\d+"
                      r"|live/[^/]+/(move|stop|presets)|me|me/password|me/photo|logout)")
-ADMIN_ONLY = re.compile(r"/api/(accounts|folders|remote-key|backup)\b")
+ADMIN_ONLY = re.compile(r"/api/(accounts|folders|remote-key|backup|system|restart)\b")
 
 
 def app_or_tool(request):
@@ -374,6 +423,9 @@ class Settings(BaseModel):
     trash_empty: bool = False
     trash_unreadable: bool = False
     read_ahead: int = Field(4, ge=1, le=32)
+    restart_days: int = Field(0, ge=0, le=30)
+    restart_at: str = Field("04:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    restart_memory: int = Field(0, ge=0, le=64000)
     retention_days: int = Field(ge=0, le=3650)
     update_check: bool = True
     theme: Literal["auto", "clair", "sombre", "sable", "lavande", "ocean", "braise", "contraste"] = "auto"
@@ -413,6 +465,22 @@ def resolve(sel: Selection, tabs):
 @app.get("/health")
 async def health():  # répond même si toutes les autres demandes attendent le partage réseau
     return {"ok": True}
+
+
+@app.get("/api/system")
+def system_state():
+    used = system.memory()
+    return {"started": system.STARTED, "memory": sum(used) if used else None, "swapped": used[1] if used else None}
+
+
+@app.post("/api/restart")
+def ask_restart():
+    if reason := busy():
+        raise HTTPException(409, reason)
+    if not Restart.asked:
+        Restart.asked = True
+        threading.Timer(0.5, restart, ("Demandé dans les réglages",)).start()  # laisse partir la réponse
+    return {"started": system.STARTED}
 
 
 @app.get("/api/stats")
