@@ -388,6 +388,7 @@ const EN = {
 "Images dont TriCam doute : à vous de décider": "Images TriCam is unsure about: you decide",
 "Place occupée par les images à conserver, hors archives et corbeille": "Space used by the images to keep, not counting the archive and the trash",
 "Mo": "MB",
+"La vidéo n'a pas pu démarrer toute seule. « Lire la vidéo » réessaie ou la télécharge.": "The video could not start by itself. \"Play the video\" tries again or downloads it.",
 "Plusieurs personnes": "Several people",
 "Regrouper par moment": "Group by moment",
 "Un titre pour chaque évènement : les photos et vidéos prises à moins d'une minute les unes des autres, toutes caméras confondues": "A heading for each event: photos and videos taken less than a minute apart, all cameras together",

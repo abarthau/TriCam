@@ -55,7 +55,7 @@ Un clic sur une image la sélectionne. Pour une série, gardez le bouton de la s
 | F | Ajouter aux favoris, ou retirer |
 | A | Archiver, depuis *À conserver* |
 | Suppr | Mettre à la corbeille |
-| Espace | Lire la vidéo |
+| Espace | Mettre la vidéo en pause ou la reprendre : elle démarre toute seule à l'ouverture |
 | C | Masquer ou afficher les cadres |
 | + − 0 | Zoomer, dézoomer, revoir l'image entière |
 | E | Retoucher |

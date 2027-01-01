@@ -55,7 +55,7 @@ Clicking an image selects it. For a range, hold the mouse button down and drag t
 | F | Add to favourites, or remove |
 | A | Archive, from *To keep* |
 | Delete | Move to the trash |
-| Space | Play the video |
+| Space | Pause or resume the video: it starts by itself when opened |
 | C | Hide or show the frames |
 | + − 0 | Zoom in, zoom out, see the whole image |
 | E | Edit |

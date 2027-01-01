@@ -515,19 +515,30 @@ function show(n) {
   else act.push(button(T('Corbeille (Suppr)'), () => decide('trash'), 'primary', 'bin', T('Écarter ce fichier et passer au suivant')))
   $('vActions').replaceChildren(...act)
   if (!$('viewer').open) $('viewer').showModal()
+  // Un court délai : passer vite d'une vidéo à l'autre ne doit pas toutes les faire convertir.
+  if (it.media === 'video' && !it.error) autoTimer = setTimeout(() => { if (items[current] === it && $('viewer').open && !document.querySelector('dialog[open]:not(#viewer)')) playVideo(it, true) }, 300)
 }
 // La vidéo est convertie en MP4 par le serveur, sans perte ; H.265 dépend du navigateur.
-function stopVideo() { const v = $('vVideo'); v.onerror = null; v.pause(); v.removeAttribute('src'); v.load(); v.hidden = true; $('frame').hidden = $('zoomBar').hidden = false }
-function playVideo(it) {
+let autoTimer
+function stopVideo() {
+  const v = $('vVideo')
+  clearTimeout(autoTimer); v.onerror = v.onplaying = null; v.pause(); v.removeAttribute('src'); v.load(); v.hidden = true; $('frame').hidden = $('zoomBar').hidden = false
+}
+// auto : lancée à l'ouverture. L'image repérée reste affichée jusqu'au démarrage, et rien n'est téléchargé en cas d'échec.
+function playVideo(it, auto) {
   const v = $('vVideo'), url = `api/video/${it.id}`
   if (!v.hidden) return v.paused ? v.play() : v.pause()
+  clearTimeout(autoTimer)
+  const reveal = () => { v.onplaying = null; v.hidden = false; $('frame').hidden = $('zoomBar').hidden = true }
   v.onerror = () => {
     stopVideo(); fit()
+    if (auto) return toast(T("La vidéo n'a pas pu démarrer toute seule. « Lire la vidéo » réessaie ou la télécharge."))
     toast(T('Ce navigateur ne lit pas ce format (H.265). Le fichier MP4 se télécharge.'))
     el('a', {href: url, download: ''}).click()
   }
-  v.src = url; v.hidden = false; $('frame').hidden = $('zoomBar').hidden = true
-  v.play().catch(() => {})
+  if (auto) v.onplaying = reveal; else reveal()
+  v.src = url
+  v.play().catch(e => { if (e.name === 'NotAllowedError') reveal() }) // lecture automatique refusée : les commandes restent visibles
 }
 async function step(d) {
   if (current + d >= items.length && loaded() < total) await load(true)

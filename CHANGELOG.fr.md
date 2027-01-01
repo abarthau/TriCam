@@ -2,6 +2,10 @@
 
 # Versions
 
+## 1.16.1
+
+- **Vidéos** : elles démarrent toutes seules quand vous les ouvrez en grand, ou quand vous passez à la suivante. L'image repérée reste affichée en attendant.
+
 ## 1.16.0
 
 - **Sauvegardes sur un serveur Samba** : TriCam peut copier chaque sauvegarde sur un NAS ou un PC Windows, sans toucher à la stack. L'adresse, le compte et un bouton *Tester* sont dans *Réglages > Système > Sauvegardes*. Chaque copie est relue, et peut être importée depuis cette page.

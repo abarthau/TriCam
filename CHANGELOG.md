@@ -2,6 +2,10 @@
 
 # Changelog
 
+## 1.16.1
+
+- **Videos**: they start by themselves when you open them full size, or when you move to the next one. The detected image stays on screen in the meantime.
+
 ## 1.16.0
 
 - **Backups on a Samba server**: TriCam can copy each backup to a NAS or a Windows PC, with no change to the stack. The address, the account and a *Test* button are in *Settings > System > Backups*. Each copy is read back, and can be imported from this page.
