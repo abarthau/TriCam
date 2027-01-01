@@ -95,13 +95,22 @@ async function load(append = false, auto = false, size = PAGE) {
 function why(i) {
   if (i.error) return S(i.error)
   if (i.override === 'archive' && tab === 'favorite') return T('Archivée')
-  if (i.override && i.override !== 'archive') return i.override === 'keep' ? T('Gardée par vous') : T('Écartée par vous')
+  const best = Object.keys(NAMES).map(k => [k, i[k] || 0]).sort((a, b) => b[1] - a[1])[0], seen = `${NAMES[best[0]]} ${pct(Math.round(best[1] * 100))}`
+  if (i.override && i.override !== 'archive') return (i.override === 'keep' ? T('Gardée par vous') : T('Écartée par vous')) + (best[1] < .05 ? '' : `, ${seen}`)
   if (i.hints?.includes('-1') && i.verdict !== 'keep' && !i.near) return T('Ressemble à des images que vous avez écartées')
   if (i.hints?.match(/(^|[^-])1/) && i.verdict === 'review' && !i.near) return T('Ressemble à des images que vous avez gardées')
-  const best = Object.keys(NAMES).map(k => [k, i[k] || 0]).sort((a, b) => b[1] - a[1])[0]
   if (i.near) return T("Proche d'une image à conserver")
   if (best[1] < .05 && i.boxes.some(b => b[6] && b[1] >= .15)) return i.boxes.some(b => b[6] === 1 && b[1] >= .15) ? T('Détection dans une zone ignorée') : T('Détection trop petite')
-  return best[1] < .05 ? T('Rien détecté') : `${NAMES[best[0]]} ${pct(Math.round(best[1] * 100))}` + (i.people > 1 ? `, ${T('{n} personnes', {n: i.people})}` : '')
+  return best[1] < .05 ? T('Rien détecté') : seen + (i.people > 1 ? `, ${T('{n} personnes', {n: i.people})}` : '')
+}
+// Du rouge (10 % et moins) au vert (90 % et plus), orange au milieu. Le texte noir reste lisible sur toutes ces teintes.
+const tint = v => `hsl(${Math.round(v <= .5 ? Math.max(0, v - .1) / .4 * 35 : 35 + Math.min(1, (v - .5) / .4) * 95)} 85% 60%)`
+// Le texte de why(), avec son pourcentage mis en couleur.
+function whyParts(i) {
+  const text = why(i), best = Math.max(...Object.keys(NAMES).map(k => i[k] || 0)), rate = pct(Math.round(best * 100)), at = i.error ? -1 : text.indexOf(rate)
+  if (at < 0) return [text]
+  const b = el('b', {className: 'rate', textContent: rate}); b.style.background = tint(best)
+  return [text.slice(0, at), b, text.slice(at + rate.length)]
 }
 // Pourquoi un faux positif n'est pas parti seul à la corbeille : résumé, puis explication.
 const HELD = {
@@ -216,7 +225,7 @@ function fillCard(card) {
     ...(clickSelects ? [button(T('Agrandir'), () => show(n), 'zoom', 'zoom', T('Voir en grand'))] : []),
     ...(tab === 'suggest' ? [button('', () => decline([it.id]), 'zoom', 'cross', T('Ne plus proposer'))] : []),
     ...(it.media === 'video' ? [el('span', {className: 'badge', textContent: `▶ ${Math.max(1, Math.round(it.duration || 0))} s`})] : []),
-    el('div', {className: 'meta'}, el('div', {textContent: when(it)}), el('div', {className: 'why', textContent: why(it)}), ...(it.held && HELD[it.held[0]][0] ? [tipped(el('div', {className: 'held', textContent: HELD[it.held[0]][0]}), heldText(it))] : []), ...(it.ids ? [button(P(it.ids.length, '{n} image', '{n} images'), () => unfold(it), 'fold', 'stack', T('Voir toutes les images de ce groupe'))] : it.first ? [button(T('Replier'), () => fold(it), 'fold', 'up', T('Revenir à une seule vignette pour ce groupe'))] : [])))
+    el('div', {className: 'meta'}, el('div', {textContent: when(it)}), el('div', {className: 'why'}, ...whyParts(it)), ...(it.held && HELD[it.held[0]][0] ? [tipped(el('div', {className: 'held', textContent: HELD[it.held[0]][0]}), heldText(it))] : []), ...(it.ids ? [button(P(it.ids.length, '{n} image', '{n} images'), () => unfold(it), 'fold', 'stack', T('Voir toutes les images de ce groupe'))] : it.first ? [button(T('Replier'), () => fold(it), 'fold', 'up', T('Revenir à une seule vignette pour ce groupe'))] : [])))
 }
 
 function render() {
@@ -527,11 +536,12 @@ async function refresh() {
 function show(n) {
   current = n
   const it = items[n], img = $('vImg')
-  $('vTitle').textContent = `${when(it)} · ${it.camera} · ${why(it)} · ${it.path}` + (it.ids ? ` · ${T('groupe de {n}', {n: plural(it.ids.length)})}` : '')
+  $('vTitle').replaceChildren(`${when(it)} · ${it.camera} · `, ...whyParts(it), ` · ${it.path}` + (it.ids ? ` · ${T('groupe de {n}', {n: plural(it.ids.length)})}` : ''))
   $('vHeld').textContent = tab === 'false' && it.held ? T('Pourquoi elle est encore ici : {text}', {text: heldText(it)}) : ''; $('vHeld').hidden = !$('vHeld').textContent
   stopVideo(); resetZoom(); $('boxes').replaceChildren(); $('frame').style.visibility = 'hidden'
   img.onload = () => { $('frame').style.visibility = ''; fit(); $('boxes').replaceChildren(...it.boxes.filter(b => b[1] >= .15).map(([k, s, x1, y1, x2, y2, off]) => {
     const i = el('i', {className: off ? 'off' : ''}, el('b', {textContent: `${NAMES[k]} ${pct(Math.round(s * 100))}${off ? ` (${off === 2 ? T('trop petit : {n}', {n: pct(Math.round(Math.max(x2 - x1, y2 - y1) * 100))}) : T('ignorée')})` : ''}`}))
+    if (!off) i.style.borderColor = i.firstChild.style.background = tint(s)
     Object.assign(i.style, {left: x1 * 100 + '%', top: y1 * 100 + '%', width: (x2 - x1) * 100 + '%', height: (y2 - y1) * 100 + '%'}); return i })) }
   img.onerror = () => { $('vTitle').textContent = T("Impossible d'afficher {path}", {path: it.path}) }
   img.src = `api/image/${it.id}`; img.alt = T('Image du {date}', {date: when(it)})

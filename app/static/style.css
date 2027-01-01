@@ -266,3 +266,4 @@ kbd,.keysList dt{font:inherit;font-weight:600;border:1px solid var(--line);borde
 /* Vignette pas encore remplie : elle garde la place d'une vraie. */
 .card:empty{min-height:var(--card,240px)}
 @media(max-width:600px){.dayFold{flex:1 1 200px;text-align:left;white-space:normal}}
+.rate{display:inline-block;padding:0 6px;border-radius:9px;color:#111;font-weight:700;line-height:1.35}
